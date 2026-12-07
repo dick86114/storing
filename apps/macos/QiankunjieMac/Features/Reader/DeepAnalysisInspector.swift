@@ -38,7 +38,7 @@ enum DeepAnalysisInspector {
         var showsToolbar: Bool = true
         var onExportObsidian: () -> Void = {}
 
-        @Environment(\.colorScheme) private var colorScheme
+        @Environment(\.qiankunjiePalette) private var palette
         @State private var confirmAction: DeepAnalysisConfirmAction?
         @State private var showsFailureReason = false
 
@@ -77,7 +77,7 @@ enum DeepAnalysisInspector {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(QiankunjieColors.background(for: colorScheme))
+            .background(palette.canvasBackground)
             .confirmationDialog(
                 confirmAction?.title ?? "",
                 isPresented: Binding(
@@ -203,7 +203,7 @@ enum DeepAnalysisInspector {
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 11)
-            .background(QiankunjieColors.surface(for: colorScheme))
+            .background(palette.elevatedSurface)
         }
 
         private var statusChip: some View {
@@ -233,17 +233,15 @@ enum DeepAnalysisInspector {
         }
 
         private var accent: Color {
-            QiankunjieColors.accent(for: colorScheme)
+            palette.accentGold
         }
 
         private var secondary: Color {
-            QiankunjieColors.onSurfaceVariant(for: colorScheme)
+            palette.inkSecondary
         }
 
         private var errorColor: Color {
-            colorScheme == .dark
-                ? QiankunjieColors.darkError
-                : QiankunjieColors.lightError
+            palette.semanticError
         }
     }
 }
@@ -392,7 +390,7 @@ struct DeepAnalysisReportView: View {
                 }
             }
 
-            Text(article.title ?? "深度报告")
+            Text(article.title?.decodingHTMLEntities ?? "深度报告")
                 .font(.system(size: 24, weight: .bold))
                 .tracking(-0.4)
                 .foregroundStyle(palette.inkPrimary)
@@ -427,12 +425,16 @@ struct DeepAnalysisReportView: View {
     }
 
     private var articleMeta: some View {
-        HStack(spacing: 12) {
-            if let source = clean(article.source) {
-                Label(source, systemImage: "globe")
-            }
-            if let author = clean(article.author) {
-                Label(author, systemImage: "person")
+        let items = ReaderDocumentComposer.mergedSourceAndAuthor(
+            source: article.source,
+            author: article.author
+        )
+        let cleanedSource = clean(article.source)?.decodingHTMLEntities
+
+        return HStack(spacing: 12) {
+            ForEach(Array(items.enumerated()), id: \.offset) { index, item in
+                let isSource = index == 0 && item == cleanedSource
+                Label(item, systemImage: isSource ? "globe" : "person")
             }
             if let publishTime = article.publishTime,
                let publishText = dateText(publishTime) {
@@ -1099,7 +1101,7 @@ struct DeepAnalysisReportView: View {
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 8) {
-                Text(article.title ?? "深度报告")
+                Text(article.title?.decodingHTMLEntities ?? "深度报告")
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(palette.inkPrimary)
                     .lineLimit(3)
@@ -1263,7 +1265,7 @@ struct DeepAnalysisEmptyState: View {
     let onGenerate: () -> Void
     let onRetry: () -> Void
 
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.qiankunjiePalette) private var palette
 
     private var presentation: DeepAnalysisPresentation {
         DeepAnalysisPresentation.of(summary?.status)
@@ -1300,7 +1302,7 @@ struct DeepAnalysisEmptyState: View {
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 520)
                     .padding(12)
-                    .background(QiankunjieColors.surface(for: colorScheme))
+                    .background(palette.elevatedSurface)
                     .clipShape(RoundedRectangle(cornerRadius: QiankunjieRadius.card, style: .continuous))
             }
 
@@ -1364,18 +1366,18 @@ struct DeepAnalysisEmptyState: View {
     }
 
     private var accent: Color {
-        QiankunjieColors.accent(for: colorScheme)
+        palette.accentGold
     }
 
     private var secondary: Color {
-        QiankunjieColors.onSurfaceVariant(for: colorScheme)
+        palette.inkSecondary
     }
 }
 
 struct DeepAnalysisStatusMark: View {
     let summary: DeepAnalysisSummary?
 
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.qiankunjiePalette) private var palette
 
     var body: some View {
         let marker = DeepAnalysisListMarker.of(summary)
@@ -1407,7 +1409,7 @@ struct DeepAnalysisStatusMark: View {
                             .overlay {
                                 Circle()
                                     .strokeBorder(
-                                        QiankunjieColors.surface(for: colorScheme),
+                                        palette.elevatedSurface,
                                         lineWidth: 1
                                     )
                             }
@@ -1426,20 +1428,18 @@ struct DeepAnalysisStatusMark: View {
     }
 
     private var accent: Color {
-        QiankunjieColors.accent(for: colorScheme)
+        palette.accentGold
     }
 
     private var errorColor: Color {
-        colorScheme == .dark
-            ? QiankunjieColors.darkError
-            : QiankunjieColors.lightError
+        palette.semanticError
     }
 }
 
 struct DeepAnalysisAiWritingMeter: View {
     let score: Int
 
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.qiankunjiePalette) private var palette
 
     var body: some View {
         VStack(spacing: 7) {
@@ -1447,7 +1447,7 @@ struct DeepAnalysisAiWritingMeter: View {
                 ZStack(alignment: .leading) {
                     HStack(spacing: 0) {
                         Rectangle()
-                            .fill(QiankunjieColors.onSurface(for: colorScheme).opacity(0.32))
+                            .fill(palette.inkPrimary.opacity(0.32))
                             .frame(width: proxy.size.width * 0.3)
                         Rectangle()
                             .fill(accent.opacity(0.4))
@@ -1459,12 +1459,12 @@ struct DeepAnalysisAiWritingMeter: View {
                     .clipShape(Capsule())
 
                     Circle()
-                        .fill(QiankunjieColors.onSurface(for: colorScheme))
+                        .fill(palette.inkPrimary)
                         .frame(width: 15, height: 15)
                         .overlay {
                             Circle()
                                 .strokeBorder(
-                                    QiankunjieColors.surface(for: colorScheme),
+                                    palette.elevatedSurface,
                                     lineWidth: 2
                                 )
                         }
@@ -1489,12 +1489,12 @@ struct DeepAnalysisAiWritingMeter: View {
                 Text("更像 AI")
             }
             .font(.caption2)
-            .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+            .foregroundStyle(palette.inkSecondary)
         }
     }
 
     private var accent: Color {
-        QiankunjieColors.accent(for: colorScheme)
+        palette.accentGold
     }
 }
 

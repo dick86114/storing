@@ -55,6 +55,7 @@ struct ReaderWebView: NSViewRepresentable {
             frame: .zero,
             configuration: configuration
         )
+        webView.setValue(false, forKey: "drawsBackground")
         webView.appearance = Self.appearance(for: displayStyle.colorScheme)
         webView.navigationDelegate = context.coordinator
         webView.allowsBackForwardNavigationGestures = false
@@ -65,6 +66,8 @@ struct ReaderWebView: NSViewRepresentable {
         }
         context.coordinator.webView = webView
         let container = ReaderWebViewContainer()
+        container.wantsLayer = true
+        container.layer?.backgroundColor = NSColor(displayStyle.canvasBackgroundColor).cgColor
         container.translatesAutoresizingMaskIntoConstraints = true
         container.addSubview(webView)
         webView.translatesAutoresizingMaskIntoConstraints = false
@@ -86,6 +89,9 @@ struct ReaderWebView: NSViewRepresentable {
     }
 
     func updateNSView(_ container: ReaderWebViewContainer, context: Context) {
+        container.wantsLayer = true
+        container.layer?.backgroundColor = NSColor(displayStyle.canvasBackgroundColor).cgColor
+
         guard let webView = container.subviews.compactMap({ $0 as? ReaderWKWebView }).first else {
             return
         }
@@ -160,6 +166,10 @@ struct ReaderContentStyle {
     /// 主题名写进 HTML 属性，光标样式和正文脚本都以它为唯一来源。
     var themeName: String {
         colorScheme == .dark ? "dark" : "light"
+    }
+
+    var canvasBackgroundColor: Color {
+        palette.canvasBackground
     }
 
     private var palette: ResolvedThemePalette {
@@ -778,15 +788,36 @@ struct ReaderContentStyle {
 
     var dynamicJavaScript: String {
         """
-        document.documentElement.style.setProperty('--reader-font-size', '\(Int(font.pointSize))px');
-        document.documentElement.style.setProperty('--reader-content-width', '\(contentWidth.cssWidth)');
-        document.documentElement.style.setProperty('--reader-measure', '\(effectiveMeasure)');
-        if (window.__storingReaderTheme) {
-          window.__storingReaderTheme.set('\(themeName)');
-        }
-        if (window.__storingReaderProgress) {
-          window.__storingReaderProgress.schedule();
-        }
+        (function () {
+          var root = document.documentElement.style;
+          root.setProperty('--reader-font-size', '\(Int(font.pointSize))px');
+          root.setProperty('--reader-content-width', '\(contentWidth.cssWidth)');
+          root.setProperty('--reader-measure', '\(effectiveMeasure)');
+          root.setProperty('--reader-dark-background', '\(Self.hexString(palette.canvasBackground))');
+          root.setProperty('--reader-dark-text', '\(Self.hexString(palette.inkPrimary))');
+          root.setProperty('--reader-dark-accent', '\(Self.hexString(palette.accentGold))');
+          root.setProperty('--reader-canvas', '\(Self.hexString(palette.canvasBackground))');
+          root.setProperty('--reader-ink', '\(Self.hexString(palette.inkPrimary))');
+          root.setProperty('--reader-ink-secondary', '\(Self.hexString(palette.inkSecondary))');
+          root.setProperty('--reader-ink-muted', '\(Self.hexString(palette.inkMuted))');
+          root.setProperty('--reader-gold', '\(Self.hexString(palette.accentGold))');
+          root.setProperty('--reader-gold-soft', '\(Self.rgbaString(palette.accentGold, alpha: 0.095))');
+          root.setProperty('--reader-gold-mark', '\(Self.rgbaString(palette.accentGold, alpha: 0.18))');
+          root.setProperty('--reader-gold-border', '\(Self.rgbaString(palette.accentGold, alpha: 0.30))');
+          root.setProperty('--reader-gold-shimmer', '\(Self.rgbaString(palette.accentGold, alpha: 0.45))');
+          root.setProperty('--reader-jade', '\(Self.hexString(palette.accentJade))');
+          root.setProperty('--reader-subtle', '\(Self.rgbaString(palette.inkPrimary, alpha: 0.045))');
+          root.setProperty('--reader-hairline', '\(Self.rgbaString(palette.inkPrimary, alpha: 0.08))');
+          root.setProperty('--reader-ai-start', '\(Self.rgbaString(palette.accentGold, alpha: 0.10))');
+          root.setProperty('--reader-ai-end', '\(Self.rgbaString(palette.accentJade, alpha: 0.04))');
+          root.colorScheme = '\(themeName)';
+          if (window.__storingReaderTheme) {
+            window.__storingReaderTheme.set('\(themeName)');
+          }
+          if (window.__storingReaderProgress) {
+            window.__storingReaderProgress.schedule();
+          }
+        })();
         """
     }
 

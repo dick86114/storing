@@ -55,7 +55,7 @@ struct Phase3VisualFoundationTests {
         let appearance = try 源码("Features/Settings/AppearanceSettingsView.swift")
 
         #expect(!settings.contains("WorkspaceSidebar("))
-        #expect(settings.contains("SettingsTool.allCases"))
+        #expect(settings.contains("SettingsTool.visibleTools"))
         #expect(settings.contains("frame(maxWidth: 780)"))
         #expect(appearance.contains("ThemePreviewCard"))
         #expect(appearance.contains("AppearanceModeCard"))
@@ -71,7 +71,7 @@ struct Phase3VisualFoundationTests {
         let source = try 源码("Features/Auth/LoginView.swift")
 
         #expect(source.contains("VStack(alignment: .center"))
-        #expect(source.contains("QiankunjieSeal(size: 68)"))
+        #expect(source.contains("BrandAssetName.brandLogo"))
         #expect(source.contains("欢迎回到乾坤戒"))
         #expect(source.contains(".frame(width: 420)"))
         #expect(source.contains("palette.accentGold"))
@@ -147,9 +147,9 @@ struct Phase3VisualFoundationTests {
             encoding: .utf8
         )
 
-        #expect(mark.contains("<circle"))
-        #expect(mark.contains("stroke-dasharray"))
-        #expect(mark.contains("M24 8.4"))
+        #expect(mark.contains("M24 7L26.3 11.7"))
+        #expect(mark.contains("M8 17.1"))
+        #expect(!mark.contains("stroke-dasharray"))
         #expect(menuIcon.contains("viewBox=\"0 0 18 18\""))
         #expect(menuContents.contains("menu_bar_collect.svg"))
         #expect(menuContents.contains("preserves-vector-representation"))

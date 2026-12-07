@@ -60,27 +60,21 @@ struct GeneralSettingsPanel: View {
                 systemImage: "text.book.closed"
             ) {
                 SettingsRow(title: "阅读区列宽") {
-                    Picker("阅读区列宽", selection: measureSelection) {
-                        ForEach(ReaderMeasurePreference.allCases) { preference in
-                            Text(preference.displayName)
-                                .tag(preference)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
+                    QiankunjieSegmentedPicker(
+                        options: ReaderMeasurePreference.allCases,
+                        selection: measureSelection,
+                        label: \.displayName
+                    )
                 }
 
                 SettingsRowDivider()
 
                 SettingsRow(title: "正文宽度") {
-                    Picker("正文宽度", selection: contentWidthSelection) {
-                        ForEach(ReaderContentWidthPreference.allCases) { preference in
-                            Text(preference.displayName)
-                                .tag(preference)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
+                    QiankunjieSegmentedPicker(
+                        options: ReaderContentWidthPreference.allCases,
+                        selection: contentWidthSelection,
+                        label: \.displayName
+                    )
                 }
             }
 
@@ -184,14 +178,11 @@ struct AiAndIntegrationSettingsPanel: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Picker("AI 设置分组", selection: $selectedSection) {
-                    ForEach(Section.allCases) { section in
-                        Text(section.title).tag(section)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .frame(width: 260)
+                QiankunjieSegmentedPicker(
+                    options: Section.allCases,
+                    selection: $selectedSection,
+                    label: \.title
+                )
 
                 Spacer(minLength: 0)
             }

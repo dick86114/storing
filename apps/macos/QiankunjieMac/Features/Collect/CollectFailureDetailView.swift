@@ -7,6 +7,8 @@ import UniformTypeIdentifiers
 struct CollectFailureDetailView: View {
     let job: CollectJob
     var isRetrying = false
+    var showsTrafficLightClearance = false
+    var onShowSidebar: (() -> Void)? = nil
     var onRetry: (() -> Void)?
     let onClose: () -> Void
     @Environment(\.colorScheme) private var colorScheme
@@ -262,7 +264,20 @@ struct CollectFailureDetailView: View {
     }
 
     private var header: some View {
-        HStack {
+        HStack(spacing: 10) {
+            if let onShowSidebar {
+                Button(action: onShowSidebar) {
+                    Image(systemName: "sidebar.left")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(palette.inkSecondary)
+                        .frame(width: 26, height: 26)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(QiankunjiePlainButtonStyle())
+                .help("显示侧栏")
+                .accessibilityLabel("显示侧栏")
+            }
+
             Label("采集失败", systemImage: "exclamationmark.triangle.fill")
                 .qiankunjieFont(.uiBody)
                 .fontWeight(.semibold)
@@ -280,9 +295,13 @@ struct CollectFailureDetailView: View {
             .help("关闭失败详情")
             .accessibilityLabel("关闭失败详情")
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .background(palette.subtleFill)
+        .padding(.leading, showsTrafficLightClearance ? 78 : 16)
+        .padding(.trailing, 16)
+        .frame(height: 47)
+        .background {
+            palette.subtleFill
+            MainWindowDragArea()
+        }
     }
 
     private func copyLink() {

@@ -14,7 +14,7 @@ struct CategoryQuickCreateView: View {
     let onCancel: () -> Void
     let onCompleted: @MainActor (CategoryQuickCreateResult) async -> Void
 
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.qiankunjiePalette) private var palette
     @State private var model: CategoryQuickCreateModel
     @State private var showsDetails = false
     @State private var hasChosenColor = false
@@ -81,7 +81,7 @@ struct CategoryQuickCreateView: View {
             idealHeight: showsDetails ? 650 : 280,
             maxHeight: 760
         )
-        .background(QiankunjieColors.surface(for: colorScheme))
+        .background(palette.elevatedSurface)
         .onAppear {
             focusedField = .name
         }
@@ -117,7 +117,7 @@ struct CategoryQuickCreateView: View {
                 .font(.title2.weight(.semibold))
             Text("名称是唯一必填项，其余规则可以稍后补充。")
                 .font(.callout)
-                .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                .foregroundStyle(palette.inkSecondary)
         }
     }
 
@@ -147,19 +147,19 @@ struct CategoryQuickCreateView: View {
             } label: {
                 HStack(spacing: 9) {
                     Image(systemName: "arrow.turn.down.right")
-                        .foregroundStyle(QiankunjieColors.accent(for: colorScheme))
+                        .foregroundStyle(palette.accentGold)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("已存在同名分类")
                             .font(.callout.weight(.medium))
                         Text("使用现有分类「\(suggestion.name)」")
                             .font(.callout)
-                            .foregroundStyle(QiankunjieColors.accent(for: colorScheme))
+                            .foregroundStyle(palette.accentGold)
                     }
                     Spacer(minLength: 0)
                 }
                 .padding(11)
                 .background(
-                    QiankunjieColors.accent(for: colorScheme).opacity(0.09),
+                    palette.accentGold.opacity(0.09),
                     in: RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
                 )
             }
@@ -183,7 +183,7 @@ struct CategoryQuickCreateView: View {
                     .font(.system(size: 10, weight: .semibold))
                     .rotationEffect(.degrees(showsDetails ? 90 : 0))
             }
-            .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+            .foregroundStyle(palette.inkSecondary)
             .contentShape(Rectangle())
         }
         .buttonStyle(QiankunjiePlainButtonStyle())
@@ -266,19 +266,19 @@ struct CategoryQuickCreateView: View {
             .padding(5)
             .frame(minHeight: 82)
             .background(
-                QiankunjieColors.surfaceVariant(for: colorScheme),
+                palette.listBackground,
                 in: RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
             )
             .overlay {
                 RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
-                    .strokeBorder(QiankunjieColors.outline(for: colorScheme))
+                    .strokeBorder(palette.hairlineStrong)
             }
             .overlay(alignment: .topLeading) {
                 if examples.wrappedValue.isEmpty {
                     Text(placeholder)
                         .font(.caption)
                         .foregroundStyle(
-                            QiankunjieColors.onSurfaceVariant(for: colorScheme).opacity(0.72)
+                            palette.inkSecondary.opacity(0.72)
                         )
                         .padding(.horizontal, 10)
                         .padding(.vertical, 9)
@@ -290,7 +290,7 @@ struct CategoryQuickCreateView: View {
 
             Text("每行一个")
                 .font(.caption)
-                .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                .foregroundStyle(palette.inkSecondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -302,7 +302,7 @@ struct CategoryQuickCreateView: View {
                     .font(.headline)
                 Text("用于归档导航和文章标识。")
                     .font(.caption)
-                    .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                    .foregroundStyle(palette.inkSecondary)
             }
 
             Spacer(minLength: 8)
@@ -328,7 +328,7 @@ struct CategoryQuickCreateView: View {
                 selection: Binding(
                     get: {
                         color(fromHex: model.draft.color)
-                            ?? QiankunjieColors.accent(for: colorScheme)
+                            ?? palette.accentGold
                     },
                     set: {
                         hasChosenColor = true
@@ -352,14 +352,14 @@ struct CategoryQuickCreateView: View {
                 Text("正在加载分类目录…")
             }
             .font(.callout)
-            .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+            .foregroundStyle(palette.inkSecondary)
         } else if let message = model.displayedErrorMessage {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Image(systemName: "exclamationmark.triangle")
                     .foregroundStyle(.red)
                 Text(message)
                     .font(.callout)
-                    .foregroundStyle(QiankunjieColors.onSurface(for: colorScheme))
+                    .foregroundStyle(palette.inkPrimary)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 if !catalog.hasLoadedCatalog {
@@ -367,7 +367,7 @@ struct CategoryQuickCreateView: View {
                         Task { await catalog.load() }
                     }
                     .buttonStyle(QiankunjiePlainButtonStyle())
-                    .foregroundStyle(QiankunjieColors.accent(for: colorScheme))
+                    .foregroundStyle(palette.accentGold)
                     .disabled(catalog.isLoading)
                     .accessibilityLabel("重新加载分类目录")
                 }
@@ -375,11 +375,11 @@ struct CategoryQuickCreateView: View {
         } else if catalog.isLoading {
             Text("正在更新分类目录…")
                 .font(.callout)
-                .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                .foregroundStyle(palette.inkSecondary)
         } else if catalog.hasLoadedCatalog, catalog.activeCategories.isEmpty {
             Text("还没有启用分类，保存后会进入这个新分类。")
                 .font(.callout)
-                .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                .foregroundStyle(palette.inkSecondary)
         }
     }
 
@@ -493,8 +493,8 @@ struct CategoryQuickCreateView: View {
 
     private func colorSwatch(_ hex: String, isSelected: Bool) -> some View {
         let fillColor = color(fromHex: hex)
-            ?? QiankunjieColors.accent(for: colorScheme)
-        let selectedColor = QiankunjieColors.accent(for: colorScheme)
+            ?? palette.accentGold
+        let selectedColor = palette.accentGold
 
         return ZStack {
             Circle()

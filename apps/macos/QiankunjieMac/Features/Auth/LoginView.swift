@@ -80,8 +80,11 @@ struct LoginView: View {
 
     private var brandHeader: some View {
         VStack(spacing: 12) {
-            QiankunjieSeal(size: 68)
-                .accessibilityLabel("乾坤戒")
+            BrandAssetName.brandLogo.image
+                .resizable()
+                .scaledToFit()
+                .frame(width: 68, height: 68)
+                .accessibilityLabel(BrandAssetName.brandLogo.accessibilityLabel)
 
             VStack(spacing: 5) {
                 Text("欢迎回到乾坤戒")

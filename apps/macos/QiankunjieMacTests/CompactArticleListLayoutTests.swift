@@ -235,6 +235,31 @@ struct CompactArticleListLayoutTests {
         #expect(CompactArticleListView.sourceSystemImage(nil) == "doc.text")
     }
 
+    @Test func 公众号名称来源按微信原文链接识别为微信图标() {
+        #expect(
+            CompactArticleListView.isWeChatArticle(
+                source: "AI探索者",
+                originalURL: "https://mp.weixin.qq.com/s/abc123"
+            )
+        )
+        #expect(
+            !CompactArticleListView.isWeChatArticle(
+                source: "普通博客",
+                originalURL: "https://example.com/post"
+            )
+        )
+    }
+
+    @Test func 封面地址校验会过滤空值与非HTTP链接() {
+        #expect(CompactArticleListView.validCoverURL(from: nil) == nil)
+        #expect(CompactArticleListView.validCoverURL(from: "   ") == nil)
+        #expect(CompactArticleListView.validCoverURL(from: "file:///tmp/cover.png") == nil)
+        #expect(
+            CompactArticleListView.validCoverURL(from: "https://cdn.example.com/cover.png")?.absoluteString
+                == "https://cdn.example.com/cover.png"
+        )
+    }
+
     @Test func 搜索结果展示文章所属栏目() {
         let article = ArticleCard(
             id: 1,

@@ -10,7 +10,7 @@ struct AboutView: View {
 
     @State private var model: UpdateSettingsModel
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.qiankunjiePalette) private var palette
 
     init() {
         _model = State(initialValue: UpdateSettingsModel(
@@ -45,7 +45,7 @@ struct AboutView: View {
         }
         .padding(20)
         .frame(width: 460, alignment: .leading)
-        .background(QiankunjieColors.background(for: colorScheme))
+        .background(palette.canvasBackground)
         .task {
             await model.fetchUpdateLog()
         }
@@ -62,11 +62,11 @@ struct AboutView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(QiankunjieMacMetadata.displayName)
                     .qiankunjieFont(.titleMedium)
-                    .foregroundStyle(QiankunjieColors.onSurface(for: colorScheme))
+                    .foregroundStyle(palette.inkPrimary)
 
                 Text("v\(QiankunjieMacMetadata.appVersion)")
                     .qiankunjieFont(.labelMedium)
-                    .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                    .foregroundStyle(palette.inkSecondary)
                     .monospacedDigit()
             }
 
@@ -98,7 +98,7 @@ struct AboutView: View {
                             .controlSize(.small)
                         Text("正在获取更新日志")
                             .qiankunjieFont(.labelMedium)
-                            .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                            .foregroundStyle(palette.inkSecondary)
                     }
                     .frame(height: 260, alignment: .topLeading)
                 } else if let log = model.updateLog, !log.isEmpty {
@@ -106,7 +106,7 @@ struct AboutView: View {
                     ScrollView {
                         Text(log)
                             .qiankunjieFont(.labelMedium)
-                            .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                            .foregroundStyle(palette.inkSecondary)
                             .textSelection(.enabled)
                             .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -115,7 +115,7 @@ struct AboutView: View {
                 } else {
                     Text(model.updateLogErrorText ?? "暂无更新日志")
                         .qiankunjieFont(.labelMedium)
-                        .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                        .foregroundStyle(palette.inkSecondary)
                         .frame(height: 260, alignment: .topLeading)
                 }
 

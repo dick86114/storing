@@ -6,10 +6,11 @@ import Testing
 struct AiSettingsTests {
     @Test func 设置工具按固定顺序提供六项原生标签页() {
         #expect(
-            SettingsTool.allCases == [
+            SettingsTool.visibleTools(isAdmin: false) == [
                 .appearance, .general, .aiModel, .categories, .sync, .update,
             ]
         )
+        #expect(SettingsTool.visibleTools(isAdmin: true).contains(.admin))
         #expect(SettingsTool.aiModel.title == "AI 模型与整理")
         #expect(SettingsTool.aiModel.systemImage == "sparkles")
     }

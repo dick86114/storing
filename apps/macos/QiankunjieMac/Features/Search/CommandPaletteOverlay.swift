@@ -239,12 +239,23 @@ struct CommandPaletteOverlay: View {
             onSelectArticle(article)
         } label: {
             HStack(spacing: 10) {
-                Image(systemName: "doc.text")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(isSelected ? palette.accentGold : palette.inkMuted)
-                    .frame(width: 16)
+                if CompactArticleListView.isWeChatArticle(
+                    source: article.source,
+                    originalURL: article.originalURL
+                ) {
+                    BrandAssetName.wechatSource.image
+                        .resizable()
+                        .aspectRatio(contentMode: .fit)
+                        .frame(width: 13, height: 13)
+                        .frame(width: 16)
+                } else {
+                    Image(systemName: "doc.text")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(isSelected ? palette.accentGold : palette.inkMuted)
+                        .frame(width: 16)
+                }
 
-                Text(article.title ?? "未命名文章")
+                Text(article.decodedTitle ?? "未命名文章")
                     .qiankunjieFont(.listTitle)
                     .foregroundStyle(palette.inkPrimary)
                     .lineLimit(1)

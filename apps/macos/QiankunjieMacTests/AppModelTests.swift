@@ -168,7 +168,7 @@ struct AppModelTests {
         #expect(AppDestination.admin.isAdminOnly)
         #expect(AppDestination.settings.title == "设置")
         #expect(AppDestination.categories.title == "分类管理")
-        #expect(AppDestination.collectHistory.title == "历史任务")
+        #expect(AppDestination.collectHistory.title == "采集历史")
         #expect(AppDestination.admin.title == "管理员设置")
     }
 
@@ -177,11 +177,11 @@ struct AppModelTests {
             AppDestination.sidebarDestinations
                 == [.inbox, .favorites, .archive, .deepAnalysis, .published]
         )
-        #expect(AppDestination.utilitySidebarDestinations == [.categories, .collectHistory, .settings, .admin])
-        #expect(AppDestination.visibleUtilitySidebarDestinations(isAdmin: false) == [.categories, .collectHistory, .settings])
+        #expect(AppDestination.utilitySidebarDestinations == [.collectHistory, .settings])
+        #expect(AppDestination.visibleUtilitySidebarDestinations(isAdmin: false) == [.collectHistory, .settings])
         #expect(
             AppDestination.visibleUtilitySidebarDestinations(isAdmin: true)
-                == [.categories, .collectHistory, .settings, .admin]
+                == [.collectHistory, .settings]
         )
     }
 
@@ -230,15 +230,55 @@ struct AppModelTests {
     @Test func 普通设置按固定顺序提供横排标签页() {
         #expect(
             SettingsTool.allCases == [
-                .appearance, .general, .aiModel, .categories, .sync, .update,
+                .appearance, .general, .aiModel, .categories, .sync, .update, .admin,
             ]
         )
         #expect(
             SettingsTool.allCases.map(\.title) == [
                 "外观与主题", "通用与快捷键", "AI 模型与整理",
-                "分类管理", "同步与缓存", "更新与关于",
+                "分类管理", "同步与缓存", "更新与关于", "管理员",
             ]
         )
+        #expect(
+            SettingsTool.visibleTools(isAdmin: false) == [
+                .appearance, .general, .aiModel, .categories, .sync, .update,
+            ]
+        )
+        #expect(
+            SettingsTool.visibleTools(isAdmin: true) == [
+                .appearance, .general, .aiModel, .categories, .sync, .update, .admin,
+            ]
+        )
+    }
+
+    @Test func 采集历史失败红点只在存在未恢复的最新失败任务时显示() throws {
+        func makeJob(
+            id: Int,
+            url: String = "https://example.com/post",
+            status: String,
+            updatedAt: String
+        ) throws -> CollectJob {
+            let payload: [String: Any] = [
+                "id": id,
+                "url": url,
+                "normalizedUrl": url,
+                "status": status,
+                "stage": status,
+                "createdAt": updatedAt,
+                "updatedAt": updatedAt,
+            ]
+            return try JSONDecoder.qiankunjie.decode(
+                CollectJob.self,
+                from: JSONSerialization.data(withJSONObject: payload)
+            )
+        }
+
+        let failed = try makeJob(id: 1, status: "failed", updatedAt: "2026-12-01T10:00:00Z")
+        let recovered = try makeJob(id: 2, status: "completed", updatedAt: "2026-12-01T10:05:00Z")
+
+        #expect(AppModel.hasUnresolvedFailedJobs([failed]))
+        #expect(!AppModel.hasUnresolvedFailedJobs([failed], mutatingJobIDs: [1]))
+        #expect(!AppModel.hasUnresolvedFailedJobs([failed, recovered]))
     }
 
     @Test func 管理员设置按固定顺序提供用户与MCP管理() {

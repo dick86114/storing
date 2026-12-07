@@ -148,6 +148,10 @@ public struct ArticleCard: Codable, Hashable, Sendable {
     public let aiTotalTokens: Int?
     public let deepAnalysis: DeepAnalysisSummary?
 
+    public var decodedTitle: String? {
+        title?.decodingHTMLEntities
+    }
+
     public init(
         id: Int,
         title: String? = nil,
@@ -310,6 +314,10 @@ public struct ArticleDetail: Codable, Hashable, Sendable {
     public let aiModel: String?
     public let aiTotalTokens: Int?
     public let updatedAt: Date?
+
+    public var decodedTitle: String? {
+        title?.decodingHTMLEntities
+    }
 
     public init(
         id: Int,

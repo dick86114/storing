@@ -77,4 +77,32 @@ struct ReaderDocumentComposerTests {
         #expect(ReaderDocumentComposer.readingMinutes(html: html) == 3)
         #expect(ReaderDocumentComposer.readingMinutes(html: "") == nil)
     }
+
+    @Test func 来源与作者包含或重复时只保留完整项() {
+        #expect(
+            ReaderDocumentComposer.mergedSourceAndAuthor(source: "刘小排r", author: "刘小排")
+                == ["刘小排r"]
+        )
+        #expect(
+            ReaderDocumentComposer.mergedSourceAndAuthor(source: "OpenAI", author: "openai")
+                == ["OpenAI"]
+        )
+        #expect(
+            ReaderDocumentComposer.mergedSourceAndAuthor(source: "少数派", author: "张三")
+                == ["少数派", "张三"]
+        )
+
+        let html = ReaderDocumentComposer.headerHTML(
+            .init(
+                title: "Orca & T3",
+                source: "刘小排r",
+                author: "刘小排",
+                category: "AI &amp; 工具"
+            )
+        )
+        #expect(html.contains("<span>刘小排r</span>"))
+        #expect(!html.contains("<span>刘小排</span>"))
+        #expect(html.contains("<span>AI &amp; 工具</span>"))
+        #expect(!html.contains("&amp;amp;"))
+    }
 }

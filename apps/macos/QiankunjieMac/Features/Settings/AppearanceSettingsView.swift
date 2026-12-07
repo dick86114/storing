@@ -59,14 +59,11 @@ struct AppearanceThemeSettingsView: View {
                 systemImage: "slider.horizontal.3"
             ) {
                 SettingsRow(title: "界面字号标尺") {
-                    Picker("界面字号标尺", selection: appFontSelection) {
-                        ForEach(fontOptions) { preference in
-                            Text(preference.displayName)
-                                .tag(preference)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
+                    QiankunjieSegmentedPicker(
+                        options: fontOptions,
+                        selection: appFontSelection,
+                        label: \.displayName
+                    )
                 }
 
                 SettingsRowDivider()
@@ -75,8 +72,8 @@ struct AppearanceThemeSettingsView: View {
                     title: "侧栏「今日阅历」进度圆环",
                     subtitle: "在侧栏底部展示今日已读与连续阅读天数。"
                 ) {
-                    Toggle("", isOn: momentumRingBinding)
-                        .toggleStyle(.switch)
+                    Toggle("侧栏「今日阅历」进度圆环", isOn: momentumRingBinding)
+                        .toggleStyle(QiankunjieSwitchToggleStyle())
                         .labelsHidden()
                 }
 
@@ -86,8 +83,8 @@ struct AppearanceThemeSettingsView: View {
                     title: "阅读器顶部进度条",
                     subtitle: "在阅读工具栏下方展示正文滚动进度。"
                 ) {
-                    Toggle("", isOn: readingProgressBinding)
-                        .toggleStyle(.switch)
+                    Toggle("阅读器顶部进度条", isOn: readingProgressBinding)
+                        .toggleStyle(QiankunjieSwitchToggleStyle())
                         .labelsHidden()
                 }
 
@@ -97,8 +94,8 @@ struct AppearanceThemeSettingsView: View {
                     title: "AI 金箔星盘暗纹与微光",
                     subtitle: "在 AI 洞察提要卡上叠加低透明度星盘纹理。"
                 ) {
-                    Toggle("", isOn: aiFiligreeBinding)
-                        .toggleStyle(.switch)
+                    Toggle("AI 金箔星盘暗纹与微光", isOn: aiFiligreeBinding)
+                        .toggleStyle(QiankunjieSwitchToggleStyle())
                         .labelsHidden()
                 }
             }

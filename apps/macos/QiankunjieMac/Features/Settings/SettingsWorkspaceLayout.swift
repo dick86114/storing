@@ -311,3 +311,147 @@ struct SettingsActionsRow<Content: View>: View {
         .frame(maxWidth: .infinity, alignment: .trailing)
     }
 }
+
+/// 遵循双主题高对比规范的开关样式（尤其确保黛青墨玉深色下开启/关闭态边界清晰）。
+struct QiankunjieSwitchToggleStyle: ToggleStyle {
+    var showsLabel = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        QiankunjieSwitchToggleBody(
+            configuration: configuration,
+            showsLabel: showsLabel
+        )
+    }
+}
+
+private struct QiankunjieSwitchToggleBody: View {
+    let configuration: ToggleStyleConfiguration
+    let showsLabel: Bool
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.qiankunjiePalette) private var palette
+
+    var body: some View {
+        HStack(spacing: 8) {
+            if showsLabel {
+                configuration.label
+            }
+
+            Button {
+                withAnimation(.easeOut(duration: 0.16)) {
+                    configuration.isOn.toggle()
+                }
+            } label: {
+                ZStack(alignment: configuration.isOn ? .trailing : .leading) {
+                    Capsule(style: .continuous)
+                        .fill(trackFill)
+                        .overlay {
+                            Capsule(style: .continuous)
+                                .strokeBorder(trackStroke, lineWidth: 1)
+                        }
+                        .frame(width: 38, height: 22)
+
+                    Circle()
+                        .fill(thumbFill)
+                        .frame(width: 18, height: 18)
+                        .shadow(color: .black.opacity(0.24), radius: 1.5, y: 1)
+                        .padding(2)
+                }
+                .contentShape(Capsule(style: .continuous))
+            }
+            .buttonStyle(QiankunjiePlainButtonStyle())
+            .opacity(isEnabled ? 1 : 0.55)
+            .accessibilityRepresentation {
+                Toggle(isOn: configuration.$isOn) {
+                    configuration.label
+                }
+            }
+        }
+    }
+
+    private var trackFill: Color {
+        if configuration.isOn {
+            return palette.accentGold
+        }
+        return colorScheme == .dark
+            ? Color.white.opacity(0.18)
+            : Color.black.opacity(0.13)
+    }
+
+    private var trackStroke: Color {
+        if configuration.isOn {
+            return palette.accentGoldDeep.opacity(0.42)
+        }
+        return palette.hairlineStrong
+    }
+
+    private var thumbFill: Color {
+        configuration.isOn
+            ? .white
+            : Color.white.opacity(colorScheme == .dark ? 0.85 : 0.98)
+    }
+}
+
+/// 遵循双主题高对比规范的分段选择器，确保深色模式下选中块与边框清晰可读。
+struct QiankunjieSegmentedPicker<Option: Hashable & Identifiable>: View {
+    let options: [Option]
+    @Binding var selection: Option
+    let label: (Option) -> String
+
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.qiankunjiePalette) private var palette
+
+    var body: some View {
+        HStack(spacing: 3) {
+            ForEach(options) { option in
+                let isSelected = selection == option
+                Button {
+                    withAnimation(.easeOut(duration: 0.15)) {
+                        selection = option
+                    }
+                } label: {
+                    Text(label(option))
+                        .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
+                        .foregroundStyle(
+                            isSelected
+                                ? (colorScheme == .dark ? palette.accentGold : palette.inkPrimary)
+                                : palette.inkSecondary
+                        )
+                        .padding(.horizontal, 12)
+                        .frame(height: 24)
+                        .background {
+                            RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
+                                .fill(
+                                    isSelected
+                                        ? (colorScheme == .dark ? palette.accentGold.opacity(0.22) : palette.elevatedSurface)
+                                        : Color.clear
+                                )
+                        }
+                        .overlay {
+                            if isSelected {
+                                RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
+                                    .strokeBorder(
+                                        colorScheme == .dark ? palette.accentGold.opacity(0.58) : palette.accentBorder,
+                                        lineWidth: 1
+                                    )
+                            }
+                        }
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(QiankunjiePlainButtonStyle())
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+            }
+        }
+        .padding(3)
+        .background(
+            colorScheme == .dark ? Color.white.opacity(0.06) : palette.subtleFill,
+            in: RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
+        )
+        .overlay {
+            RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
+                .strokeBorder(palette.hairlineStrong, lineWidth: 1)
+        }
+        .opacity(isEnabled ? 1 : 0.6)
+    }
+}

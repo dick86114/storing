@@ -312,6 +312,7 @@ private struct EmptyBody: Encodable, Sendable {}
 struct AdminTrashView: View {
     @State private var model: AdminTrashModel
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.qiankunjiePalette) private var palette
     @State private var resultToast: String?
     @State private var showsOrphans = false
     @State private var detailOrphan: AdminTrashOrphanItem?
@@ -595,7 +596,7 @@ struct AdminTrashView: View {
         .frame(maxWidth: 420)
         .background {
             RoundedRectangle(cornerRadius: QiankunjieRadius.sheet, style: .continuous)
-                .fill(QiankunjieColors.surface(for: colorScheme))
+                .fill(palette.elevatedSurface)
                 .shadow(radius: 18)
         }
         .padding(40)
@@ -639,7 +640,7 @@ struct AdminTrashView: View {
         .frame(maxWidth: 460)
         .background {
             RoundedRectangle(cornerRadius: QiankunjieRadius.sheet, style: .continuous)
-                .fill(QiankunjieColors.surface(for: colorScheme))
+                .fill(palette.elevatedSurface)
                 .shadow(radius: 18)
         }
         .padding(40)
@@ -673,7 +674,7 @@ struct AdminTrashView: View {
         .frame(maxWidth: 380)
         .background {
             RoundedRectangle(cornerRadius: QiankunjieRadius.sheet, style: .continuous)
-                .fill(QiankunjieColors.surface(for: colorScheme))
+                .fill(palette.elevatedSurface)
                 .shadow(radius: 18)
         }
         .padding(40)
@@ -706,7 +707,7 @@ struct AdminTrashView: View {
         .frame(maxWidth: 380)
         .background {
             RoundedRectangle(cornerRadius: QiankunjieRadius.sheet, style: .continuous)
-                .fill(QiankunjieColors.surface(for: colorScheme))
+                .fill(palette.elevatedSurface)
                 .shadow(color: .black.opacity(0.18), radius: 18)
         }
         .padding(40)
@@ -765,12 +766,12 @@ struct AdminTrashView: View {
         .frame(width: 560, height: 480)
         .background {
             RoundedRectangle(cornerRadius: QiankunjieRadius.sheet, style: .continuous)
-                .fill(QiankunjieColors.surface(for: colorScheme))
+                .fill(palette.elevatedSurface)
                 .shadow(color: .black.opacity(0.25), radius: 24)
         }
         .overlay {
             RoundedRectangle(cornerRadius: QiankunjieRadius.sheet, style: .continuous)
-                .strokeBorder(QiankunjieColors.outline(for: colorScheme))
+                .strokeBorder(palette.hairlineStrong)
         }
         .padding(30)
     }

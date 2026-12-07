@@ -13,7 +13,7 @@ struct ReaderArticleCacheSettingsView: View {
     @State private var isClearing = false
     @State private var errorMessage: String?
     @State private var isClearConfirmationPresented = false
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.qiankunjiePalette) private var palette
 
     var body: some View {
         Group {
@@ -23,7 +23,7 @@ struct ReaderArticleCacheSettingsView: View {
             ) {
                 Text(statisticsSummary)
                     .qiankunjieFont(.bodyMedium)
-                    .foregroundStyle(QiankunjieColors.onSurface(for: colorScheme))
+                    .foregroundStyle(palette.inkPrimary)
                     .monospacedDigit()
             }
 
@@ -53,11 +53,7 @@ struct ReaderArticleCacheSettingsView: View {
             if let errorMessage {
                 Text(errorMessage)
                     .qiankunjieFont(.labelMedium)
-                    .foregroundStyle(
-                        colorScheme == .dark
-                            ? QiankunjieColors.darkError
-                            : QiankunjieColors.lightError
-                    )
+                    .foregroundStyle(palette.semanticError)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }

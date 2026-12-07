@@ -173,6 +173,7 @@ final class UpdateCompletionNoticeNotesState {
 
 struct UpdateCompletionNoticeView: View {
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.qiankunjiePalette) private var palette
 
     let notice: UpdateCompletionNotice
     let presentation: UpdateNoticePresentation
@@ -204,7 +205,7 @@ struct UpdateCompletionNoticeView: View {
         GlassSurface(
             role: .chrome,
             cornerRadius: QiankunjieRadius.sheet,
-            tint: QiankunjieColors.surface(for: colorScheme)
+            tint: palette.elevatedSurface
         ) {
             VStack(spacing: 0) {
                 dragStrip
@@ -229,7 +230,7 @@ struct UpdateCompletionNoticeView: View {
                 )
                 .allowsHitTesting(false)
         }
-        .tint(QiankunjieColors.accent(for: colorScheme))
+        .tint(palette.accentGold)
         .onExitCommand(perform: onDismiss)
         .task(id: notice.version) {
             await notesState.loadIfNeeded()
@@ -237,7 +238,7 @@ struct UpdateCompletionNoticeView: View {
     }
 
     private var outerBorderColor: Color {
-        QiankunjieColors.onSurface(for: colorScheme)
+        palette.inkPrimary
             .opacity(colorScheme == .dark ? 0.16 : 0.14)
     }
 
@@ -247,7 +248,7 @@ struct UpdateCompletionNoticeView: View {
                 .accessibilityHidden(true)
 
             Capsule()
-                .fill(QiankunjieColors.outline(for: colorScheme).opacity(0.9))
+                .fill(palette.hairlineStrong.opacity(0.9))
                 .frame(width: 34, height: 4)
                 .padding(.top, 8)
                 .allowsHitTesting(false)
@@ -266,11 +267,11 @@ struct UpdateCompletionNoticeView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(presentation.heading(version: notice.version))
                     .qiankunjieFont(.titleLarge)
-                    .foregroundStyle(QiankunjieColors.onSurface(for: colorScheme))
+                    .foregroundStyle(palette.inkPrimary)
 
                 Text("乾坤戒 macOS")
                     .qiankunjieFont(.labelMedium)
-                    .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                    .foregroundStyle(palette.inkSecondary)
             }
 
             Spacer(minLength: 12)
@@ -281,11 +282,11 @@ struct UpdateCompletionNoticeView: View {
                     .frame(width: 26, height: 26)
                     .background {
                         Circle()
-                            .fill(QiankunjieColors.surfaceVariant(for: colorScheme))
+                            .fill(palette.listBackground)
                     }
             }
             .buttonStyle(QiankunjiePlainButtonStyle())
-            .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+            .foregroundStyle(palette.inkSecondary)
             .help("关闭")
             .accessibilityLabel("关闭版本更新内容")
         }
@@ -295,18 +296,18 @@ struct UpdateCompletionNoticeView: View {
         HStack(spacing: 10) {
             Label(versionTransition, systemImage: "shippingbox.fill")
                 .qiankunjieFont(.labelLarge)
-                .foregroundStyle(QiankunjieColors.onSurface(for: colorScheme))
+                .foregroundStyle(palette.inkPrimary)
                 .padding(.horizontal, 11)
                 .padding(.vertical, 7)
                 .background {
                     Capsule()
-                        .fill(QiankunjieColors.accent(for: colorScheme).opacity(colorScheme == .dark ? 0.16 : 0.11))
+                        .fill(palette.accentGold.opacity(colorScheme == .dark ? 0.16 : 0.11))
                 }
 
             if let publishedAt = notice.publishedAt {
                 Text(Self.dateFormatter.string(from: publishedAt))
                     .qiankunjieFont(.labelMedium)
-                    .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                    .foregroundStyle(palette.inkSecondary)
             }
 
             Spacer(minLength: 0)
@@ -317,10 +318,10 @@ struct UpdateCompletionNoticeView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Image(systemName: "doc.text")
-                    .foregroundStyle(QiankunjieColors.accent(for: colorScheme))
+                    .foregroundStyle(palette.accentGold)
                 Text("更新内容")
                     .qiankunjieFont(.labelLarge)
-                    .foregroundStyle(QiankunjieColors.onSurface(for: colorScheme))
+                    .foregroundStyle(palette.inkPrimary)
                 Spacer()
                 if notesState.isLoadingNotes {
                     ProgressView()
@@ -339,12 +340,12 @@ struct UpdateCompletionNoticeView: View {
                                 .frame(width: 24, height: 24)
                                 .background {
                                     Circle()
-                                        .fill(QiankunjieColors.surface(for: colorScheme))
+                                        .fill(palette.elevatedSurface)
                                 }
                         }
                     }
                     .buttonStyle(QiankunjiePlainButtonStyle())
-                    .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                    .foregroundStyle(palette.inkSecondary)
                     .disabled(notesState.isLoadingNotes || notesState.isRefreshingNotes)
                     .help("重新获取更新日志")
                     .accessibilityLabel("重新获取更新日志")
@@ -352,7 +353,7 @@ struct UpdateCompletionNoticeView: View {
             }
 
             Divider()
-                .overlay(QiankunjieColors.outline(for: colorScheme))
+                .overlay(palette.hairlineStrong)
 
             notesContent
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -361,11 +362,11 @@ struct UpdateCompletionNoticeView: View {
         .frame(height: UpdateNoticeMetrics.notesHeight, alignment: .topLeading)
         .background {
             RoundedRectangle(cornerRadius: QiankunjieRadius.card, style: .continuous)
-                .fill(QiankunjieColors.surfaceVariant(for: colorScheme).opacity(colorScheme == .dark ? 0.72 : 0.58))
+                .fill(palette.listBackground.opacity(colorScheme == .dark ? 0.72 : 0.58))
         }
         .overlay {
             RoundedRectangle(cornerRadius: QiankunjieRadius.card, style: .continuous)
-                .strokeBorder(QiankunjieColors.outline(for: colorScheme).opacity(0.9))
+                .strokeBorder(palette.hairlineStrong.opacity(0.9))
         }
     }
 
@@ -377,13 +378,13 @@ struct UpdateCompletionNoticeView: View {
                     .controlSize(.small)
                 Text("正在获取更新日志…")
                     .qiankunjieFont(.bodyMedium)
-                    .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                    .foregroundStyle(palette.inkSecondary)
             }
         } else if let notesError = notesState.notesError, notesState.displayedNotes.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
                 Text(notesError)
                     .qiankunjieFont(.bodyMedium)
-                    .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                    .foregroundStyle(palette.inkSecondary)
                 if notesState.canRefreshNotes {
                     Button("重新获取") {
                         Task { await notesState.loadIfNeeded() }
@@ -393,7 +394,7 @@ struct UpdateCompletionNoticeView: View {
         } else if notesState.displayedNotes.isEmpty {
             Text("本次更新未提供详细说明。")
                 .qiankunjieFont(.bodyMedium)
-                .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                .foregroundStyle(palette.inkSecondary)
         } else {
             VStack(alignment: .leading, spacing: 8) {
                 ScrollView {
@@ -408,11 +409,7 @@ struct UpdateCompletionNoticeView: View {
                 if let refreshError = notesState.refreshError {
                     Text(refreshError)
                         .qiankunjieFont(.labelMedium)
-                        .foregroundStyle(
-                            colorScheme == .dark
-                                ? QiankunjieColors.darkError
-                                : QiankunjieColors.lightError
-                        )
+                        .foregroundStyle(palette.semanticError)
                 }
             }
         }
@@ -427,7 +424,7 @@ struct UpdateCompletionNoticeView: View {
 
             Button("知道了", action: onDismiss)
                 .buttonStyle(.borderedProminent)
-                .tint(QiankunjieColors.accent(for: colorScheme))
+                .tint(palette.accentGold)
                 .keyboardShortcut(.defaultAction)
         }
     }
@@ -445,22 +442,22 @@ struct UpdateCompletionNoticeView: View {
         case .heading:
             Text(line.text)
                 .qiankunjieFont(.titleMedium)
-                .foregroundStyle(QiankunjieColors.accent(for: colorScheme))
+                .foregroundStyle(palette.accentGold)
                 .padding(.top, line.id == 0 ? 0 : 4)
         case .bullet:
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Circle()
-                    .fill(QiankunjieColors.accent(for: colorScheme))
+                    .fill(palette.accentGold)
                     .frame(width: 5, height: 5)
                 Text(line.text)
                     .qiankunjieFont(.bodyMedium)
-                    .foregroundStyle(QiankunjieColors.onSurface(for: colorScheme))
+                    .foregroundStyle(palette.inkPrimary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         case .paragraph:
             Text(line.text)
                 .qiankunjieFont(.bodyMedium)
-                .foregroundStyle(QiankunjieColors.onSurface(for: colorScheme))
+                .foregroundStyle(palette.inkPrimary)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -562,17 +559,19 @@ final class UpdateCompletionNoticeWindowController: NSObject, NSWindowDelegate {
             self.window = nil
         }
 
-        let rootView = UpdateCompletionNoticeView(
-            notice: notice,
-            presentation: presentation,
-            loadNotes: loadNotes,
-            onOpenFullNotes: {
-                NSWorkspace.shared.open(notice.releaseURL)
-            },
-            onDismiss: { [weak self] in
-                self?.close()
-            }
-        )
+        let rootView = QiankunjieTheme(style: QiankunjieColors.activeThemeStyle) {
+            UpdateCompletionNoticeView(
+                notice: notice,
+                presentation: presentation,
+                loadNotes: loadNotes,
+                onOpenFullNotes: {
+                    NSWorkspace.shared.open(notice.releaseURL)
+                },
+                onDismiss: { [weak self] in
+                    self?.close()
+                }
+            )
+        }
         let hostingController = NSHostingController(rootView: rootView)
         hostingController.sizingOptions = []
         let window = UpdateCompletionNoticeWindow(

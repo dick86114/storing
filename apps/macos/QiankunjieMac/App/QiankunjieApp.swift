@@ -1,4 +1,5 @@
 import QiankunjieAuth
+import QiankunjieDesignSystem
 import AppKit
 import SwiftUI
 
@@ -81,16 +82,21 @@ struct QiankunjieMacApp: App {
     var body: some Scene {
         Window(QiankunjieMacMetadata.displayName, id: "main") {
             mainContent
-                // 标题由根视图内容列的工具栏项提供，这里不再设置 navigationTitle。
         }
+        .windowStyle(.hiddenTitleBar)
         .defaultSize(
             width: MainWindowMetrics.defaultSize.width,
             height: MainWindowMetrics.defaultSize.height
         )
 
         Window("关于 \(QiankunjieMacMetadata.displayName)", id: "about") {
-            AboutView()
-                .preferredColorScheme(model?.settingsModel.resolvedColorScheme)
+            QiankunjieTheme(
+                style: model?.settingsModel.themeStyle ?? .classicJade,
+                colorScheme: model?.settingsModel.resolvedColorScheme
+            ) {
+                AboutView()
+                    .preferredColorScheme(model?.settingsModel.resolvedColorScheme)
+            }
         }
         .windowResizability(.contentSize)
         .defaultPosition(.center)

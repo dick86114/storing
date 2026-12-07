@@ -94,10 +94,10 @@ struct ResetPasswordView: View {
             .padding(.leading, 12)
             .padding(.trailing, 40)
             .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
-            .background(QiankunjieColors.background(for: colorScheme), in: RoundedRectangle(cornerRadius: QiankunjieRadius.control))
+            .background(palette.canvasBackground, in: RoundedRectangle(cornerRadius: QiankunjieRadius.control))
             .overlay {
                 RoundedRectangle(cornerRadius: QiankunjieRadius.control)
-                    .strokeBorder(QiankunjieColors.outline(for: colorScheme))
+                    .strokeBorder(palette.hairlineStrong)
             }
 
             Button {
@@ -107,7 +107,7 @@ struct ResetPasswordView: View {
                     .frame(width: 28, height: 28)
             }
             .buttonStyle(QiankunjiePlainButtonStyle())
-            .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+            .foregroundStyle(palette.inkSecondary)
             .help(isVisible.wrappedValue ? "隐藏密码" : "显示密码")
             .padding(.trailing, 6)
         }
@@ -143,12 +143,12 @@ struct ResetPasswordView: View {
             Text(title)
                 .foregroundStyle(
                     satisfied
-                        ? QiankunjieColors.onSurface(for: colorScheme)
-                        : QiankunjieColors.onSurfaceVariant(for: colorScheme)
+                        ? palette.inkPrimary
+                        : palette.inkSecondary
                 )
         } icon: {
             Image(systemName: satisfied ? "checkmark.circle.fill" : "circle")
-                .foregroundStyle(satisfied ? .green : QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                .foregroundStyle(satisfied ? .green : palette.inkSecondary)
         }
         .qiankunjieFont(.labelMedium)
     }

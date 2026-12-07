@@ -51,13 +51,6 @@ struct RootWindow: View {
                         .transition(.opacity)
                     }
                 }
-                // 旧静态色板是全局桥接，主题切换时强制重建整棵视图树以刷新颜色。
-                .id(model.settingsModel.themeStyle)
-                .transition(.opacity)
-                .animation(
-                    .easeOut(duration: 0.18),
-                    value: model.settingsModel.themeStyle
-                )
         }
     }
 
@@ -79,9 +72,6 @@ struct RootWindow: View {
             .qiankunjieAppFontScale(model.settingsModel.appFont.uiScale)
             .background(palette.canvasBackground)
             .tint(palette.accentGold)
-            .toolbar {
-                rootToolbar
-            }
             .onAppear {
                 installMenuBarIfNeeded()
                 installLocalKeyMonitor()
@@ -127,23 +117,61 @@ struct RootWindow: View {
         .background(palette.canvasBackground)
     }
 
+    private var isSidebarCollapsed: Bool {
+        sidebarVisibility == .detailOnly || model.isFocusMode
+    }
+
+    private var listColumnNeedsTrafficLightClearance: Bool {
+        switch layout {
+        case .threeColumns:
+            isSidebarCollapsed
+        case .listDetail:
+            true
+        case .settings:
+            false
+        }
+    }
+
+    private var detailColumnNeedsTrafficLightClearance: Bool {
+        switch layout {
+        case .threeColumns:
+            model.isFocusMode
+        case .listDetail, .settings:
+            isSidebarCollapsed
+        }
+    }
+
+    private var sidebarRevealHandler: (() -> Void)? {
+        guard layout == .threeColumns || layout == .settings, isSidebarCollapsed else {
+            return nil
+        }
+        return toggleSidebar
+    }
+
     private var workspaceShell: some View {
         NavigationSplitView(columnVisibility: $sidebarVisibility) {
             SidebarView(
                 model: model,
                 destinationSelection: destinationSelection,
                 readingActivity: readingActivity,
-                onShowAbout: showAboutPanel
+                onShowAbout: showAboutPanel,
+                onToggleSidebar: toggleSidebar
             )
-                .navigationSplitViewColumnWidth(min: 196, ideal: 220, max: 260)
+            .ignoresSafeArea(.container, edges: .top)
+            .navigationSplitViewColumnWidth(min: 196, ideal: 220, max: 260)
         } detail: {
-            if layout == .settings {
-                settingsContent
-            } else {
-                libraryWorkspace
+            Group {
+                if layout == .settings {
+                    settingsContent
+                } else {
+                    libraryWorkspace
+                }
             }
+            .ignoresSafeArea(.container, edges: .top)
         }
         .navigationSplitViewStyle(.automatic)
+        .toolbar(removing: .sidebarToggle)
+        .toolbar(.hidden, for: .windowToolbar)
     }
 
     /// 两栏外壳的详情区，再拆分出资料库列表和阅读栏。
@@ -170,10 +198,25 @@ struct RootWindow: View {
     private var listDetailShell: some View {
         NavigationSplitView(columnVisibility: $sidebarVisibility) {
             listColumn
+                .ignoresSafeArea(.container, edges: .top)
         } detail: {
             workspaceDetail
+                .ignoresSafeArea(.container, edges: .top)
         }
         .navigationSplitViewStyle(.automatic)
+        .toolbar(removing: .sidebarToggle)
+        .toolbar(.hidden, for: .windowToolbar)
+    }
+
+    private func toggleSidebar() {
+        withAnimation(.easeOut(duration: 0.18)) {
+            if model.isFocusMode {
+                model.setFocusMode(false)
+                sidebarVisibility = .all
+            } else {
+                sidebarVisibility = sidebarVisibility == .detailOnly ? .all : .detailOnly
+            }
+        }
     }
 
     private func toggleFocusMode() {
@@ -186,6 +229,8 @@ struct RootWindow: View {
             CollectFailureDetailView(
                 job: job,
                 isRetrying: model.collectModel.mutatingJobIDs.contains(job.id),
+                showsTrafficLightClearance: detailColumnNeedsTrafficLightClearance,
+                onShowSidebar: sidebarRevealHandler,
                 onRetry: {
                     Task {
                         await model.collectModel.retry(jobID: job.id)
@@ -194,6 +239,16 @@ struct RootWindow: View {
                 onClose: model.closeCollectFailureDetail
             )
             .id(job.id)
+        } else if model.destination == .collectHistory, model.selectedArticleID == nil {
+            CollectHistoryEmptyDetailView(
+                isAuthenticated: model.isAuthenticated,
+                showsTrafficLightClearance: detailColumnNeedsTrafficLightClearance,
+                onShowSidebar: sidebarRevealHandler,
+                onCollect: {
+                    NotificationCenter.default.post(name: .qiankunjieOpenCollect, object: nil)
+                },
+                onLogin: model.presentLogin
+            )
         } else {
             readerPane
         }
@@ -219,14 +274,13 @@ struct RootWindow: View {
                     model: model,
                     menuBarController: menuBarController,
                     onLogin: model.presentLogin,
-                    updateCheckRequestID: model.updateCheckRequestID
+                    updateCheckRequestID: model.updateCheckRequestID,
+                    showsTrafficLightClearance: detailColumnNeedsTrafficLightClearance,
+                    onShowSidebar: sidebarRevealHandler
                 )
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .toolbar {
-            contentColumnTitleToolbarItem
-        }
     }
 
     @ViewBuilder
@@ -254,14 +308,13 @@ struct RootWindow: View {
                     onSelectJob: model.selectCollectHistoryJob,
                     selectedArticleID: model.selectedArticleID,
                     selectedFailedJobID: model.selectedFailedCollectJob?.id,
+                    showsTrafficLightClearance: listColumnNeedsTrafficLightClearance,
+                    onShowSidebar: sidebarRevealHandler,
                     onRequestLogin: model.presentLogin
                 )
             } else {
                 LibraryPlaceholderView(destination: model.destination)
             }
-        }
-        .toolbar {
-            contentColumnTitleToolbarItem
         }
     }
 
@@ -279,23 +332,10 @@ struct RootWindow: View {
             presentationMode: presentationModeBinding,
             listTitle: title,
             contentFilter: filter,
+            showsTrafficLightClearance: listColumnNeedsTrafficLightClearance,
+            onShowSidebar: sidebarRevealHandler,
             onSearch: { model.openSearch() }
         )
-    }
-
-    /// 内容列工具栏最左侧的「乾坤戒 v版本号」。
-    @ToolbarContentBuilder
-    private var contentColumnTitleToolbarItem: some ToolbarContent {
-        if #available(macOS 26.0, *) {
-            ToolbarItem(placement: .navigation) {
-                MainWindowTitleLabel(onOpenVersionDetails: model.presentCurrentVersionDetails)
-            }
-            .sharedBackgroundVisibility(.hidden)
-        } else {
-            ToolbarItem(placement: .navigation) {
-                MainWindowTitleLabel(onOpenVersionDetails: model.presentCurrentVersionDetails)
-            }
-        }
     }
 
     private var articleSelection: Binding<Int?> {
@@ -338,6 +378,8 @@ struct RootWindow: View {
             inboxCount: model.libraryModel.count(for: .inbox) ?? 0,
             isFocusMode: model.isFocusMode,
             isCollectHistoryContext: model.destination == .collectHistory,
+            showsTrafficLightClearance: detailColumnNeedsTrafficLightClearance,
+            onShowSidebar: sidebarRevealHandler,
             onToggleFocus: toggleFocusMode,
             onOpenLastRead: { model.selectArticle($0) },
             onCollect: {
@@ -370,18 +412,6 @@ struct RootWindow: View {
             return category.name
         }
         return model.destination.title
-    }
-
-    @ToolbarContentBuilder
-    private var rootToolbar: some ToolbarContent {
-        ToolbarItemGroup(placement: .primaryAction) {
-            Button {
-                model.toggleSearch()
-            } label: {
-                Label("搜索", systemImage: model.isSearchPresented ? "magnifyingglass.circle.fill" : "magnifyingglass")
-            }
-            .help(model.isSearchPresented ? "关闭搜索" : "搜索资料库")
-        }
     }
 
     private func installMenuBarIfNeeded() {
@@ -509,7 +539,7 @@ struct RootWindow: View {
                 title: "切换主题",
                 subtitle: "黛青墨玉 / 星曜鎏金",
                 systemImage: "paintpalette",
-                shortcut: "F"
+                shortcut: nil
             ) {
                 model.toggleThemeStyle()
             },
@@ -518,7 +548,7 @@ struct RootWindow: View {
                 title: "切换深浅色",
                 subtitle: "浅色 / 深色",
                 systemImage: "circle.lefthalf.filled",
-                shortcut: "T"
+                shortcut: nil
             ) {
                 model.toggleAppearanceMode()
             },
@@ -636,7 +666,7 @@ private struct GuestAccessView: View {
     let title: String
     let message: String
     let onLogin: () -> Void
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.qiankunjiePalette) private var palette
 
     var body: some View {
         VStack(spacing: 16) {
@@ -659,7 +689,7 @@ private struct GuestAccessView: View {
         }
         .padding(32)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(QiankunjieColors.background(for: colorScheme))
+        .background(palette.canvasBackground)
     }
 }
 

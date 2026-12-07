@@ -1,3 +1,4 @@
+import QiankunjieCore
 import QiankunjieDesignSystem
 import SwiftUI
 
@@ -39,6 +40,7 @@ struct ReaderWelcomeView: View {
     let onOpenSettings: () -> Void
 
     @Environment(\.qiankunjiePalette) private var palette
+    @State private var failedResumeCoverURL: URL?
 
     var body: some View {
         VStack(spacing: 18) {
@@ -59,8 +61,12 @@ struct ReaderWelcomeView: View {
                         )
                     )
                     .frame(width: 120, height: 120)
-                QiankunjieSeal(size: 62)
+                BrandAssetName.brandLogo.image
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 64, height: 64)
                     .shadow(color: palette.accentGold.opacity(0.18), radius: 18)
+                    .accessibilityLabel(BrandAssetName.brandLogo.accessibilityLabel)
             }
 
             VStack(spacing: 7) {
@@ -95,7 +101,10 @@ struct ReaderWelcomeView: View {
             onOpenLastRead(lastRead.articleID)
         } label: {
             HStack(spacing: 14) {
-                resumeCover(lastRead)
+                if let coverURL = CompactArticleListView.validCoverURL(from: lastRead.coverURL),
+                   failedResumeCoverURL != coverURL {
+                    resumeCover(url: coverURL)
+                }
 
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 6) {
@@ -106,7 +115,7 @@ struct ReaderWelcomeView: View {
                     }
                     .foregroundStyle(palette.accentGold)
 
-                    Text(lastRead.title)
+                    Text(lastRead.title.decodingHTMLEntities)
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(palette.inkPrimary)
                         .lineLimit(2)
@@ -162,38 +171,29 @@ struct ReaderWelcomeView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(QiankunjiePlainButtonStyle())
-        .accessibilityLabel("继续阅读 \(lastRead.title)")
+        .accessibilityLabel("继续阅读 \(lastRead.title.decodingHTMLEntities)")
     }
 
-    private func resumeCover(_ lastRead: ReadingActivityStore.LastRead) -> some View {
-        ZStack {
-            if let coverURL = lastRead.coverURL.flatMap(URL.init(string:)) {
-                AsyncImage(url: coverURL) { phase in
-                    if case .success(let image) = phase {
-                        image.resizable().scaledToFill()
-                    } else {
-                        coverFallback
+    private func resumeCover(url: URL) -> some View {
+        AsyncImage(url: url) { phase in
+            switch phase {
+            case .success(let image):
+                image
+                    .resizable()
+                    .scaledToFill()
+            case .empty:
+                palette.subtleFill
+            case .failure:
+                Color.clear
+                    .onAppear {
+                        failedResumeCoverURL = url
                     }
-                }
-            } else {
-                coverFallback
+            @unknown default:
+                Color.clear
             }
         }
         .frame(width: 48, height: 48)
         .clipShape(RoundedRectangle(cornerRadius: QiankunjieRadius.thumbnail, style: .continuous))
-    }
-
-    private var coverFallback: some View {
-        ZStack {
-            palette.elevatedSurface
-            BrandAssetName.qiankunjieMark.image
-                .resizable()
-                .renderingMode(.template)
-                .aspectRatio(contentMode: .fit)
-                .padding(10)
-                .opacity(0.55)
-                .foregroundStyle(palette.accentGold.opacity(0.72))
-        }
     }
 
     private var shortcutGrid: some View {
@@ -223,9 +223,9 @@ struct ReaderWelcomeView: View {
                 action: onCollectHistory
             )
             shortcutCard(
-                title: "外观与设置",
+                title: "设置",
                 shortcut: "⌘,",
-                systemImage: "slider.horizontal.3",
+                systemImage: "gearshape",
                 action: onOpenSettings
             )
         }

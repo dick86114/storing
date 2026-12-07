@@ -5,6 +5,8 @@ import SwiftUI
 
 struct SidebarArchiveCategoryGroup: View {
     @Bindable var model: AppModel
+    let selectedDestination: AppDestination
+    let selectedCategoryID: Int?
     @Binding var isExpanded: Bool
     @Environment(\.qiankunjiePalette) private var palette
     @Environment(\.colorScheme) private var colorScheme
@@ -12,6 +14,14 @@ struct SidebarArchiveCategoryGroup: View {
     @State private var dragState = CategoryDragState()
     @State private var rowFrames: [Int: CGRect] = [:]
     @State private var weakNoticeMessage: String?
+
+    static func isCategorySelected(
+        _ categoryID: Int,
+        destination: AppDestination,
+        selectedCategoryID: Int?
+    ) -> Bool {
+        destination == .archive && selectedCategoryID == categoryID
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -25,8 +35,6 @@ struct SidebarArchiveCategoryGroup: View {
         .onPreferenceChange(CategoryRowFramePreferenceKey.self) { frames in
             rowFrames = frames
         }
-        .selectionDisabled()
-        .listRowBackground(Color.clear)
         .statusToast(message: $weakNoticeMessage)
         .onChange(of: model.categoryCatalog.userID) {
             dragState.cancel()
@@ -136,6 +144,16 @@ struct SidebarArchiveCategoryGroup: View {
             )
             .fill(isArchiveSelected ? selectionFill : Color.clear)
         }
+        .overlay {
+            if isArchiveSelected {
+                RoundedRectangle(
+                    cornerRadius: QiankunjieRadius.control,
+                    style: .continuous
+                )
+                .strokeBorder(palette.hairlineStrong)
+            }
+        }
+        .accessibilityAddTraits(isArchiveSelected ? .isSelected : [])
     }
 
     private func selectArchiveDestination() {
@@ -232,48 +250,20 @@ struct SidebarArchiveCategoryGroup: View {
     }
 
     private func categoryRowContent(_ category: ArticleCategory) -> some View {
-        let isSelected = model.destination == .archive
-            && model.selectedCategoryID == category.id
-
-        return Button {
-            model.selectCategory(category.id)
-        } label: {
-            HStack(spacing: 8) {
-                Circle()
-                    .fill(Color(hexString: category.color) ?? categoryFallbackColor)
-                    .frame(width: 7, height: 7)
-                    .frame(width: 16)
-
-                Text(category.name)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-
-                Spacer(minLength: 0)
-
-                Text("\(model.categoryCatalog.count(for: category.id))")
-                    .font(.system(size: 11.5, weight: .medium))
-                    .monospacedDigit()
-                    .foregroundStyle(palette.inkMuted)
+        SidebarCategoryRowView(
+            category: category,
+            articleCount: model.categoryCatalog.count(for: category.id),
+            isSelected: Self.isCategorySelected(
+                category.id,
+                destination: selectedDestination,
+                selectedCategoryID: selectedCategoryID
+            ),
+            selectionFill: selectionFill,
+            categoryFallbackColor: categoryFallbackColor,
+            onSelect: {
+                model.selectCategory(category.id)
             }
-            .font(.system(size: 12.5, weight: isSelected ? .semibold : .medium))
-            .foregroundStyle(isSelected ? palette.inkPrimary : palette.inkSecondary)
-            .padding(.leading, 18)
-            .padding(.trailing, 8)
-            .frame(height: 30)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
-            .background {
-                RoundedRectangle(
-                    cornerRadius: QiankunjieRadius.control,
-                    style: .continuous
-                )
-                .fill(isSelected ? selectionFill : Color.clear)
-            }
-        }
-        .buttonStyle(QiankunjiePlainButtonStyle())
-        .help("查看分类：\(category.name)")
-        .accessibilityLabel("\(category.name)，\(model.categoryCatalog.count(for: category.id)) 篇文章")
-        .accessibilityHint("打开分类详情")
+        )
     }
 
     private func sidebarDragGesture(for category: ArticleCategory) -> some Gesture {
@@ -443,7 +433,7 @@ struct SidebarArchiveCategoryGroup: View {
     }
 
     private var isArchiveSelected: Bool {
-        model.destination == .archive && model.selectedCategoryID == nil
+        selectedDestination == .archive && selectedCategoryID == nil
     }
 
     private var activeCategoryIDs: [Int] {
@@ -451,11 +441,73 @@ struct SidebarArchiveCategoryGroup: View {
     }
 
     private var selectionFill: Color {
-        palette.accentGold.opacity(0.12)
+        colorScheme == .light
+            ? palette.elevatedSurface.opacity(0.78)
+            : palette.hairlineStrong
     }
 
     private var categoryFallbackColor: Color {
         palette.accentGold
+    }
+}
+
+private struct SidebarCategoryRowView: View {
+    let category: ArticleCategory
+    let articleCount: Int
+    let isSelected: Bool
+    let selectionFill: Color
+    let categoryFallbackColor: Color
+    let onSelect: () -> Void
+    @Environment(\.qiankunjiePalette) private var palette
+
+    var body: some View {
+        Button(action: onSelect) {
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(Color(hexString: category.color) ?? categoryFallbackColor)
+                    .frame(width: 7, height: 7)
+                    .frame(width: 16)
+
+                Text(category.name)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+
+                Spacer(minLength: 0)
+
+                Text("\(articleCount)")
+                    .font(.system(size: 11.5, weight: .medium))
+                    .monospacedDigit()
+                    .foregroundStyle(palette.inkMuted)
+            }
+            .font(.system(size: 12.5, weight: isSelected ? .semibold : .medium))
+            .foregroundStyle(isSelected ? palette.inkPrimary : palette.inkSecondary)
+            .padding(.leading, 18)
+            .padding(.trailing, 8)
+            .frame(height: 30)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .background {
+                RoundedRectangle(
+                    cornerRadius: QiankunjieRadius.control,
+                    style: .continuous
+                )
+                .fill(isSelected ? selectionFill : Color.clear)
+            }
+            .overlay {
+                if isSelected {
+                    RoundedRectangle(
+                        cornerRadius: QiankunjieRadius.control,
+                        style: .continuous
+                    )
+                    .strokeBorder(palette.hairlineStrong)
+                }
+            }
+        }
+        .buttonStyle(QiankunjiePlainButtonStyle())
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .help("查看分类：\(category.name)")
+        .accessibilityLabel("\(category.name)，\(articleCount) 篇文章")
+        .accessibilityHint("打开分类详情")
     }
 }
 

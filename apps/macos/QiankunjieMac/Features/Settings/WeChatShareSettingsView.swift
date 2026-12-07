@@ -98,7 +98,7 @@ final class WeChatShareSettingsModel {
 
 struct WeChatShareSettingsView: View {
     @State private var model = WeChatShareSettingsModel()
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.qiankunjiePalette) private var palette
 
     private var toggleBinding: Binding<Bool> {
         Binding(
@@ -112,13 +112,13 @@ struct WeChatShareSettingsView: View {
             SettingsRow(title: "微信「转发到其他应用」入口", subtitle: rowSubtitle) {
                 if model.isExtensionInstalled {
                     Toggle("微信「转发到其他应用」入口", isOn: toggleBinding)
-                        .toggleStyle(.switch)
+                        .toggleStyle(QiankunjieSwitchToggleStyle())
                         .labelsHidden()
                         .disabled(model.isSwitching)
                 } else {
                     Text(statusText)
                         .qiankunjieFont(.labelMedium)
-                        .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                        .foregroundStyle(palette.inkSecondary)
                 }
             }
 
@@ -131,7 +131,7 @@ struct WeChatShareSettingsView: View {
             if model.pendingBatchCount > 0 {
                 Text("有 \(model.pendingBatchCount) 批微信转发等待保存，服务端更新后会自动完成上传。")
                     .qiankunjieFont(.labelMedium)
-                    .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                    .foregroundStyle(palette.inkSecondary)
             }
         }
         .onAppear {

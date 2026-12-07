@@ -397,7 +397,11 @@ struct QuickCollectCard: View {
 
     private var header: some View {
         HStack(spacing: 8) {
-            QiankunjieSeal(size: 22)
+            BrandAssetName.brandLogo.image
+                .resizable()
+                .scaledToFit()
+                .frame(width: 22, height: 22)
+                .accessibilityLabel(BrandAssetName.brandLogo.accessibilityLabel)
 
             Text("乾坤戒 · 收纳入戒")
                 .qiankunjieFont(.listTitle)

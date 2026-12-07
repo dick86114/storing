@@ -24,7 +24,7 @@ struct CategoryManagementView: View {
             bodyContent
         }
         .frame(minWidth: 960, minHeight: 640)
-        .background(QiankunjieColors.background(for: colorScheme))
+        .background(palette.canvasBackground)
         .statusToast(message: $model.weakNoticeMessage)
         .task {
             await model.load()
@@ -75,7 +75,7 @@ struct CategoryManagementView: View {
                     .foregroundStyle(palette.accentGold)
                 Text("分类只用于组织已归档文章。搜索、排序或调整规则，不会改变文章的归档状态。")
                     .font(.callout)
-                    .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                    .foregroundStyle(palette.inkSecondary)
             }
 
             Spacer(minLength: 16)
@@ -86,7 +86,7 @@ struct CategoryManagementView: View {
                         .controlSize(.small)
                     Text("同步中…")
                         .font(.callout)
-                        .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                        .foregroundStyle(palette.inkSecondary)
                 }
             }
 
@@ -131,7 +131,7 @@ struct CategoryManagementView: View {
                 .font(.headline)
             Text("分类目录会与归档文章中的分类保持一致。")
                 .font(.callout)
-                .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                .foregroundStyle(palette.inkSecondary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -140,12 +140,12 @@ struct CategoryManagementView: View {
         VStack(spacing: 14) {
             Image(systemName: "wifi.exclamationmark")
                 .font(.system(size: 34, weight: .light))
-                .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                .foregroundStyle(palette.inkSecondary)
             Text("分类目录加载失败")
                 .font(.headline)
             Text(message)
                 .font(.callout)
-                .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                .foregroundStyle(palette.inkSecondary)
                 .multilineTextAlignment(.center)
             Button("重试") {
                 Task { await model.load() }
@@ -162,12 +162,12 @@ struct CategoryManagementView: View {
         VStack(spacing: 14) {
             Image(systemName: "square.stack.3d.up")
                 .font(.system(size: 38, weight: .light))
-                .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                .foregroundStyle(palette.inkSecondary)
             Text("还没有分类")
                 .font(.headline)
             Text("先创建一个分类，归档文章时就可以从分类目录中选择。")
                 .font(.callout)
-                .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                .foregroundStyle(palette.inkSecondary)
             Button("新增分类") {
                 model.isCreating = true
             }
@@ -229,11 +229,11 @@ struct CategoryManagementView: View {
             HStack {
                 Text("全部分类")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                    .foregroundStyle(palette.inkSecondary)
                 Spacer()
                 Text("\(model.catalog.activeCategories.count) 个启用")
                     .font(.caption)
-                    .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                    .foregroundStyle(palette.inkSecondary)
             }
             .padding(.horizontal, 14)
             .padding(.bottom, 8)
@@ -257,13 +257,13 @@ struct CategoryManagementView: View {
                 }
             }
         }
-        .background(QiankunjieColors.surfaceVariant(for: colorScheme).opacity(0.42))
+        .background(palette.listBackground.opacity(0.42))
     }
 
     private var searchBar: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
-                .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                .foregroundStyle(palette.inkSecondary)
 
             TextField("搜索分类名称", text: $model.searchText)
                 .textFieldStyle(.plain)
@@ -282,10 +282,10 @@ struct CategoryManagementView: View {
         }
         .padding(.horizontal, 10)
         .frame(height: 34)
-        .background(QiankunjieColors.surface(for: colorScheme), in: RoundedRectangle(cornerRadius: QiankunjieRadius.control))
+        .background(palette.elevatedSurface, in: RoundedRectangle(cornerRadius: QiankunjieRadius.control))
         .overlay {
             RoundedRectangle(cornerRadius: QiankunjieRadius.control)
-                .strokeBorder(QiankunjieColors.outline(for: colorScheme))
+                .strokeBorder(palette.hairlineStrong)
         }
     }
 
@@ -300,12 +300,12 @@ struct CategoryManagementView: View {
                     model.searchText = ""
                 }
                 .buttonStyle(QiankunjiePlainButtonStyle())
-                .foregroundStyle(QiankunjieColors.accent(for: colorScheme))
+                .foregroundStyle(palette.accentGold)
             }
         }
         .padding(28)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+        .foregroundStyle(palette.inkSecondary)
     }
 
     private func categoryRow(_ category: ArticleCategory) -> some View {
@@ -326,7 +326,7 @@ struct CategoryManagementView: View {
             } label: {
                 HStack(spacing: 10) {
                     Circle()
-                        .fill(Color(hexString: category.color) ?? QiankunjieColors.accent(for: colorScheme))
+                        .fill(Color(hexString: category.color) ?? palette.accentGold)
                         .frame(width: 11, height: 11)
                         .opacity(category.isActive ? 1 : 0.45)
 
@@ -336,8 +336,8 @@ struct CategoryManagementView: View {
                                 .font(.callout.weight(.medium))
                                 .foregroundStyle(
                                     category.isActive
-                                        ? QiankunjieColors.onSurface(for: colorScheme)
-                                        : QiankunjieColors.onSurfaceVariant(for: colorScheme)
+                                        ? palette.inkPrimary
+                                        : palette.inkSecondary
                                 )
                                 .lineLimit(1)
 
@@ -353,7 +353,7 @@ struct CategoryManagementView: View {
                                 .foregroundStyle(category.isActive ? Color.green : Color.orange)
                         }
                         .font(.caption)
-                        .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                        .foregroundStyle(palette.inkSecondary)
                     }
 
                     Spacer(minLength: 4)
@@ -374,7 +374,7 @@ struct CategoryManagementView: View {
         .background(
             isSelected
                 ? palette.accentSoftPill
-                : QiankunjieColors.surface(for: colorScheme),
+                : palette.elevatedSurface,
             in: RoundedRectangle(cornerRadius: QiankunjieRadius.control)
         )
         .overlay {
@@ -382,7 +382,7 @@ struct CategoryManagementView: View {
                 .strokeBorder(
                     isSelected
                         ? palette.accentBorder
-                        : QiankunjieColors.outline(for: colorScheme)
+                        : palette.hairlineStrong
                 )
         }
         .contentShape(RoundedRectangle(cornerRadius: QiankunjieRadius.control))
@@ -402,7 +402,7 @@ struct CategoryManagementView: View {
             if dropPlacement == .before {
                 CategoryDropIndicator(
                     placement: .before,
-                    color: QiankunjieColors.accent(for: colorScheme)
+                    color: palette.accentGold
                 )
             }
         }
@@ -410,7 +410,7 @@ struct CategoryManagementView: View {
             if dropPlacement == .after {
                 CategoryDropIndicator(
                     placement: .after,
-                    color: QiankunjieColors.accent(for: colorScheme)
+                    color: palette.accentGold
                 )
             }
         }
@@ -425,7 +425,7 @@ struct CategoryManagementView: View {
         switch presentation.trailingControl {
         case let .reorderHandle(systemImage):
             let isFocused = focusedReorderHandle == category.id
-            let accent = QiankunjieColors.accent(for: colorScheme)
+            let accent = palette.accentGold
 
             Image(systemName: systemImage)
                 .font(.system(size: 14, weight: .semibold))
@@ -433,7 +433,7 @@ struct CategoryManagementView: View {
                     isFocused
                         ? accent
                         : canDrag(category)
-                            ? QiankunjieColors.onSurfaceVariant(for: colorScheme)
+                            ? palette.inkSecondary
                             : Color.secondary.opacity(0.35)
                 )
                 .frame(width: 26, height: 34)
@@ -491,9 +491,9 @@ struct CategoryManagementView: View {
                         .font(.headline)
                     Text("可以在左侧搜索、排序，或选择分类后编辑规则。")
                         .font(.callout)
-                        .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                        .foregroundStyle(palette.inkSecondary)
                 }
-                .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                .foregroundStyle(palette.inkSecondary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
@@ -504,7 +504,7 @@ struct CategoryManagementView: View {
             VStack(alignment: .leading, spacing: 22) {
                 HStack(alignment: .top, spacing: 14) {
                     Circle()
-                        .fill(Color(hexString: category.color) ?? QiankunjieColors.accent(for: colorScheme))
+                        .fill(Color(hexString: category.color) ?? palette.accentGold)
                         .frame(width: 18, height: 18)
                         .padding(.top, 6)
 
@@ -523,7 +523,7 @@ struct CategoryManagementView: View {
 
                         Text("\(model.catalog.count(for: category.id)) 篇归档文章")
                             .font(.callout)
-                            .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                            .foregroundStyle(palette.inkSecondary)
                     }
 
                     Spacer(minLength: 12)
@@ -531,11 +531,11 @@ struct CategoryManagementView: View {
                     if category.isSystem {
                         Label("只读", systemImage: "lock")
                             .font(.callout.weight(.medium))
-                            .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                            .foregroundStyle(palette.inkSecondary)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 7)
                             .background(
-                                QiankunjieColors.surfaceVariant(for: colorScheme),
+                                palette.listBackground,
                                 in: Capsule()
                             )
                     } else {
@@ -548,7 +548,7 @@ struct CategoryManagementView: View {
                                 }
                             )
                         )
-                        .toggleStyle(.switch)
+                        .toggleStyle(QiankunjieSwitchToggleStyle(showsLabel: true))
                         .disabled(isBusy)
                         .accessibilityLabel("启用分类 \(category.name)")
                     }
@@ -557,11 +557,11 @@ struct CategoryManagementView: View {
                 if category.isSystem {
                     Text("“待整理”是系统分类，只能查看，不能编辑、停用、删除或合并。")
                         .font(.callout)
-                        .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                        .foregroundStyle(palette.inkSecondary)
                         .padding(12)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(
-                            QiankunjieColors.surfaceVariant(for: colorScheme),
+                            palette.listBackground,
                             in: RoundedRectangle(cornerRadius: QiankunjieRadius.control)
                         )
                 }
@@ -574,8 +574,8 @@ struct CategoryManagementView: View {
                     .font(.callout)
                     .foregroundStyle(
                         category.articleDescription?.isEmpty == false
-                            ? QiankunjieColors.onSurface(for: colorScheme)
-                            : QiankunjieColors.onSurfaceVariant(for: colorScheme)
+                            ? palette.inkPrimary
+                            : palette.inkSecondary
                     )
                     .fixedSize(horizontal: false, vertical: true)
                 }
@@ -596,11 +596,11 @@ struct CategoryManagementView: View {
                 detailSection(title: "显示颜色") {
                     HStack(spacing: 10) {
                         Circle()
-                            .fill(Color(hexString: category.color) ?? QiankunjieColors.accent(for: colorScheme))
+                            .fill(Color(hexString: category.color) ?? palette.accentGold)
                             .frame(width: 18, height: 18)
                         Text(category.color ?? "使用默认强调色")
                             .font(.system(.callout, design: .monospaced))
-                            .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                            .foregroundStyle(palette.inkSecondary)
                     }
                 }
 
@@ -661,12 +661,12 @@ struct CategoryManagementView: View {
             if examples.isEmpty {
                 Text("尚未定义")
                     .font(.callout)
-                    .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                    .foregroundStyle(palette.inkSecondary)
             } else {
                 ForEach(Array(examples.enumerated()), id: \.offset) { _, example in
                     HStack(alignment: .firstTextBaseline, spacing: 7) {
                         Circle()
-                            .fill(QiankunjieColors.onSurfaceVariant(for: colorScheme).opacity(0.55))
+                            .fill(palette.inkSecondary.opacity(0.55))
                             .frame(width: 4, height: 4)
                         Text(example)
                             .font(.callout)
@@ -677,10 +677,10 @@ struct CategoryManagementView: View {
         }
         .padding(13)
         .frame(maxWidth: .infinity, minHeight: 110, alignment: .topLeading)
-        .background(QiankunjieColors.surface(for: colorScheme), in: RoundedRectangle(cornerRadius: QiankunjieRadius.card))
+        .background(palette.elevatedSurface, in: RoundedRectangle(cornerRadius: QiankunjieRadius.card))
         .overlay {
             RoundedRectangle(cornerRadius: QiankunjieRadius.card)
-                .strokeBorder(QiankunjieColors.outline(for: colorScheme))
+                .strokeBorder(palette.hairlineStrong)
         }
     }
 
@@ -719,7 +719,7 @@ struct CategoryManagementView: View {
                 Task { await model.load() }
             }
             .buttonStyle(QiankunjiePlainButtonStyle())
-            .foregroundStyle(QiankunjieColors.accent(for: colorScheme))
+            .foregroundStyle(palette.accentGold)
             .disabled(model.catalog.isLoading)
             Button("关闭") {
                 model.clearNotice()
@@ -913,7 +913,7 @@ private struct CategoryDeleteSheet: View {
 
             Text("删除前必须选择一个启用中的目标分类，现有 \(model.catalog.count(for: category.id)) 篇归档文章会迁移过去。")
                 .font(.callout)
-                .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                .foregroundStyle(palette.inkSecondary)
                 .fixedSize(horizontal: false, vertical: true)
 
             if availableTargets.isEmpty {
@@ -961,7 +961,7 @@ private struct CategoryDeleteSheet: View {
         }
         .padding(24)
         .frame(width: 500)
-        .background(QiankunjieColors.surface(for: colorScheme))
+        .background(palette.elevatedSurface)
         .onChange(of: model.deletingCategory) {
             if model.deletingCategory == nil {
                 dismiss()
@@ -969,7 +969,7 @@ private struct CategoryDeleteSheet: View {
         }
     }
 
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.qiankunjiePalette) private var palette
 
     private var availableTargets: [ArticleCategory] {
         model.catalog.activeCategories.filter { $0.id != category.id }
@@ -980,7 +980,7 @@ private struct CategoryMergeSheet: View {
     let model: CategoryManagementModel
     let source: ArticleCategory
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.qiankunjiePalette) private var palette
     @State private var targetCategoryID: Int?
 
     var body: some View {
@@ -1000,7 +1000,7 @@ private struct CategoryMergeSheet: View {
 
             Text("合并前必须选择目标分类。源分类中的 \(model.catalog.count(for: source.id)) 篇文章会迁移到目标分类，源分类随后停用，并保留在已停用分类中。")
                 .font(.callout)
-                .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                .foregroundStyle(palette.inkSecondary)
                 .fixedSize(horizontal: false, vertical: true)
 
             if availableTargets.isEmpty {
@@ -1054,7 +1054,7 @@ private struct CategoryMergeSheet: View {
         }
         .padding(24)
         .frame(width: 500)
-        .background(QiankunjieColors.surface(for: colorScheme))
+        .background(palette.elevatedSurface)
     }
 
     private var availableTargets: [ArticleCategory] {

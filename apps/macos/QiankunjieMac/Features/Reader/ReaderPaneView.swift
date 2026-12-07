@@ -26,6 +26,8 @@ struct ReaderPaneView: View {
     let inboxCount: Int
     let isFocusMode: Bool
     let isCollectHistoryContext: Bool
+    let showsTrafficLightClearance: Bool
+    let onShowSidebar: (() -> Void)?
     let onToggleFocus: () -> Void
     let onOpenLastRead: (Int) -> Void
     let onCollect: () -> Void
@@ -74,6 +76,8 @@ struct ReaderPaneView: View {
         inboxCount: Int = 0,
         isFocusMode: Bool = false,
         isCollectHistoryContext: Bool = false,
+        showsTrafficLightClearance: Bool = false,
+        onShowSidebar: (() -> Void)? = nil,
         onToggleFocus: @escaping () -> Void = {},
         onOpenLastRead: @escaping (Int) -> Void = { _ in },
         onCollect: @escaping () -> Void = {},
@@ -104,6 +108,8 @@ struct ReaderPaneView: View {
         self.inboxCount = inboxCount
         self.isFocusMode = isFocusMode
         self.isCollectHistoryContext = isCollectHistoryContext
+        self.showsTrafficLightClearance = showsTrafficLightClearance
+        self.onShowSidebar = onShowSidebar
         self.onToggleFocus = onToggleFocus
         self.onOpenLastRead = onOpenLastRead
         self.onCollect = onCollect
@@ -149,6 +155,27 @@ struct ReaderPaneView: View {
                     onCollectHistory: onCollectHistory,
                     onOpenSettings: onOpenSettings
                 )
+                .overlay(alignment: .topLeading) {
+                    HStack(spacing: 8) {
+                        if let onShowSidebar {
+                            Button(action: onShowSidebar) {
+                                Image(systemName: "sidebar.left")
+                                    .font(.system(size: 12, weight: .medium))
+                                    .foregroundStyle(palette.inkSecondary)
+                                    .frame(width: 26, height: 26)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(QiankunjiePlainButtonStyle())
+                            .help("显示侧栏")
+                            .accessibilityLabel("显示侧栏")
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.leading, showsTrafficLightClearance ? 78 : 14)
+                    .padding(.trailing, 14)
+                    .frame(height: 48)
+                    .background(MainWindowDragArea())
+                }
             }
         }
         .background(palette.canvasBackground)
@@ -202,7 +229,7 @@ struct ReaderPaneView: View {
                     if let article = model.article {
                         readingActivity?.recordLastRead(
                             articleID: selection.articleID,
-                            title: model.titleOverride ?? article.title ?? "未命名文章",
+                            title: displayTitle(for: article),
                             coverURL: article.coverImage,
                             progress: 0
                         )
@@ -228,11 +255,15 @@ struct ReaderPaneView: View {
         }
     }
 
+    private func displayTitle(for article: ReaderArticle) -> String {
+        (model.titleOverride ?? article.decodedTitle)?.decodingHTMLEntities ?? "未命名文章"
+    }
+
     private func reader(_ article: ReaderArticle) -> some View {
         VStack(spacing: 0) {
             ReaderToolbar(
                 article: article,
-                breadcrumb: "\(breadcrumbTitle) / \(model.titleOverride ?? article.title ?? "未命名文章")",
+                breadcrumb: "\(breadcrumbTitle) / \(displayTitle(for: article))",
                 isGuest: selection?.isGuest == true,
                 isDeepAnalysisPresented: isDeepAnalysisPresented,
                 deepAnalysisSummary: model.deepAnalysis?.summary,
@@ -241,6 +272,8 @@ struct ReaderPaneView: View {
                 isDeepAnalysisRunning: isDeepAnalysisRunning,
                 isFocusMode: isFocusMode,
                 showsReadingControls: !isCollectHistoryContext,
+                showsTrafficLightClearance: showsTrafficLightClearance,
+                onShowSidebar: onShowSidebar,
                 onToggleFocus: onToggleFocus,
                 onShowArticle: {
                     isDeepAnalysisPresented = false
@@ -265,21 +298,24 @@ struct ReaderPaneView: View {
             }
 
             ZStack {
+                articleReader(article)
+                    .opacity(isDeepAnalysisPresented ? 0 : 1)
+                    .allowsHitTesting(!isDeepAnalysisPresented)
+                    .accessibilityHidden(isDeepAnalysisPresented)
+
                 if isDeepAnalysisPresented {
                     deepAnalysisPage(article)
-                        .transition(.move(edge: .trailing).combined(with: .opacity))
-                } else {
-                    articleReader(article)
                         .transition(.opacity)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .clipped()
         }
         .animation(.easeOut(duration: 0.18), value: isDeepAnalysisPresented)
         .overlay {
             if isDeepAnalysisConfirming {
                 DeepAnalysisConfirmationView(
-                    articleTitle: model.titleOverride ?? article.title,
+                    articleTitle: displayTitle(for: article),
                     onCancel: { isDeepAnalysisConfirming = false },
                     onConfirm: {
                         isDeepAnalysisConfirming = false
@@ -389,7 +425,7 @@ struct ReaderPaneView: View {
             record: model.deepAnalysis?.reportRecord,
             summary: model.deepAnalysis?.summary,
             article: DeepAnalysisArticleContext(
-                title: model.titleOverride ?? article.title,
+                title: displayTitle(for: article),
                 author: article.author,
                 source: article.source,
                 publishTime: article.publishTime,
@@ -487,7 +523,7 @@ struct ReaderPaneView: View {
     }
 
     private func documentHeader(_ article: ReaderArticle) -> String {
-        let title = model.titleOverride ?? article.title ?? "未命名文章"
+        let title = displayTitle(for: article)
         let summary = article.aiSummary?.trimmingCharacters(in: .whitespacesAndNewlines)
         let summaryStatus = model.deepAnalysis?.summary?.status
         let hasReport = model.deepAnalysis?.report != nil
@@ -537,7 +573,7 @@ struct ReaderPaneView: View {
         lastPersistedProgress = progress
         readingActivity?.recordLastRead(
             articleID: selection.articleID,
-            title: model.titleOverride ?? article.title ?? "未命名文章",
+            title: displayTitle(for: article),
             coverURL: article.coverImage,
             progress: progress
         )
@@ -572,12 +608,12 @@ struct ReaderPaneView: View {
     private func beginRenaming() {
         guard selection?.isGuest != true else { return }
         isDeepAnalysisPresented = false
-        renameDraft = model.titleOverride ?? model.article?.title ?? ""
+        renameDraft = (model.titleOverride ?? model.article?.decodedTitle)?.decodingHTMLEntities ?? ""
         isRenaming = true
     }
 
     private func copyCurrentTitle() {
-        let title = model.titleOverride ?? model.article?.title ?? ""
+        let title = (model.titleOverride ?? model.article?.decodedTitle)?.decodingHTMLEntities ?? ""
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(title, forType: .string)
     }
@@ -602,7 +638,7 @@ struct ReaderPaneView: View {
 
     private func prepareDeepAnalysisObsidianExport(article: ReaderArticle) {
         deepAnalysisObsidianDraft = .lastUsed(
-            articleTitle: model.titleOverride ?? article.title,
+            articleTitle: displayTitle(for: article),
             settingsStore: ObsidianExportSettingsStore()
         )
     }
@@ -646,11 +682,11 @@ struct ReaderPaneView: View {
                 .frame(height: 110)
                 .background(
                     RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
-                        .fill(QiankunjieColors.surface(for: colorScheme))
+                        .fill(palette.elevatedSurface)
                 )
                 .overlay {
                     RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
-                        .strokeBorder(QiankunjieColors.outline(for: colorScheme))
+                        .strokeBorder(palette.hairlineStrong)
                 }
             HStack {
                 Text("\(renameDraft.count)/300")
@@ -676,12 +712,12 @@ struct ReaderPaneView: View {
         .frame(width: 480)
         .background {
             RoundedRectangle(cornerRadius: QiankunjieRadius.sheet, style: .continuous)
-                .fill(QiankunjieColors.surface(for: colorScheme))
+                .fill(palette.elevatedSurface)
                 .shadow(color: .black.opacity(0.25), radius: 24)
         }
         .overlay {
             RoundedRectangle(cornerRadius: QiankunjieRadius.sheet, style: .continuous)
-                .strokeBorder(QiankunjieColors.outline(for: colorScheme))
+                .strokeBorder(palette.hairlineStrong)
         }
         .padding(40)
     }
@@ -700,11 +736,7 @@ struct ReaderPaneView: View {
         VStack(spacing: 14) {
             Image(systemName: "exclamationmark.triangle")
                 .font(.title2)
-                .foregroundStyle(
-                    colorScheme == .dark
-                        ? QiankunjieColors.darkError
-                        : QiankunjieColors.lightError
-                )
+                .foregroundStyle(palette.semanticError)
             Text(message)
                 .qiankunjieFont(.bodyMedium)
                 .multilineTextAlignment(.center)

@@ -18,6 +18,7 @@ struct SidebarView: View {
     let readingActivity: ReadingActivityStore
     /// 账号菜单里「关于」的动作。
     var onShowAbout: () -> Void = {}
+    var onToggleSidebar: () -> Void = {}
     @Environment(\.qiankunjiePalette) private var palette
     @Environment(\.colorScheme) private var colorScheme
     @State private var showsAccountMenu = false
@@ -25,6 +26,7 @@ struct SidebarView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            windowTrafficLightSpacer
             brandHeader
 
             ScrollView {
@@ -35,22 +37,15 @@ struct SidebarView: View {
                         if destination == .archive {
                             SidebarArchiveCategoryGroup(
                                 model: model,
+                                selectedDestination: destinationSelection.wrappedValue,
+                                selectedCategoryID: destinationSelection.wrappedValue == .archive
+                                    ? model.selectedCategoryID
+                                    : nil,
                                 isExpanded: $isArchiveCategoriesExpanded
                             )
                         } else {
                             sidebarRow(destination)
                         }
-                    }
-
-                    sectionHeader("系统管理")
-
-                    ForEach(managementDestinations, id: \.self) { destination in
-                        sidebarRow(destination)
-                    }
-
-                    if model.settingsModel.showMomentumRing {
-                        momentumCard
-                            .padding(.top, 10)
                     }
                 }
                 .padding(.horizontal, 10)
@@ -58,7 +53,20 @@ struct SidebarView: View {
             }
             .scrollIndicators(.hidden)
 
+            if model.settingsModel.showMomentumRing {
+                momentumCard
+                    .padding(.horizontal, 10)
+                    .padding(.top, 6)
+                    .padding(.bottom, 8)
+            }
+
             footer
+        }
+        .onChange(of: model.libraryModel.articles, initial: true) { _, _ in
+            model.syncDeepAnalysisSidebarCount()
+        }
+        .onChange(of: model.libraryModel.isLoading) { _, _ in
+            model.syncDeepAnalysisSidebarCount()
         }
         .background {
             ZStack {
@@ -71,18 +79,36 @@ struct SidebarView: View {
         }
     }
 
-    private var managementDestinations: [AppDestination] {
-        AppDestination.visibleUtilitySidebarDestinations(
-            isAdmin: model.user?.role == "admin"
-        )
-        .filter { $0 == .categories || $0 == .admin }
-    }
-
     // MARK: - Brand
+
+    /// 预留红黄绿交通灯安全顶距并提供侧栏收起与窗体拖拽区域。
+    private var windowTrafficLightSpacer: some View {
+        HStack {
+            Spacer(minLength: 0)
+
+            Button(action: onToggleSidebar) {
+                Image(systemName: "sidebar.left")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(palette.inkMuted)
+                    .frame(width: 24, height: 24)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(QiankunjiePlainButtonStyle())
+            .help("隐藏侧栏")
+            .accessibilityLabel("隐藏侧栏")
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 36)
+        .background(MainWindowDragArea())
+    }
 
     private var brandHeader: some View {
         HStack(spacing: 9) {
-            QiankunjieSeal(size: 26)
+            BrandAssetName.brandLogo.image
+                .resizable()
+                .scaledToFit()
+                .frame(width: 28, height: 28)
+                .accessibilityLabel(BrandAssetName.brandLogo.accessibilityLabel)
 
             VStack(alignment: .leading, spacing: 1) {
                 Text("乾坤戒")
@@ -100,8 +126,9 @@ struct SidebarView: View {
             topCollectButton
         }
         .padding(.horizontal, 16)
-        .padding(.top, 14)
-        .padding(.bottom, 12)
+        .padding(.top, 2)
+        .padding(.bottom, 10)
+        .background(MainWindowDragArea())
     }
 
     /// 顶部品牌行右侧的轻量采集入口，点击立即弹出，不做人为延迟或脉冲动画。
@@ -186,12 +213,16 @@ struct SidebarView: View {
                 .fill(rowFill(destination, isSelected: isSelected))
             }
             .overlay {
-                if isSelected, destination != .deepAnalysis, colorScheme == .light {
+                if isSelected {
                     RoundedRectangle(
                         cornerRadius: QiankunjieRadius.control,
                         style: .continuous
                     )
-                    .strokeBorder(palette.hairline)
+                    .strokeBorder(
+                        destination == .deepAnalysis
+                            ? palette.accentBorder
+                            : palette.hairlineStrong
+                    )
                 }
             }
             .contentShape(Rectangle())
@@ -214,12 +245,12 @@ struct SidebarView: View {
         }
         return colorScheme == .light
             ? palette.elevatedSurface.opacity(0.78)
-            : palette.subtleFill
+            : palette.hairlineStrong
     }
 
     private func sidebarCount(for destination: AppDestination) -> Int? {
         if destination == .deepAnalysis {
-            return model.libraryModel.deepAnalysisArticles.count
+            return model.isAuthenticated ? model.knownDeepAnalysisCount : nil
         }
         return destination.libraryView.flatMap { model.libraryModel.count(for: $0) }
     }
@@ -298,18 +329,18 @@ struct SidebarView: View {
                 .padding(.bottom, 6)
 
             footerRow(
-                title: "采集历史",
+                title: AppDestination.collectHistory.title,
                 systemImage: "clock.arrow.circlepath",
                 shortcut: nil,
                 isSelected: destinationSelection.wrappedValue == .collectHistory,
-                showsFailureDot: model.collectModel.jobs.contains { $0.status == "failed" }
+                showsFailureDot: model.hasUnresolvedFailedCollectJobs
             ) {
                 destinationSelection.wrappedValue = .collectHistory
             }
 
             footerRow(
-                title: "外观与设置",
-                systemImage: "slider.horizontal.3",
+                title: AppDestination.settings.title,
+                systemImage: "gearshape",
                 shortcut: "⌘,",
                 isSelected: destinationSelection.wrappedValue == .settings
             ) {
@@ -381,6 +412,15 @@ struct SidebarView: View {
                     style: .continuous
                 )
                 .fill(isSelected ? rowFill(.inbox, isSelected: true) : .clear)
+            }
+            .overlay {
+                if isSelected {
+                    RoundedRectangle(
+                        cornerRadius: QiankunjieRadius.control,
+                        style: .continuous
+                    )
+                    .strokeBorder(palette.hairlineStrong)
+                }
             }
             .contentShape(Rectangle())
         }
@@ -458,73 +498,6 @@ struct SidebarView: View {
                         .foregroundStyle(palette.accentGold)
                 }
             }
-    }
-}
-
-struct QiankunjieSeal: View {
-    let size: CGFloat
-    @Environment(\.qiankunjiePalette) private var palette
-
-    var body: some View {
-        ZStack {
-            Circle()
-                .stroke(
-                    AngularGradient(
-                        colors: [
-                            palette.accentGoldDeep,
-                            palette.accentGold,
-                            palette.goldShimmer,
-                            palette.accentGoldDeep,
-                        ],
-                        center: .center
-                    ),
-                    lineWidth: size * 0.08
-                )
-            Circle()
-                .strokeBorder(
-                    palette.accentGold.opacity(0.38),
-                    style: StrokeStyle(
-                        lineWidth: size * 0.035,
-                        dash: [size * 0.07, size * 0.085]
-                    )
-                )
-                .padding(size * 0.19)
-            FourPointStar()
-                .fill(
-                    LinearGradient(
-                        colors: [palette.accentGold, palette.accentGoldDeep],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-                .frame(width: size * 0.44, height: size * 0.44)
-        }
-        .frame(width: size, height: size)
-        .accessibilityHidden(true)
-    }
-}
-
-private struct FourPointStar: Shape {
-    func path(in rect: CGRect) -> Path {
-        let center = CGPoint(x: rect.midX, y: rect.midY)
-        let outer = min(rect.width, rect.height) / 2
-        let inner = outer * 0.3
-        var path = Path()
-        for index in 0..<8 {
-            let radius = index.isMultiple(of: 2) ? outer : inner
-            let angle = -CGFloat.pi / 2 + CGFloat(index) * .pi / 4
-            let point = CGPoint(
-                x: center.x + cos(angle) * radius,
-                y: center.y + sin(angle) * radius
-            )
-            if index == 0 {
-                path.move(to: point)
-            } else {
-                path.addLine(to: point)
-            }
-        }
-        path.closeSubpath()
-        return path
     }
 }
 

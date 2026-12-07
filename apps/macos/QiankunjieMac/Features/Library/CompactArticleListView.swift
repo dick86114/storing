@@ -69,6 +69,8 @@ struct CompactArticleListView: View {
     @Binding var presentationMode: ArticleListPresentationMode
     var listTitle: String? = nil
     var contentFilter: ArticleListContentFilter = .all
+    var showsTrafficLightClearance: Bool = false
+    var onShowSidebar: (() -> Void)? = nil
     var onSearch: () -> Void = {}
     @Environment(\.qiankunjiePalette) private var palette
     @Environment(\.colorScheme) private var colorScheme
@@ -77,6 +79,7 @@ struct CompactArticleListView: View {
     @State private var contextObsidianArticleID: Int?
     @State private var isContextObsidianSheetPresented = false
     @State private var resultToast: String?
+    @State private var failedCoverArticleIDs: Set<Int> = []
 
     private let paginationPreviewCount = 6
     private let layoutMetrics = CompactArticleListLayoutMetrics()
@@ -93,6 +96,8 @@ struct CompactArticleListView: View {
                 displayedCount: contentFilter == .deepAnalysis
                     ? displayedArticles.count
                     : nil,
+                showsTrafficLightClearance: showsTrafficLightClearance,
+                onShowSidebar: onShowSidebar,
                 onSearch: onSearch,
                 onCopyOriginalLinks: {
                     copyOriginalLinks(selectedArticles())
@@ -413,7 +418,7 @@ struct CompactArticleListView: View {
         .task(id: model.articles.map(\.id)) {
             ArticleCoverImageCache.shared.prefetch(
                 displayedArticles.compactMap { article in
-                    article.coverImage.flatMap(URL.init(string:))
+                    Self.validCoverURL(from: article.coverImage)
                 }
             )
         }
@@ -435,44 +440,47 @@ struct CompactArticleListView: View {
                 selection = article.id
             }
         } label: {
-            HStack(alignment: .top, spacing: 11) {
-                rowCover(article)
+            HStack(alignment: .top, spacing: 8) {
+                if model.isBulkSelecting {
+                    bulkSelectionIndicator(article)
+                        .padding(.top, 2)
+                } else {
+                    unreadDotGutter(isUnread: showsUnreadDot(article))
+                        .padding(.top, 7)
+                }
 
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(alignment: .center, spacing: 6) {
-                        if showsUnreadDot(article) {
-                            Circle()
-                                .fill(palette.accentGold)
-                                .frame(width: 6, height: 6)
-                                .shadow(color: palette.accentGold.opacity(0.65), radius: 3)
-                                .accessibilityLabel("未读")
-                        }
+                HStack(alignment: .top, spacing: 11) {
+                    if hasVisibleCover(article) {
+                        rowCover(article)
+                    }
 
-                        Text(article.title ?? "未命名文章")
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(article.decodedTitle ?? "未命名文章")
                             .qiankunjieFont(.listTitle)
                             .foregroundStyle(palette.inkPrimary)
                             .lineLimit(2)
                             .multilineTextAlignment(.leading)
-                    }
 
-                    if
-                        let summary = article.aiSummary?
-                            .trimmingCharacters(in: .whitespacesAndNewlines),
-                        !summary.isEmpty
-                    {
-                        Text(summary)
-                            .qiankunjieFont(.excerpt)
-                            .foregroundStyle(palette.inkSecondary)
-                            .lineLimit(2)
-                            .multilineTextAlignment(.leading)
-                    }
+                        if
+                            let summary = article.aiSummary?
+                                .trimmingCharacters(in: .whitespacesAndNewlines),
+                            !summary.isEmpty
+                        {
+                            Text(summary)
+                                .qiankunjieFont(.excerpt)
+                                .foregroundStyle(palette.inkSecondary)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.leading)
+                        }
 
-                    rowMetaLine(article)
+                        rowMetaLine(article)
+                    }
                 }
 
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 12)
+            .padding(.leading, 8)
+            .padding(.trailing, 12)
             .padding(.vertical, 10)
             .frame(
                 minHeight: layoutMetrics.rowMinHeight(hasSummary: hasSummary),
@@ -520,7 +528,10 @@ struct CompactArticleListView: View {
                 )
             }
 
-            ArticleSourceLabel(source: article.source)
+            ArticleSourceLabel(
+                source: article.source,
+                originalURL: article.originalURL
+            )
 
             if let time = displayTime(article) {
                 Label(time, systemImage: "clock")
@@ -558,26 +569,28 @@ struct CompactArticleListView: View {
             }
         } label: {
             VStack(alignment: .leading, spacing: 0) {
-                cardCover(article)
+                if hasVisibleCover(article) {
+                    cardCover(article)
+                }
 
                 VStack(alignment: .leading, spacing: 8) {
                     rowMetaLine(article)
 
-                    HStack(alignment: .center, spacing: 6) {
-                        if showsUnreadDot(article) {
-                            Circle()
-                                .fill(palette.accentGold)
-                                .frame(width: 6, height: 6)
-                                .shadow(color: palette.accentGold.opacity(0.65), radius: 3)
-                                .accessibilityLabel("未读")
+                    Text(article.decodedTitle ?? "未命名文章")
+                        .qiankunjieFont(.listTitle)
+                        .foregroundStyle(palette.inkPrimary)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                        .overlay(alignment: .topLeading) {
+                            if showsUnreadDot(article) {
+                                Circle()
+                                    .fill(palette.accentGold)
+                                    .frame(width: 6, height: 6)
+                                    .shadow(color: palette.accentGold.opacity(0.65), radius: 3)
+                                    .offset(x: -10, y: 7)
+                                    .accessibilityLabel("未读")
+                            }
                         }
-
-                        Text(article.title ?? "未命名文章")
-                            .qiankunjieFont(.listTitle)
-                            .foregroundStyle(palette.inkPrimary)
-                            .lineLimit(2)
-                            .multilineTextAlignment(.leading)
-                    }
 
                     if let summary = article.aiSummary, !summary.isEmpty {
                         Text(summary)
@@ -623,14 +636,24 @@ struct CompactArticleListView: View {
             )
     }
 
-    private func cover(_ article: ArticleCard) -> some View {
-        coverImage(article)
-            .frame(
-                width: layoutMetrics.rowCoverSize,
-                height: layoutMetrics.rowCoverSize
-            )
-            .clipShape(RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous))
-            .accessibilityLabel("文章封面")
+    private func unreadDotGutter(isUnread: Bool) -> some View {
+        Circle()
+            .fill(palette.accentGold)
+            .frame(width: 6, height: 6)
+            .shadow(color: palette.accentGold.opacity(0.65), radius: 3)
+            .opacity(isUnread ? 1 : 0)
+            .accessibilityLabel("未读")
+            .accessibilityHidden(!isUnread)
+    }
+
+    private func coverURL(for article: ArticleCard) -> URL? {
+        Self.validCoverURL(from: article.coverImage)
+    }
+
+    private func hasVisibleCover(_ article: ArticleCard) -> Bool {
+        guard let url = coverURL(for: article) else { return false }
+        return !failedCoverArticleIDs.contains(article.id)
+            && !ArticleCoverImageCache.shared.hasFailed(for: url)
     }
 
     private func rowCover(_ article: ArticleCard) -> some View {
@@ -646,12 +669,6 @@ struct CompactArticleListView: View {
                     style: .continuous
                 )
             )
-            .overlay(alignment: .topLeading) {
-                if model.isBulkSelecting {
-                    bulkSelectionIndicator(article)
-                        .padding(6)
-                }
-            }
             .accessibilityLabel("文章封面")
     }
 
@@ -675,148 +692,32 @@ struct CompactArticleListView: View {
             .accessibilityLabel("文章封面")
     }
 
+    @ViewBuilder
     private func coverImage(_ article: ArticleCard) -> some View {
-        ZStack {
-            if
-                let coverText = article.coverImage,
-                let url = URL(string: coverText)
-            {
-                ArticleCoverImageView(url: url) {
-                    fallbackCover(article)
+        if let url = coverURL(for: article) {
+            ArticleCoverImageView(
+                url: url,
+                onFail: {
+                    failedCoverArticleIDs.insert(article.id)
                 }
-            } else {
-                fallbackCover(article)
-            }
-    }
-}
-
-@MainActor
-final class ArticleCoverImageCache {
-    static let shared = ArticleCoverImageCache()
-
-    private let cache = NSCache<NSURL, NSImage>()
-    private var loadingTasks: [URL: Task<NSImage?, Never>] = [:]
-
-    private init() {
-        cache.countLimit = 400
-    }
-
-    func storedImage(for url: URL) -> NSImage? {
-        cache.object(forKey: url as NSURL)
-    }
-
-    func prefetch(_ urls: [URL]) {
-        for url in urls where storedImage(for: url) == nil {
-            Task {
-                await image(for: url)
+            ) {
+                loadingCoverPlaceholder
             }
         }
     }
 
-    func image(for url: URL) async -> NSImage? {
-        if let cachedImage = storedImage(for: url) {
-            return cachedImage
-        }
-
-        if let loadingTask = loadingTasks[url] {
-            return await loadingTask.value
-        }
-
-        let loadingTask = Task {
-            let image = await load(url)
-            loadingTasks.removeValue(forKey: url)
-            return image
-        }
-        loadingTasks[url] = loadingTask
-
-        return await loadingTask.value
-    }
-
-    private func load(_ url: URL) async -> NSImage? {
-        if let cachedImage = storedImage(for: url) {
-            return cachedImage
-        }
-
-        do {
-            let (data, response) = try await URLSession.shared.data(from: url)
-            guard
-                let httpResponse = response as? HTTPURLResponse,
-                200..<300 ~= httpResponse.statusCode,
-                let image = NSImage(data: data)
-            else {
-                return nil
-            }
-
-            cache.setObject(image, forKey: url as NSURL)
-            return image
-        } catch {
-            if !Task.isCancelled {
-                print("Article cover load failed:", error.localizedDescription)
-            }
-            return nil
-        }
-    }
-}
-
-private struct ArticleCoverImageView<Fallback: View>: View {
-    let url: URL
-    @ViewBuilder let fallback: () -> Fallback
-
-    @State private var image: NSImage?
-    @State private var didFail = false
-
-    var body: some View {
-        Group {
-            if let cachedImage = ArticleCoverImageCache.shared.storedImage(for: url) {
-                imageView(cachedImage)
-            } else if let image {
-                imageView(image)
-            } else {
-                fallback()
-            }
-        }
-        .task(id: url) {
-            if ArticleCoverImageCache.shared.storedImage(for: url) != nil {
-                return
-            }
-
-            let loadedImage = await ArticleCoverImageCache.shared.image(for: url)
-            if !Task.isCancelled, let loadedImage {
-                image = loadedImage
-            } else if !Task.isCancelled {
-                didFail = true
-            }
-        }
-    }
-
-    private func imageView(_ image: NSImage) -> some View {
-        Image(nsImage: image)
-            .resizable()
-            .scaledToFill()
-    }
-}
-
-    private func fallbackCover(_ article: ArticleCard) -> some View {
-        ZStack {
+    private var loadingCoverPlaceholder: some View {
+        RoundedRectangle(
+            cornerRadius: layoutMetrics.rowCoverCornerRadius,
+            style: .continuous
+        )
+        .fill(palette.subtleFill)
+        .overlay {
             RoundedRectangle(
                 cornerRadius: layoutMetrics.rowCoverCornerRadius,
                 style: .continuous
             )
-            .fill(palette.subtleFill)
-            .overlay {
-                RoundedRectangle(
-                    cornerRadius: layoutMetrics.rowCoverCornerRadius,
-                    style: .continuous
-                )
-                .strokeBorder(palette.hairline)
-            }
-            BrandAssetName.qiankunjieMark.image
-                .resizable()
-                .renderingMode(.template)
-                .aspectRatio(contentMode: .fit)
-                .padding(layoutMetrics.rowCoverSize * 0.22)
-                .opacity(0.55)
-                .foregroundStyle(palette.accentGold.opacity(0.72))
+            .strokeBorder(palette.hairline)
         }
     }
 
@@ -918,17 +819,175 @@ private struct ArticleCoverImageView<Fallback: View>: View {
 
     static func isWeChatSource(_ source: String?) -> Bool {
         // 覆盖「微信」转发导入与「微信公众号」网页采集两类来源。
-        source?.contains("微信") == true
+        guard let source else { return false }
+        return source.contains("微信") || source.localizedCaseInsensitiveContains("wechat")
+    }
+
+    static func isWeChatArticle(source: String?, originalURL: String?) -> Bool {
+        if isWeChatSource(source) {
+            return true
+        }
+        guard
+            let rawURL = originalURL?.trimmingCharacters(in: .whitespacesAndNewlines),
+            !rawURL.isEmpty
+        else {
+            return false
+        }
+        if let host = URL(string: rawURL)?.host?.lowercased() {
+            return host == "mp.weixin.qq.com"
+                || host == "weixin.qq.com"
+                || host.hasSuffix(".weixin.qq.com")
+        }
+        return rawURL.localizedCaseInsensitiveContains("mp.weixin.qq.com")
+    }
+
+    static func validCoverURL(from raw: String?) -> URL? {
+        guard
+            let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
+            !trimmed.isEmpty,
+            let url = URL(string: trimmed),
+            let scheme = url.scheme?.lowercased(),
+            scheme == "http" || scheme == "https",
+            url.host?.isEmpty == false
+        else {
+            return nil
+        }
+        return url
+    }
+}
+
+@MainActor
+final class ArticleCoverImageCache {
+    static let shared = ArticleCoverImageCache()
+
+    private let cache = NSCache<NSURL, NSImage>()
+    private var loadingTasks: [URL: Task<NSImage?, Never>] = [:]
+    private var failedURLs: Set<URL> = []
+
+    private init() {
+        cache.countLimit = 400
+    }
+
+    func storedImage(for url: URL) -> NSImage? {
+        cache.object(forKey: url as NSURL)
+    }
+
+    func hasFailed(for url: URL) -> Bool {
+        failedURLs.contains(url)
+    }
+
+    func prefetch(_ urls: [URL]) {
+        for url in urls where storedImage(for: url) == nil && !hasFailed(for: url) {
+            Task {
+                await image(for: url)
+            }
+        }
+    }
+
+    func image(for url: URL) async -> NSImage? {
+        if let cachedImage = storedImage(for: url) {
+            return cachedImage
+        }
+        if hasFailed(for: url) {
+            return nil
+        }
+
+        if let loadingTask = loadingTasks[url] {
+            return await loadingTask.value
+        }
+
+        let loadingTask = Task {
+            let image = await load(url)
+            loadingTasks.removeValue(forKey: url)
+            return image
+        }
+        loadingTasks[url] = loadingTask
+
+        return await loadingTask.value
+    }
+
+    private func load(_ url: URL) async -> NSImage? {
+        if let cachedImage = storedImage(for: url) {
+            return cachedImage
+        }
+
+        do {
+            let (data, response) = try await URLSession.shared.data(from: url)
+            guard
+                let httpResponse = response as? HTTPURLResponse,
+                200..<300 ~= httpResponse.statusCode,
+                let image = NSImage(data: data)
+            else {
+                failedURLs.insert(url)
+                return nil
+            }
+
+            failedURLs.remove(url)
+            cache.setObject(image, forKey: url as NSURL)
+            return image
+        } catch {
+            if !Task.isCancelled {
+                failedURLs.insert(url)
+                print("Article cover load failed:", error.localizedDescription)
+            }
+            return nil
+        }
+    }
+}
+
+private struct ArticleCoverImageView<Fallback: View>: View {
+    let url: URL
+    var onFail: (() -> Void)? = nil
+    @ViewBuilder let fallback: () -> Fallback
+
+    @State private var image: NSImage?
+    @State private var didFail = false
+
+    var body: some View {
+        Group {
+            if let cachedImage = ArticleCoverImageCache.shared.storedImage(for: url) {
+                imageView(cachedImage)
+            } else if let image {
+                imageView(image)
+            } else if !didFail {
+                fallback()
+            }
+        }
+        .task(id: url) {
+            if ArticleCoverImageCache.shared.storedImage(for: url) != nil {
+                return
+            }
+            if ArticleCoverImageCache.shared.hasFailed(for: url) {
+                didFail = true
+                onFail?()
+                return
+            }
+
+            let loadedImage = await ArticleCoverImageCache.shared.image(for: url)
+            if !Task.isCancelled, let loadedImage {
+                image = loadedImage
+            } else if !Task.isCancelled {
+                didFail = true
+                onFail?()
+            }
+        }
+    }
+
+    private func imageView(_ image: NSImage) -> some View {
+        Image(nsImage: image)
+            .resizable()
+            .scaledToFill()
     }
 }
 
 struct ArticleSourceLabel: View {
     let source: String?
+    var originalURL: String? = nil
     @Environment(\.qiankunjiePalette) private var palette
 
     var body: some View {
         HStack(spacing: 4) {
-            if CompactArticleListView.isWeChatSource(source) {
+            if CompactArticleListView.isWeChatArticle(source: source, originalURL: originalURL) {
                 BrandAssetName.wechatSource.image
                     .resizable()
                     .aspectRatio(contentMode: .fit)

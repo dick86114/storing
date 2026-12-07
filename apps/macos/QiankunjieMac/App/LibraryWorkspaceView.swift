@@ -10,7 +10,7 @@ struct LibraryWorkspaceView<ArticleList: View, Reader: View>: View {
     let articleList: ArticleList
     let reader: Reader
 
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.qiankunjiePalette) private var palette
     @State private var draftWidth: CGFloat?
     @State private var dragStartWidth: CGFloat?
     private let widthPolicy = AppShellColumnWidthPolicy()
@@ -64,7 +64,7 @@ struct LibraryWorkspaceView<ArticleList: View, Reader: View>: View {
     ) -> some View {
         ZStack {
             Rectangle()
-                .fill(QiankunjieColors.outline(for: colorScheme))
+                .fill(palette.hairline)
                 .frame(width: 1)
 
             Color.clear

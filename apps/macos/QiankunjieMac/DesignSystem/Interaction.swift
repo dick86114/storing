@@ -32,6 +32,9 @@ private struct QiankunjiePlainButtonBody: View {
             .onHover { hovering in
                 isHovering = hovering
             }
+            .onDisappear {
+                isHovering = false
+            }
     }
 }
 
@@ -58,6 +61,9 @@ private struct QiankunjieInteractiveHoverModifier: ViewModifier {
             .animation(.easeOut(duration: 0.16), value: isHovering)
             .onHover { hovering in
                 isHovering = hovering
+            }
+            .onDisappear {
+                isHovering = false
             }
     }
 }

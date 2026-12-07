@@ -11,6 +11,9 @@ enum MainWindowIdentity {
         registeredWindow = window
         window.identifier = identifier
         window.tabbingMode = .disallowed
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.styleMask.insert(.fullSizeContentView)
     }
 
     static func existingWindow(in windows: [NSWindow]) -> NSWindow? {
@@ -61,5 +64,28 @@ struct MainWindowSizer: NSViewRepresentable {
         frame.size = target
         window.setFrame(frame, display: true)
         window.center()
+    }
+}
+
+/// 在隐藏原生标题栏后承载空白处拖窗与双击缩放。
+struct MainWindowDragArea: NSViewRepresentable {
+    func makeNSView(context: Context) -> MainWindowDragNSView {
+        MainWindowDragNSView()
+    }
+
+    func updateNSView(_ nsView: MainWindowDragNSView, context: Context) {}
+}
+
+final class MainWindowDragNSView: NSView {
+    override var mouseDownCanMoveWindow: Bool { true }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func mouseDown(with event: NSEvent) {
+        if event.clickCount == 2 {
+            window?.performZoom(nil)
+        } else {
+            window?.performDrag(with: event)
+        }
     }
 }

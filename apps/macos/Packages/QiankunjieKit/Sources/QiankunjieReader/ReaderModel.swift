@@ -274,6 +274,7 @@ public struct ReaderArticle: Sendable {
 
     public var id: Int { detail.id }
     public var title: String? { detail.title }
+    public var decodedTitle: String? { detail.decodedTitle }
     public var author: String? { detail.author }
     public var source: String? { detail.source }
     public var originalURL: String? { detail.originalURL }

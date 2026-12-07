@@ -46,6 +46,8 @@ struct LibraryToolbar: View {
     @Binding var presentationMode: ArticleListPresentationMode
     var title: String = "收件箱"
     var displayedCount: Int? = nil
+    var showsTrafficLightClearance: Bool = false
+    var onShowSidebar: (() -> Void)? = nil
     var onSearch: () -> Void = {}
     /// 复制当前批量选择里所有文章的原文链接。
     var onCopyOriginalLinks: () -> Void = {}
@@ -76,10 +78,13 @@ struct LibraryToolbar: View {
                 }
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.top, 12)
-        .padding(.bottom, 10)
-        .background(palette.listBackground)
+        .padding(.leading, showsTrafficLightClearance ? 78 : 12)
+        .padding(.trailing, 12)
+        .frame(minHeight: 47)
+        .background {
+            palette.listBackground
+            MainWindowDragArea()
+        }
         .confirmationDialog(
             pendingBulkConfirmation?.title ?? "确认批量操作",
             isPresented: isBulkActionDialogPresented,
@@ -132,6 +137,10 @@ struct LibraryToolbar: View {
 
     private var searchResultsHeader: some View {
         HStack(spacing: 10) {
+            if let onShowSidebar {
+                sidebarRevealButton(onShowSidebar)
+            }
+
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(palette.accentGold)
 
@@ -178,6 +187,10 @@ struct LibraryToolbar: View {
 
     private var header: some View {
         HStack(spacing: 8) {
+            if let onShowSidebar {
+                sidebarRevealButton(onShowSidebar)
+            }
+
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(title)
                     .qiankunjieFont(.listTitle)
@@ -207,6 +220,19 @@ struct LibraryToolbar: View {
                 sortMenu
             }
         }
+    }
+
+    private func sidebarRevealButton(_ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: "sidebar.left")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(palette.inkSecondary)
+                .frame(width: 26, height: 26)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(QiankunjiePlainButtonStyle())
+        .help("显示侧栏")
+        .accessibilityLabel("显示侧栏")
     }
 
     private var countText: String {

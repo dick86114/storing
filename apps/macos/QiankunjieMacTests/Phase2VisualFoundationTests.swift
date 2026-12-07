@@ -9,18 +9,25 @@ struct Phase2VisualFoundationTests {
     @Test func 侧栏品牌头双环星印与底部工具条() throws {
         let source = try 源码("App/SidebarView.swift")
 
-        #expect(source.contains("QiankunjieSeal(size: 26)"))
+        #expect(source.contains("BrandAssetName.brandLogo"))
+        #expect(!source.contains("QiankunjieSeal"))
         #expect(source.contains("秘境手札"))
         #expect(source.contains("showMomentumRing"))
         #expect(source.contains("今日阅历"))
         #expect(source.contains("连续 \\(streak) 天"))
-        #expect(source.contains("采集历史"))
-        #expect(source.contains("外观与设置"))
+        #expect(source.contains("AppDestination.collectHistory.title"))
+        #expect(source.contains("AppDestination.settings.title"))
+        #expect(!source.contains("sectionHeader(\"系统管理\")"))
         #expect(source.contains("⌘,"))
         #expect(source.contains("palette.semanticError"))
+        #expect(source.contains("palette.hairlineStrong"))
         #expect(source.contains("QiankunjieRadius.control"))
         #expect(source.contains("palette.accentSoftPill"))
         #expect(!source.contains("TextField(\"搜索文章\""))
+
+        let scrollEnd = try #require(source.range(of: ".scrollIndicators(.hidden)"))
+        let momentum = try #require(source.range(of: "momentumCard"))
+        #expect(momentum.lowerBound > scrollEnd.upperBound)
     }
 
     @Test func 侧栏深度解析与普通选中态使用不同胶囊() throws {

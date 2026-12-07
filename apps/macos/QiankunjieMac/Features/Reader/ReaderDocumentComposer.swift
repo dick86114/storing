@@ -1,4 +1,5 @@
 import Foundation
+import QiankunjieCore
 
 /// 阅读器单滚动文档的头部与 AI 金箔提要卡。
 ///
@@ -94,11 +95,46 @@ enum ReaderDocumentComposer {
         return lines.joined(separator: "\n")
     }
 
+    static func mergedSourceAndAuthor(source: String?, author: String?) -> [String] {
+        let cleanedSource = clean(source)?.decodingHTMLEntities
+        let cleanedAuthor = clean(author)?.decodingHTMLEntities
+
+        switch (cleanedSource, cleanedAuthor) {
+        case (nil, nil):
+            return []
+        case let (source?, nil):
+            return [source]
+        case let (nil, author?):
+            return [author]
+        case let (source?, author?):
+            let sourceKey = normalizedMetaComparisonKey(source)
+            let authorKey = normalizedMetaComparisonKey(author)
+            if sourceKey == authorKey {
+                return [source.count >= author.count ? source : author]
+            }
+            if sourceKey.contains(authorKey) {
+                return [source]
+            }
+            if authorKey.contains(sourceKey) {
+                return [author]
+            }
+            return [source, author]
+        }
+    }
+
+    private static func normalizedMetaComparisonKey(_ value: String) -> String {
+        value
+            .folding(
+                options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive],
+                locale: Locale(identifier: "zh_Hans_CN")
+            )
+            .components(separatedBy: .whitespacesAndNewlines)
+            .joined()
+    }
+
     private static func metaItems(_ header: Header) -> [String] {
-        var items: [String] = []
-        if let source = clean(header.source) { items.append(source) }
-        if let author = clean(header.author) { items.append(author) }
-        if let category = clean(header.category) { items.append(category) }
+        var items = mergedSourceAndAuthor(source: header.source, author: header.author)
+        if let category = clean(header.category)?.decodingHTMLEntities { items.append(category) }
         if let publishTime = header.publishTime {
             items.append(publishTime.formatted(date: .abbreviated, time: .omitted))
         }

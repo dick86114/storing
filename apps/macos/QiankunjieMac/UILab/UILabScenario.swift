@@ -240,7 +240,7 @@ struct UILabRootView: View {
                             title: "切换主题",
                             subtitle: "黛青墨玉 / 星曜鎏金",
                             systemImage: "paintpalette",
-                            shortcut: "F",
+                            shortcut: nil,
                             action: {}
                         ),
                         CommandPaletteCommand(
@@ -248,7 +248,7 @@ struct UILabRootView: View {
                             title: "切换深浅色",
                             subtitle: "浅色 / 深色",
                             systemImage: "circle.lefthalf.filled",
-                            shortcut: "T",
+                            shortcut: nil,
                             action: {}
                         ),
                         CommandPaletteCommand(
@@ -489,7 +489,7 @@ struct UILabRootView: View {
 @MainActor
 private struct UILabCategoryPickerScene: View {
     @State private var model: CategoryPickerModel
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.qiankunjiePalette) private var palette
 
     init() {
         _model = State(initialValue: CategoryPickerModel(
@@ -513,7 +513,7 @@ private struct UILabCategoryPickerScene: View {
             onDismiss: {}
         )
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(QiankunjieColors.surfaceVariant(for: colorScheme))
+        .background(palette.listBackground)
     }
 
     /// 固定场景用不同分类触发成功与部分成功，便于人工检查完整文案和布局。

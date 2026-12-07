@@ -56,7 +56,7 @@ struct CollectFailureDiagnostics {
     }
 
     var displayTitle: String {
-        nonempty(job.title).map(Self.redact) ?? displayURL ?? "采集任务"
+        nonempty(job.title).map { Self.redact($0).decodingHTMLEntities } ?? displayURL ?? "采集任务"
     }
 
     /// 失败诊断的时间线步骤。详情里的阶段/耗时行会被拆成卡片；

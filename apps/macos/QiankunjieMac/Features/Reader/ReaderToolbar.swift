@@ -16,6 +16,8 @@ struct ReaderToolbar: View {
     let isFocusMode: Bool
     /// 采集历史中的正文由任务详情打开，隐藏分段切换、收藏与归档等阅读专用控件。
     var showsReadingControls = true
+    var showsTrafficLightClearance = false
+    var onShowSidebar: (() -> Void)? = nil
     let onToggleFocus: () -> Void
     let onShowArticle: () -> Void
     let onShowDeepAnalysis: () -> Void
@@ -28,10 +30,26 @@ struct ReaderToolbar: View {
     let onExportDeepAnalysis: () -> Void
     let onDeleteDeepAnalysis: () -> Void
 
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.qiankunjiePalette) private var palette
 
     var body: some View {
         HStack(spacing: 10) {
+            if let onShowSidebar {
+                Button(action: onShowSidebar) {
+                    Image(systemName: "sidebar.left")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(palette.inkSecondary)
+                        .frame(width: 26, height: 26)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(QiankunjiePlainButtonStyle())
+                .fixedSize()
+                .layoutPriority(2)
+                .help("显示侧栏")
+                .accessibilityLabel("显示侧栏")
+            }
+
             Button(action: onToggleFocus) {
                 Image(systemName: isFocusMode
                     ? "arrow.down.right.and.arrow.up.left"
@@ -42,6 +60,8 @@ struct ReaderToolbar: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(QiankunjiePlainButtonStyle())
+            .fixedSize()
+            .layoutPriority(2)
             .help(isFocusMode ? "退出专注模式（⌘\\）" : "专注模式（⌘\\）")
             .accessibilityLabel(isFocusMode ? "退出专注模式" : "进入专注模式")
 
@@ -49,25 +69,38 @@ struct ReaderToolbar: View {
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(palette.inkMuted)
                 .lineLimit(1)
-                .truncationMode(.middle)
-                .frame(maxWidth: 200, alignment: .leading)
+                .truncationMode(.tail)
+                .layoutPriority(1)
+                .help(breadcrumb)
 
-            Spacer(minLength: 8)
+            Spacer(minLength: 12)
 
             if showsReadingControls {
                 segmentedControl
+                    .fixedSize()
+                    .layoutPriority(2)
 
-                Spacer(minLength: 8)
+                Spacer(minLength: 12)
 
                 favoriteButton
+                    .fixedSize()
+                    .layoutPriority(2)
                 archiveButton
+                    .fixedSize()
+                    .layoutPriority(2)
             }
 
             moreMenu
+                .fixedSize()
+                .layoutPriority(2)
         }
-        .padding(.horizontal, 14)
+        .padding(.leading, showsTrafficLightClearance ? 78 : 14)
+        .padding(.trailing, 14)
         .frame(height: 48)
-        .background(palette.canvasBackground)
+        .background {
+            palette.canvasBackground
+            MainWindowDragArea()
+        }
         .overlay(alignment: .bottom) {
             Rectangle()
                 .fill(palette.hairline)
@@ -122,6 +155,15 @@ struct ReaderToolbar: View {
                 RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
                     .fill(segmentFill(isSelected: isSelected, gold: gold))
             }
+            .overlay {
+                if isSelected {
+                    RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
+                        .strokeBorder(
+                            gold ? palette.accentBorder : palette.hairlineStrong,
+                            lineWidth: 1
+                        )
+                }
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(QiankunjiePlainButtonStyle())
@@ -135,7 +177,10 @@ struct ReaderToolbar: View {
 
     private func segmentFill(isSelected: Bool, gold: Bool) -> Color {
         guard isSelected else { return .clear }
-        return gold ? palette.accentSoftPill : palette.elevatedSurface
+        if gold {
+            return palette.accentSoftPill
+        }
+        return colorScheme == .dark ? palette.hairlineStrong : palette.elevatedSurface
     }
 
     private var favoriteButton: some View {

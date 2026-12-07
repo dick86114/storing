@@ -8,6 +8,8 @@ struct SettingsView: View {
     let menuBarController: MenuBarController?
     let onLogin: () -> Void
     let updateCheckRequestID: Int
+    let showsTrafficLightClearance: Bool
+    let onShowSidebar: (() -> Void)?
     @State private var selectedTool: SettingsTool = .appearance
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.qiankunjiePalette) private var palette
@@ -16,12 +18,16 @@ struct SettingsView: View {
         model: AppModel,
         menuBarController: MenuBarController?,
         onLogin: @escaping () -> Void,
-        updateCheckRequestID: Int
+        updateCheckRequestID: Int,
+        showsTrafficLightClearance: Bool = false,
+        onShowSidebar: (() -> Void)? = nil
     ) {
         self.model = model
         self.menuBarController = menuBarController
         self.onLogin = onLogin
         self.updateCheckRequestID = updateCheckRequestID
+        self.showsTrafficLightClearance = showsTrafficLightClearance
+        self.onShowSidebar = onShowSidebar
     }
 
     var body: some View {
@@ -35,10 +41,37 @@ struct SettingsView: View {
         }
         .frame(minWidth: 880, minHeight: 620)
         .background(palette.canvasBackground)
+        .onChange(of: model.user?.role) { _, role in
+            if selectedTool.isAdminOnly, role != "admin" {
+                selectedTool = .appearance
+            }
+        }
+        .onChange(of: model.user?.id) { _, _ in
+            if selectedTool.isAdminOnly, model.user?.role != "admin" {
+                selectedTool = .appearance
+            }
+        }
+    }
+
+    private var visibleTools: [SettingsTool] {
+        SettingsTool.visibleTools(isAdmin: model.user?.role == "admin")
     }
 
     private var header: some View {
-        HStack(alignment: .center, spacing: 18) {
+        HStack(alignment: .center, spacing: 14) {
+            if let onShowSidebar {
+                Button(action: onShowSidebar) {
+                    Image(systemName: "sidebar.left")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(palette.inkSecondary)
+                        .frame(width: 26, height: 26)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(QiankunjiePlainButtonStyle())
+                .help("显示侧栏")
+                .accessibilityLabel("显示侧栏")
+            }
+
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 7) {
                     Image(systemName: "gearshape")
@@ -56,15 +89,17 @@ struct SettingsView: View {
 
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 22)
+        .padding(.leading, showsTrafficLightClearance ? 78 : 22)
+        .padding(.trailing, 22)
         .padding(.top, 18)
         .padding(.bottom, 12)
+        .background(MainWindowDragArea())
     }
 
     private var tabBar: some View {
         ScrollView(.horizontal) {
             HStack(spacing: 6) {
-                ForEach(SettingsTool.allCases) { tool in
+                ForEach(visibleTools) { tool in
                     tabButton(tool)
                 }
             }
@@ -166,6 +201,20 @@ struct SettingsView: View {
             )
             .frame(maxWidth: 780)
             .frame(maxWidth: .infinity)
+
+        case .admin:
+            if model.user?.role == "admin" {
+                AdminSettingsView(
+                    repository: model.authModel.repository,
+                    showsHeader: false
+                )
+            } else {
+                SettingsLoginRequiredView(
+                    title: "管理员",
+                    message: "请使用管理员账号登录后访问系统管理。",
+                    onLogin: onLogin
+                )
+            }
         }
     }
 }
