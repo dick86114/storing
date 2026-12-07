@@ -8,15 +8,18 @@ struct CompactArticleListLayoutTests {
     @Test func 左右布局封面方形并保留卡片内边距() {
         let metrics = CompactArticleListLayoutMetrics()
 
-        #expect(metrics.rowHeight == 132)
-        #expect(metrics.rowCoverSize == 104)
+        #expect(metrics.rowHeight == 82)
+        #expect(metrics.rowMinHeight(hasSummary: false) == 82)
+        #expect(metrics.rowMinHeight(hasSummary: true) == 102)
+        #expect(metrics.rowCoverSize == 56)
+        #expect(metrics.rowCoverCornerRadius == 9)
     }
 
     @Test func 左右布局封面使用一比一比例() {
         let metrics = CompactArticleListLayoutMetrics()
 
         #expect(metrics.rowCoverAspectRatio == 1)
-        #expect(metrics.rowCoverSize == 104)
+        #expect(metrics.rowCoverSize == 56)
     }
 
     @Test func 卡片封面使用微信头条比例() {
@@ -219,12 +222,15 @@ struct CompactArticleListLayoutTests {
         #expect(source.contains("tags.map(\\.text).joined(separator: \" · \")"))
     }
 
-    @Test func 微信转发与公众号文章都使用微信来源图标() {
-        #expect(CompactArticleListView.sourceSystemImage("微信") == "person.2")
-        #expect(CompactArticleListView.sourceSystemImage("微信公众号") == "person.2")
+    @Test func 微信转发与公众号文章都使用微信品牌图标() {
+        #expect(CompactArticleListView.isWeChatSource("微信"))
+        #expect(CompactArticleListView.isWeChatSource("微信公众号"))
+        #expect(CompactArticleListView.sourceSystemImage("微信") == "message")
     }
 
     @Test func 非微信来源继续使用通用文档图标() {
+        #expect(!CompactArticleListView.isWeChatSource("少数派"))
+        #expect(!CompactArticleListView.isWeChatSource(nil))
         #expect(CompactArticleListView.sourceSystemImage("少数派") == "doc.text")
         #expect(CompactArticleListView.sourceSystemImage(nil) == "doc.text")
     }

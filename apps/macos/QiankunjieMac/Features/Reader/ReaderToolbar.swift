@@ -1,0 +1,278 @@
+import AppKit
+import QiankunjieCore
+import QiankunjieDesignSystem
+import QiankunjieReader
+import SwiftUI
+
+/// 阅读器唯一的 48pt 工具栏：左侧专注与面包屑，中间原文/深度解析分段，右侧收藏、归档与更多。
+struct ReaderToolbar: View {
+    let article: ReaderArticle
+    let breadcrumb: String
+    let isGuest: Bool
+    let isDeepAnalysisPresented: Bool
+    let deepAnalysisSummary: DeepAnalysisSummary?
+    let hasDeepAnalysisReport: Bool
+    let isDeepAnalysisRunning: Bool
+    let isFocusMode: Bool
+    let onToggleFocus: () -> Void
+    let onShowArticle: () -> Void
+    let onShowDeepAnalysis: () -> Void
+    let onRegenerateDeepAnalysis: () -> Void
+    let onAction: (ReaderArticleAction) -> Void
+    let onRename: () -> Void
+    let onCopyTitle: () -> Void
+    let onChangeCategory: () -> Void
+    let onShowCategoryReason: () -> Void
+    let onExportDeepAnalysis: () -> Void
+    let onDeleteDeepAnalysis: () -> Void
+
+    @Environment(\.qiankunjiePalette) private var palette
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Button(action: onToggleFocus) {
+                Image(systemName: isFocusMode
+                    ? "arrow.down.right.and.arrow.up.left"
+                    : "arrow.up.left.and.arrow.down.right")
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(palette.inkSecondary)
+                    .frame(width: 26, height: 26)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(QiankunjiePlainButtonStyle())
+            .help(isFocusMode ? "退出专注模式（⌘\\）" : "专注模式（⌘\\）")
+            .accessibilityLabel(isFocusMode ? "退出专注模式" : "进入专注模式")
+
+            Text(breadcrumb)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(palette.inkMuted)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .frame(maxWidth: 200, alignment: .leading)
+
+            Spacer(minLength: 8)
+
+            segmentedControl
+
+            Spacer(minLength: 8)
+
+            favoriteButton
+            archiveButton
+            moreMenu
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 48)
+        .background(palette.canvasBackground)
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(palette.hairline)
+                .frame(height: 1)
+        }
+    }
+
+    private var segmentedControl: some View {
+        HStack(spacing: 2) {
+            segmentButton(
+                title: "原文阅读",
+                isSelected: !isDeepAnalysisPresented,
+                gold: false,
+                action: onShowArticle
+            )
+
+            segmentButton(
+                title: "✦ 深度解析",
+                isSelected: isDeepAnalysisPresented,
+                gold: true,
+                action: onShowDeepAnalysis
+            )
+        }
+        .padding(3)
+        .background(palette.subtleFill)
+        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(palette.hairline)
+        }
+    }
+
+    private func segmentButton(
+        title: String,
+        isSelected: Bool,
+        gold: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Text(title)
+                if gold, isDeepAnalysisRunning {
+                    ProgressView()
+                        .controlSize(.mini)
+                }
+            }
+            .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
+            .foregroundStyle(segmentForeground(isSelected: isSelected, gold: gold))
+            .padding(.horizontal, 11)
+            .frame(height: 24)
+            .background {
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(segmentFill(isSelected: isSelected, gold: gold))
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(QiankunjiePlainButtonStyle())
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private func segmentForeground(isSelected: Bool, gold: Bool) -> Color {
+        guard isSelected else { return palette.inkMuted }
+        return gold ? palette.accentGold : palette.inkPrimary
+    }
+
+    private func segmentFill(isSelected: Bool, gold: Bool) -> Color {
+        guard isSelected else { return .clear }
+        return gold ? palette.accentSoftPill : palette.elevatedSurface
+    }
+
+    private var favoriteButton: some View {
+        Button {
+            onAction(.favorite)
+        } label: {
+            Image(systemName: article.isFavorited ? "star.fill" : "star")
+                .font(.system(size: 12.5, weight: .medium))
+                .foregroundStyle(article.isFavorited ? palette.accentGold : palette.inkSecondary)
+                .frame(width: 28, height: 28)
+                .background {
+                    Circle()
+                        .fill(article.isFavorited ? palette.accentSoftPill : .clear)
+                }
+        }
+        .buttonStyle(QiankunjiePlainButtonStyle())
+        .keyboardShortcut("s", modifiers: [])
+        .disabled(isGuest)
+        .help(article.isFavorited ? "取消收藏（S）" : "收藏（S）")
+        .accessibilityLabel(article.isFavorited ? "取消收藏" : "收藏")
+    }
+
+    private var archiveButton: some View {
+        Button {
+            onAction(article.isArchived ? .inbox : .archive)
+        } label: {
+            Image(systemName: article.isArchived ? "tray.and.arrow.down.fill" : "archivebox")
+                .font(.system(size: 12.5, weight: .medium))
+                .foregroundStyle(article.isArchived ? palette.accentJade : palette.inkSecondary)
+                .frame(width: 28, height: 28)
+                .background {
+                    Circle()
+                        .fill(article.isArchived ? palette.accentSoftPill : .clear)
+                }
+        }
+        .buttonStyle(QiankunjiePlainButtonStyle())
+        .keyboardShortcut("e", modifiers: [])
+        .disabled(isGuest)
+        .help(article.isArchived ? "移回收件箱（E）" : "归档并分类（E）")
+        .accessibilityLabel(article.isArchived ? "移回收件箱" : "归档")
+    }
+
+    private var moreMenu: some View {
+        Menu {
+            Button(action: onRename) {
+                Label("修改标题…", systemImage: "pencil")
+            }
+            Button(action: onCopyTitle) {
+                Label("复制标题", systemImage: "doc.on.doc")
+            }
+            if let summary = article.aiSummary?
+                .trimmingCharacters(in: .whitespacesAndNewlines),
+               !summary.isEmpty {
+                Button {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(summary, forType: .string)
+                } label: {
+                    Label("复制 AI 摘要", systemImage: "doc.on.clipboard")
+                }
+            }
+            if article.isArchived {
+                Button(action: onChangeCategory) {
+                    Label("修改分类…", systemImage: "folder")
+                }
+            }
+            if article.categoryResult?.reason?.isEmpty == false {
+                Button(action: onShowCategoryReason) {
+                    Label("AI 分类依据", systemImage: "info.circle")
+                }
+            }
+
+            Divider()
+
+            Button {
+                onAction(.refetch)
+            } label: {
+                Label("重新抓取正文", systemImage: "arrow.clockwise")
+            }
+            Button {
+                onAction(.regenerateAI)
+            } label: {
+                Label("重新生成 AI 摘要", systemImage: "sparkles")
+            }
+            .disabled(isGuest)
+
+            if hasDeepAnalysisReport || deepAnalysisSummary != nil {
+                Button(action: onRegenerateDeepAnalysis) {
+                    Label("重新生成深度解析", systemImage: "arrow.triangle.2.circlepath")
+                }
+                .disabled(isGuest || isDeepAnalysisRunning)
+            }
+
+            Button {
+                onAction(article.isPublished ? .unpublish : .publish)
+            } label: {
+                Label(
+                    article.isPublished ? "取消公开" : "公开到网页",
+                    systemImage: article.isPublished ? "globe.badge.chevron.backward" : "globe"
+                )
+            }
+            .disabled(isGuest)
+
+            if let originalURL = article.originalURL.flatMap(URL.init(string:)) {
+                Button {
+                    onAction(.openOriginal(originalURL))
+                } label: {
+                    Label("打开原始网页", systemImage: "safari")
+                }
+            }
+
+            Divider()
+
+            ArticleExportMenu(article: article)
+
+            if hasDeepAnalysisReport {
+                Button(action: onExportDeepAnalysis) {
+                    Label("导出深度报告到 Obsidian", systemImage: "square.and.arrow.down")
+                }
+                Button(role: .destructive, action: onDeleteDeepAnalysis) {
+                    Label("删除深度解析", systemImage: "trash")
+                }
+            }
+
+            Divider()
+
+            Button(role: .destructive) {
+                onAction(.delete)
+            } label: {
+                Label("删除文章", systemImage: "trash")
+            }
+            .disabled(isGuest)
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(palette.inkSecondary)
+                .frame(width: 28, height: 28)
+                .contentShape(Rectangle())
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .buttonStyle(QiankunjiePlainButtonStyle())
+        .help("更多操作")
+        .accessibilityLabel("更多操作")
+    }
+}

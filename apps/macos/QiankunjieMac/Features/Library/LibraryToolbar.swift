@@ -44,6 +44,9 @@ struct LibraryToolbar: View {
     let selectedCategoryID: Int?
     let onSelectCategory: (Int?) -> Void
     @Binding var presentationMode: ArticleListPresentationMode
+    var title: String = "收件箱"
+    var displayedCount: Int? = nil
+    var onSearch: () -> Void = {}
     /// 复制当前批量选择里所有文章的原文链接。
     var onCopyOriginalLinks: () -> Void = {}
     @Environment(\.qiankunjiePalette) private var palette
@@ -57,15 +60,25 @@ struct LibraryToolbar: View {
             if model.isSearching {
                 searchResultsHeader
             } else {
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 6) {
                     header
-                    controls
+                    if model.isSourceFilterAvailable,
+                       model.availableSources.isEmpty,
+                       let message = model.sourceErrorMessage {
+                        HStack(spacing: 6) {
+                            Image(systemName: "exclamationmark.triangle")
+                            Text(message)
+                                .lineLimit(1)
+                        }
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(palette.semanticError)
+                    }
                 }
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 14)
-        .padding(.bottom, 12)
+        .padding(.horizontal, 12)
+        .padding(.top, 12)
+        .padding(.bottom, 10)
         .background(palette.listBackground)
         .confirmationDialog(
             pendingBulkConfirmation?.title ?? "确认批量操作",
@@ -164,76 +177,195 @@ struct LibraryToolbar: View {
     }
 
     private var header: some View {
-        HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(model.view.title)
+        HStack(spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(title)
                     .qiankunjieFont(.listTitle)
                     .foregroundStyle(palette.inkPrimary)
-                subtitle
+
+                Text(countText)
+                    .qiankunjieFont(.metaCaption)
+                    .foregroundStyle(palette.inkMuted)
+                    .monospacedDigit()
+
+                if model.isShowingCache {
+                    Image(systemName: "wifi.slash")
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(palette.inkMuted)
+                        .help("离线缓存")
+                }
             }
+            .lineLimit(1)
             .layoutPriority(1)
 
-            Spacer(minLength: 12)
+            Spacer(minLength: 8)
 
             if model.isBulkSelecting {
                 bulkControls
             } else {
-                bulkEntryButton
-
-                presentationModeButton
-
-                refreshButton
+                searchCapsule
+                sortMenu
             }
         }
     }
 
-    private var subtitle: some View {
-        HStack(spacing: 8) {
-            if let count = model.count(for: model.view) {
-                Text("共 \(count) 篇")
-            }
-            if model.isShowingCache {
-                Label("离线缓存", systemImage: "wifi.slash")
-            }
-            if let errorMessage = model.loadMoreErrorMessage {
-                Text(errorMessage)
-                    .foregroundStyle(palette.semanticError)
-            }
+    private var countText: String {
+        if let displayedCount {
+            return "共 \(displayedCount) 篇"
         }
-        .qiankunjieFont(.metaCaption)
-        .foregroundStyle(palette.inkMuted)
-        .lineLimit(1)
+        if let count = model.count(for: model.view) {
+            return "共 \(count) 篇"
+        }
+        return "共 \(model.total) 篇"
     }
 
-    private var controls: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if model.isSourceFilterAvailable {
-                HStack(spacing: 8) {
-                    sortPicker
-                    orderButton
-                    sourcePicker
-                    // 归档页的左侧栏已经提供完整分类树，中栏不再重复。
-                    if model.view != .archive {
-                        categoryPicker
+    private var searchCapsule: some View {
+        Button(action: onSearch) {
+            HStack(spacing: 5) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 11, weight: .medium))
+                Text("搜索")
+                    .font(.system(size: 11.5, weight: .medium))
+                Text("⌘K")
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .foregroundStyle(palette.inkMuted)
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 1)
+                    .background(palette.subtleFill, in: RoundedRectangle(cornerRadius: 3.5))
+            }
+            .foregroundStyle(palette.inkSecondary)
+            .padding(.horizontal, 8)
+            .frame(height: 26)
+            .background {
+                RoundedRectangle(cornerRadius: QiankunjieRadius.control)
+                    .fill(palette.subtleFill)
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: QiankunjieRadius.control)
+                    .strokeBorder(palette.hairline)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(QiankunjiePlainButtonStyle())
+        .keyboardShortcut("k", modifiers: .command)
+        .help("搜索资料库（⌘K）")
+        .accessibilityLabel("搜索资料库")
+    }
+
+    private var sortMenu: some View {
+        Menu {
+            Section("排序") {
+                ForEach(model.availableSorts, id: \.self) { sort in
+                    Button {
+                        model.selectSort(sort)
+                        reload()
+                    } label: {
+                        if model.sort == sort {
+                            Label(sort.title, systemImage: "checkmark")
+                        } else {
+                            Text(sort.title)
+                        }
                     }
                 }
-            } else {
-                HStack(spacing: 8) {
-                    sortPicker
-                    orderButton
+                Button {
+                    model.toggleOrder()
+                    reload()
+                } label: {
+                    Label(
+                        model.order == .asc ? "改为降序" : "改为升序",
+                        systemImage: model.order == .asc ? "arrow.down" : "arrow.up"
+                    )
                 }
             }
 
-            if model.isSourceFilterAvailable, model.availableSources.isEmpty, let message = model.sourceErrorMessage {
-                HStack(spacing: 6) {
-                    Image(systemName: "exclamationmark.triangle")
-                    Text(message)
-                        .lineLimit(1)
+            Divider()
+
+            if model.isSourceFilterAvailable {
+                Menu("来源：\(model.source ?? "全部")") {
+                    Button("全部来源") {
+                        model.selectSource(nil)
+                        reload()
+                    }
+                    ForEach(model.availableSources) { source in
+                        Button("\(source.source)（\(source.count)）") {
+                            model.selectSource(source.source)
+                            reload()
+                        }
+                    }
                 }
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(palette.semanticError)
+
+                // 归档页的左侧栏已经提供完整分类树，中栏不再重复。
+                if model.view != .archive {
+                    Menu("分类：\(selectedCategoryName)") {
+                        Button("全部文章") {
+                            onSelectCategory(nil)
+                        }
+                        ForEach(categoryCatalog.activeCategories) { category in
+                            Button("\(category.name)（\(categoryCatalog.count(for: category.id))）") {
+                                onSelectCategory(category.id)
+                            }
+                        }
+                    }
+                }
             }
+
+            Divider()
+
+            Menu("列表样式") {
+                ForEach(ArticleListPresentationMode.allCases) { mode in
+                    Button {
+                        presentationMode = mode
+                    } label: {
+                        if presentationMode == mode {
+                            Label(mode.title, systemImage: "checkmark")
+                        } else {
+                            Text(mode.title)
+                        }
+                    }
+                }
+            }
+
+            Button {
+                guard !model.isRefreshing else { return }
+                reload(reset: false)
+            } label: {
+                Label("刷新", systemImage: "arrow.clockwise")
+            }
+            .disabled(model.isRefreshing)
+
+            Button {
+                model.toggleBulkMode()
+            } label: {
+                Label("批量操作", systemImage: "checklist")
+            }
+            .disabled(model.articles.isEmpty)
+        } label: {
+            ZStack {
+                if model.isRefreshing {
+                    ProgressView()
+                        .controlSize(.mini)
+                } else {
+                    Image(systemName: "line.3.horizontal.decrease")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(palette.inkSecondary)
+                }
+            }
+            .frame(width: 28, height: 26)
+            .background {
+                RoundedRectangle(cornerRadius: QiankunjieRadius.control)
+                    .fill(palette.elevatedSurface)
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: QiankunjieRadius.control)
+                    .strokeBorder(palette.hairline)
+            }
+            .contentShape(Rectangle())
         }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .buttonStyle(QiankunjiePlainButtonStyle())
+        .help("排序与筛选")
+        .accessibilityLabel("排序与筛选")
     }
 
     private var controlSurface: some View {
@@ -641,7 +773,7 @@ struct LibraryToolbar: View {
     }
 }
 
-private extension LibraryView {
+extension LibraryView {
     var title: String {
         switch self {
         case .inbox: "收件箱"

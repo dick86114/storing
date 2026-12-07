@@ -4,19 +4,24 @@ import Testing
 @testable import QiankunjieMac
 
 struct ReaderAISummaryStatusTests {
-    @Test func 阅读器将AI状态合并进摘要卡片() throws {
-        let sourceURL = URL(fileURLWithPath: #filePath)
+    @Test func 阅读器将AI状态合并进单滚动提要卡() throws {
+        let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
-            .appendingPathComponent("QiankunjieMac/Features/Reader/ReaderPaneView.swift")
-        let source = try String(contentsOf: sourceURL, encoding: .utf8)
+        let reader = try String(
+            contentsOf: root.appendingPathComponent("QiankunjieMac/Features/Reader/ReaderPaneView.swift"),
+            encoding: .utf8
+        )
+        let composer = try String(
+            contentsOf: root.appendingPathComponent("QiankunjieMac/Features/Reader/ReaderDocumentComposer.swift"),
+            encoding: .utf8
+        )
 
-        #expect(!source.contains("ReaderAIStatusCard"))
-        #expect(source.contains("ReaderAISummaryCard("))
-        #expect(source.contains("ReaderAISummaryStatusPresentation(status:"))
-        #expect(source.contains("aiModel"))
-        #expect(source.contains("aiTotalTokens"))
-        #expect(source.contains("重试"))
+        #expect(reader.contains("headerHTML: documentHeader(article)"))
+        #expect(reader.contains("aiStatus: article.detail.aiStatus"))
+        #expect(composer.contains("AI 正在提炼这篇长文"))
+        #expect(composer.contains("AI 摘要生成失败"))
+        #expect(composer.contains("重新生成"))
     }
 
     @Test func 非终态使用标题旁图标且终完成态不显示状态() {
@@ -31,15 +36,21 @@ struct ReaderAISummaryStatusTests {
         #expect(ReaderAISummaryStatusPresentation(status: "not_generated") == nil)
     }
 
-    @Test func AI摘要卡片提供复制入口并允许选择文本() throws {
-        let sourceURL = URL(fileURLWithPath: #filePath)
+    @Test func AI摘要以可选择的HTML卡片呈现() throws {
+        let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
-            .appendingPathComponent("QiankunjieMac/Features/Reader/ReaderPaneView.swift")
-        let source = try String(contentsOf: sourceURL, encoding: .utf8)
+        let composer = try String(
+            contentsOf: root.appendingPathComponent("QiankunjieMac/Features/Reader/ReaderDocumentComposer.swift"),
+            encoding: .utf8
+        )
+        let webView = try String(
+            contentsOf: root.appendingPathComponent("QiankunjieMac/Features/Reader/ReaderWebView.swift"),
+            encoding: .utf8
+        )
 
-        #expect(source.contains("复制 AI 摘要"))
-        #expect(source.contains(".textSelection(.enabled)"))
+        #expect(composer.contains("storing-ai-summary"))
+        #expect(webView.contains("user-select: text"))
     }
 
     @MainActor

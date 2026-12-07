@@ -35,6 +35,8 @@ enum DeepAnalysisInspector {
         let onGenerate: () -> Void
         let onRetry: () -> Void
         let onDelete: () -> Void
+        var showsToolbar: Bool = true
+        var onExportObsidian: () -> Void = {}
 
         @Environment(\.colorScheme) private var colorScheme
         @State private var confirmAction: DeepAnalysisConfirmAction?
@@ -50,8 +52,10 @@ enum DeepAnalysisInspector {
 
         var body: some View {
             VStack(spacing: 0) {
-                toolbar
-                Divider()
+                if showsToolbar {
+                    toolbar
+                    Divider()
+                }
                 if let report {
                     DeepAnalysisReportView(
                         report: report,
@@ -60,7 +64,8 @@ enum DeepAnalysisInspector {
                         article: article,
                         presentation: presentation,
                         offline: offline,
-                        onGenerate: { confirmAction = .regenerate }
+                        onGenerate: { confirmAction = .regenerate },
+                        onExportObsidian: onExportObsidian
                     )
                 } else {
                     DeepAnalysisEmptyState(
@@ -279,10 +284,12 @@ struct DeepAnalysisReportView: View {
     let presentation: DeepAnalysisPresentation
     let offline: Bool
     let onGenerate: () -> Void
+    let onExportObsidian: () -> Void
 
-    @Environment(\.colorScheme) private var colorScheme
-    @State private var activeSection: DeepAnalysisSection = .summary
-    @State private var requestedSection: DeepAnalysisSection?
+    @Environment(\.qiankunjiePalette) private var palette
+    @State private var activeAnchor = "summary"
+    @State private var requestedAnchor: String?
+    @State private var checkedActions: Set<Int> = []
 
     private var thoughts: [DeepAnalysisSection: String] {
         DeepAnalysisReportAnalytics.sectionThoughts(report)
@@ -296,46 +303,805 @@ struct DeepAnalysisReportView: View {
         DeepAnalysisReportAnalytics.stanceMix(report)
     }
 
+    private var band: DeepAnalysisAiWritingBand? {
+        report.aiWriting.flatMap { DeepAnalysisReportAnalytics.aiWritingBand($0.score) }
+    }
+
+    private let toc: [(id: String, title: String, systemImage: String)] = [
+        ("summary", "一段看懂", "text.quote"),
+        ("aiWriting", "AI 写作倾向", "bubbles.and.sparkles"),
+        ("arguments", "核心论证链", "lightbulb"),
+        ("viewpoints", "立场光谱", "arrow.left.arrow.right"),
+        ("actions", "可执行清单", "checkmark.circle"),
+        ("facts-detail", "关键信息", "checkmark.seal"),
+        ("reasoning", "推演路径", "list.number"),
+        ("questions", "延伸问题", "questionmark.circle"),
+        ("readingPath", "阅读路径", "map"),
+    ]
+
     var body: some View {
-        HStack(spacing: 0) {
-            sidebar
-            Divider()
-            ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 0) {
-                        hero
-                        overview
-                        aiWritingSection
-                        argumentsSection
-                        reasoningSection
-                        factsSection
-                        viewpointsSection
-                        risksSection
-                        actionsSection
-                        questionsSection
-                        readingPathSection
-                        reportFooter
-                    }
-                    .padding(.horizontal, 34)
-                    .padding(.vertical, 28)
+        GeometryReader { geometry in
+            HStack(spacing: 0) {
+                if geometry.size.width >= 960 {
+                    sidebar
+                    Rectangle()
+                        .fill(palette.hairline)
+                        .frame(width: 1)
                 }
-                .background(QiankunjieColors.background(for: colorScheme))
-                .onChange(of: requestedSection) { _, section in
-                    guard let section else { return }
-                    withAnimation(.easeOut(duration: 0.2)) {
-                        proxy.scrollTo(section.id, anchor: .top)
+
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        reportContent(
+                            minWidth: min(600, max(0, geometry.size.width - 64))
+                        )
+                            .frame(maxWidth: 740, alignment: .leading)
+                            .frame(maxWidth: .infinity)
+                            .padding(.horizontal, 32)
+                            .padding(.vertical, 26)
                     }
-                    requestedSection = nil
+                    .background(palette.canvasBackground)
+                    .onChange(of: requestedAnchor) { _, anchor in
+                        guard let anchor else { return }
+                        withAnimation(.easeOut(duration: 0.2)) {
+                            proxy.scrollTo(anchor, anchor: .top)
+                        }
+                        requestedAnchor = nil
+                    }
                 }
             }
         }
     }
 
+    private func reportContent(minWidth: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 22) {
+            hero
+            telemetryGrid
+            argumentChain
+            stanceSpectrum
+            actionChecklist
+            supplementaryAnalysis
+            reportFooter
+        }
+        .frame(minWidth: minWidth, alignment: .leading)
+    }
+
+    // MARK: - Hero
+
+    private var hero: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .center, spacing: 8) {
+                Text("AI 深度解析 · 第 \(record?.version ?? summary?.version ?? 1) 版")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(palette.accentGold)
+
+                Spacer(minLength: 8)
+
+                if summary?.stale == true {
+                    Label("基于旧版正文", systemImage: "clock.arrow.circlepath")
+                        .font(.system(size: 11))
+                        .foregroundStyle(palette.inkMuted)
+                }
+                if presentation == .running {
+                    HStack(spacing: 5) {
+                        ProgressView()
+                            .controlSize(.mini)
+                        Text("新一版生成中")
+                            .font(.system(size: 11))
+                            .foregroundStyle(palette.inkMuted)
+                    }
+                }
+            }
+
+            Text(article.title ?? "深度报告")
+                .font(.system(size: 24, weight: .bold))
+                .tracking(-0.4)
+                .foregroundStyle(palette.inkPrimary)
+                .lineLimit(3)
+
+            articleMeta
+
+            Text(report.executiveSummary)
+                .font(.system(size: 15))
+                .lineSpacing(5)
+                .foregroundStyle(palette.inkPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(20)
+        .background(palette.aiGlowWash)
+        .background(palette.accentSoftPill.opacity(0.55))
+        .clipShape(RoundedRectangle(cornerRadius: QiankunjieRadius.card, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: QiankunjieRadius.card, style: .continuous)
+                .strokeBorder(palette.accentBorder, lineWidth: 1)
+        }
+        .overlay(alignment: .top) {
+            LinearGradient(
+                colors: [.clear, palette.goldShimmer, .clear],
+                startPoint: .leading,
+                endPoint: .trailing
+            )
+            .frame(height: 1)
+            .padding(.horizontal, 24)
+        }
+        .id(DeepAnalysisSection.summary.id)
+    }
+
+    private var articleMeta: some View {
+        HStack(spacing: 12) {
+            if let source = clean(article.source) {
+                Label(source, systemImage: "globe")
+            }
+            if let author = clean(article.author) {
+                Label(author, systemImage: "person")
+            }
+            if let publishTime = article.publishTime,
+               let publishText = dateText(publishTime) {
+                Label(publishText, systemImage: "calendar")
+            }
+        }
+        .font(.system(size: 11.5))
+        .foregroundStyle(palette.inkMuted)
+        .lineLimit(1)
+    }
+
+    // MARK: - Telemetry
+
+    private var telemetryGrid: some View {
+        HStack(alignment: .top, spacing: 14) {
+            aiWritingTelemetry
+            evidenceTelemetry
+        }
+    }
+
+    private var aiWritingTelemetry: some View {
+        HStack(alignment: .center, spacing: 14) {
+            ZStack {
+                Circle()
+                    .stroke(palette.hairlineStrong, lineWidth: 4)
+                Circle()
+                    .trim(
+                        from: 0,
+                        to: CGFloat(max(0, min(100, report.aiWriting?.score ?? 0))) / 100
+                    )
+                    .stroke(
+                        LinearGradient(
+                            colors: [palette.accentGoldDeep, palette.accentGold],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        style: StrokeStyle(lineWidth: 4, lineCap: .round)
+                    )
+                    .rotationEffect(.degrees(-90))
+                Text(report.aiWriting.map { "\(max(0, min(100, $0.score)))" } ?? "—")
+                    .font(.system(size: 12, weight: .bold))
+                    .monospacedDigit()
+                    .foregroundStyle(palette.accentGold)
+            }
+            .frame(width: 54, height: 54)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text("AI 写作倾向")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(palette.inkSecondary)
+                Text(band?.label ?? "暂无判断")
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(palette.inkPrimary)
+                Text(report.aiWriting?.summary ?? "这份报告生成较早，暂无文章 AI 写作判断。")
+                    .font(.system(size: 12))
+                    .lineSpacing(2)
+                    .foregroundStyle(palette.inkMuted)
+                    .lineLimit(3)
+            }
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .background(palette.subtleFill)
+        .clipShape(RoundedRectangle(cornerRadius: QiankunjieRadius.card, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: QiankunjieRadius.card, style: .continuous)
+                .strokeBorder(palette.hairline)
+        }
+        .id(DeepAnalysisSection.aiWriting.id)
+    }
+
+    private var evidenceTelemetry: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text("\(evidence.sourcePercent)%")
+                    .font(.system(size: 26, weight: .bold, design: .rounded))
+                    .foregroundStyle(palette.inkPrimary)
+                Text("原文可溯源")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(palette.inkSecondary)
+                Spacer(minLength: 0)
+                Text("\(evidence.source) 条有据 · \(evidence.inference) 条推测")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(palette.inkMuted)
+            }
+
+            HStack(spacing: 3) {
+                ForEach(0..<10, id: \.self) { index in
+                    Capsule()
+                        .fill(
+                            index < Int(round(Double(evidence.sourcePercent) / 10))
+                                ? palette.accentJade
+                                : palette.hairlineStrong
+                        )
+                        .frame(height: 7)
+                        .shadow(
+                            color: index < Int(round(Double(evidence.sourcePercent) / 10))
+                                ? palette.accentJade.opacity(0.28)
+                                : .clear,
+                            radius: 3
+                        )
+                }
+            }
+
+            if anchoredFacts.isEmpty {
+                Text("报告没有补充可核实的关键信息。")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(palette.inkMuted)
+            } else {
+                HStack(spacing: 6) {
+                    ForEach(Array(anchoredFacts.prefix(2).enumerated()), id: \.offset) { _, fact in
+                        Text(fact.quoteAnchor ?? "原文")
+                            .font(.system(size: 10.5, weight: .medium))
+                            .foregroundStyle(palette.accentJade)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(palette.accentJade.opacity(0.09), in: Capsule())
+                    }
+                    Text("等 \(anchoredFacts.count) 处引用锚点")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(palette.inkMuted)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .background(palette.subtleFill)
+        .clipShape(RoundedRectangle(cornerRadius: QiankunjieRadius.card, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: QiankunjieRadius.card, style: .continuous)
+                .strokeBorder(palette.hairline)
+        }
+        .id(DeepAnalysisSection.facts.id)
+    }
+
+    private var anchoredFacts: [DeepAnalysisReport.Fact] {
+        report.keyFacts.filter {
+            $0.basis == "source" && $0.quoteAnchor?.isEmpty == false
+        }
+    }
+
+    // MARK: - Argument chain
+
+    private var argumentChain: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            sectionHeader(
+                "核心论证链",
+                hint: "文章怎样一步步推出结论"
+            )
+
+            if report.coreArguments.isEmpty {
+                placeholderText("报告没有提取出稳定的核心论点。")
+            } else {
+                VStack(alignment: .leading, spacing: 15) {
+                    ForEach(Array(report.coreArguments.enumerated()), id: \.offset) { index, item in
+                        HStack(alignment: .top, spacing: 14) {
+                            Circle()
+                                .fill(palette.accentGold)
+                                .frame(width: 9, height: 9)
+                                .shadow(color: palette.accentGold.opacity(0.55), radius: 5)
+                                .padding(.top, 5)
+                                .overlay {
+                                    Text("\(index + 1)")
+                                        .font(.system(size: 7, weight: .bold))
+                                        .foregroundStyle(palette.onAccentGold)
+                                }
+
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(item.claim)
+                                    .font(.system(size: 13.5, weight: .semibold))
+                                    .foregroundStyle(palette.inkPrimary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                Text(item.evidence)
+                                    .font(.system(size: 13))
+                                    .lineSpacing(2)
+                                    .foregroundStyle(palette.inkSecondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                if let anchor = clean(item.quoteAnchor) {
+                                    Text("原文位置：\(anchor)")
+                                        .font(.system(size: 10.5))
+                                        .foregroundStyle(palette.inkMuted)
+                                }
+                            }
+                            Spacer(minLength: 0)
+                        }
+                    }
+                }
+                .padding(.leading, 4)
+                .background(alignment: .leading) {
+                    LinearGradient(
+                        colors: [
+                            palette.accentGold.opacity(0.55),
+                            palette.accentJade.opacity(0.35),
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .frame(width: 1)
+                    .padding(.vertical, 8)
+                    .offset(x: 8)
+                }
+            }
+        }
+        .id(DeepAnalysisSection.arguments.id)
+    }
+
+    // MARK: - Stance spectrum
+
+    private var stanceSpectrum: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            sectionHeader("立场光谱", hint: "同一件事的不同看法")
+
+            VStack(alignment: .leading, spacing: 8) {
+                stanceBar
+                HStack(spacing: 14) {
+                    stanceLegend(color: palette.accentGold, label: "支持", count: stances.support)
+                    stanceLegend(color: palette.accentGold.opacity(0.45), label: "有条件", count: stances.conditional)
+                    stanceLegend(color: palette.inkMuted, label: "反驳", count: stances.oppose)
+                    Spacer(minLength: 0)
+                    Text("只统计报告整理出的观点数量")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(palette.inkMuted)
+                }
+            }
+            .padding(12)
+            .background(palette.subtleFill)
+            .clipShape(RoundedRectangle(cornerRadius: QiankunjieRadius.card, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: QiankunjieRadius.card, style: .continuous)
+                    .strokeBorder(palette.hairline)
+            }
+
+            HStack(alignment: .top, spacing: 14) {
+                viewpointsPanel
+                risksPanel
+            }
+        }
+    }
+
+    private var stanceBar: some View {
+        GeometryReader { proxy in
+            HStack(spacing: 2) {
+                if stances.total == 0 {
+                    Capsule()
+                        .fill(palette.hairlineStrong)
+                } else {
+                    if stances.support > 0 {
+                        Rectangle()
+                            .fill(palette.accentGold)
+                            .frame(width: proxy.size.width * CGFloat(stances.supportPercent) / 100)
+                    }
+                    if stances.conditional > 0 {
+                        Rectangle()
+                            .fill(palette.accentGold.opacity(0.45))
+                            .frame(width: proxy.size.width * CGFloat(stances.conditionalPercent) / 100)
+                    }
+                    if stances.oppose > 0 {
+                        Rectangle()
+                            .fill(palette.inkMuted)
+                            .frame(width: proxy.size.width * CGFloat(stances.opposePercent) / 100)
+                    }
+                }
+            }
+            .clipShape(Capsule())
+        }
+        .frame(height: 7)
+    }
+
+    private func stanceLegend(color: Color, label: String, count: Int) -> some View {
+        HStack(spacing: 5) {
+            Circle()
+                .fill(color)
+                .frame(width: 6, height: 6)
+            Text("\(label) \(count)")
+                .font(.system(size: 10.5, weight: .medium))
+                .foregroundStyle(palette.inkMuted)
+        }
+    }
+
+    private var viewpointsPanel: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("多元观点分布")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(palette.inkSecondary)
+
+            if report.viewpoints.isEmpty {
+                placeholderText("报告没有提取到明显的对立观点。")
+            } else {
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(Array(report.viewpoints.enumerated()), id: \.offset) { _, item in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(stanceLabel(item.stance))
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(stanceColor(item.stance))
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(stanceColor(item.stance).opacity(0.1), in: Capsule())
+                            Text(item.summary)
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .foregroundStyle(palette.inkPrimary)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Text(item.reasoning)
+                                .font(.system(size: 11.5))
+                                .lineSpacing(2)
+                                .foregroundStyle(palette.inkMuted)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .padding(14)
+        .background(palette.subtleFill)
+        .clipShape(RoundedRectangle(cornerRadius: QiankunjieRadius.card, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: QiankunjieRadius.card, style: .continuous)
+                .strokeBorder(palette.hairline)
+        }
+        .id(DeepAnalysisSection.viewpoints.id)
+    }
+
+    private var risksPanel: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("风险与边界提醒")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(palette.inkSecondary)
+
+            if report.risks.isEmpty {
+                placeholderText("报告没有额外标注风险与局限。")
+            } else {
+                VStack(alignment: .leading, spacing: 9) {
+                    ForEach(Array(report.risks.enumerated()), id: \.offset) { _, risk in
+                        HStack(alignment: .top, spacing: 8) {
+                            Image(systemName: "exclamationmark.triangle")
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundStyle(palette.accentGold)
+                                .padding(.top, 2)
+                            Text(risk)
+                                .font(.system(size: 11.5))
+                                .lineSpacing(2)
+                                .foregroundStyle(palette.inkSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 0)
+                        }
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .padding(14)
+        .background(palette.subtleFill)
+        .clipShape(RoundedRectangle(cornerRadius: QiankunjieRadius.card, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: QiankunjieRadius.card, style: .continuous)
+                .strokeBorder(palette.hairline)
+        }
+        .id(DeepAnalysisSection.risks.id)
+    }
+
+    // MARK: - Actions
+
+    private var actionChecklist: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline) {
+                sectionHeader("可执行清单", hint: "你可以据此做什么")
+                Spacer(minLength: 8)
+                Button(action: onExportObsidian) {
+                    Label("导出到 Obsidian", systemImage: "square.and.arrow.down")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(palette.accentGold)
+                        .padding(.horizontal, 10)
+                        .frame(height: 28)
+                        .background(palette.accentSoftPill, in: Capsule())
+                        .overlay {
+                            Capsule().strokeBorder(palette.accentBorder, lineWidth: 1)
+                        }
+                }
+                .buttonStyle(QiankunjiePlainButtonStyle())
+                .help("将文章与深度报告导出到 Obsidian")
+            }
+
+            if report.actions.isEmpty {
+                placeholderText("报告没有给出具体行动建议。")
+            } else {
+                VStack(spacing: 8) {
+                    ForEach(Array(report.actions.enumerated()), id: \.offset) { index, item in
+                        Button {
+                            if checkedActions.contains(index) {
+                                checkedActions.remove(index)
+                            } else {
+                                checkedActions.insert(index)
+                            }
+                        } label: {
+                            HStack(alignment: .top, spacing: 10) {
+                                Image(systemName: checkedActions.contains(index)
+                                    ? "checkmark.square.fill"
+                                    : "square")
+                                    .font(.system(size: 14, weight: .medium))
+                                    .foregroundStyle(
+                                        checkedActions.contains(index)
+                                            ? palette.accentGold
+                                            : palette.inkMuted
+                                    )
+                                    .padding(.top, 1)
+
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(item.action)
+                                        .font(.system(size: 12.5, weight: .semibold))
+                                        .foregroundStyle(palette.inkPrimary)
+                                        .strikethrough(checkedActions.contains(index), color: palette.inkMuted)
+                                        .multilineTextAlignment(.leading)
+                                    Text(item.condition)
+                                        .font(.system(size: 11.5))
+                                        .foregroundStyle(palette.inkMuted)
+                                        .multilineTextAlignment(.leading)
+                                }
+                                Spacer(minLength: 0)
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 10)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(palette.subtleFill)
+                            .clipShape(RoundedRectangle(cornerRadius: QiankunjieRadius.card, style: .continuous))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: QiankunjieRadius.card, style: .continuous)
+                                    .strokeBorder(palette.hairline)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(QiankunjiePlainButtonStyle())
+                        .accessibilityLabel(item.action)
+                        .accessibilityValue(checkedActions.contains(index) ? "已完成" : "未完成")
+                    }
+                }
+            }
+        }
+        .id(DeepAnalysisSection.actions.id)
+    }
+
+    // MARK: - Supplementary
+
+    private var supplementaryAnalysis: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            sectionHeader("补充分析", hint: "关键信息、推演路径与继续深挖")
+
+            if !report.reasoningChain.isEmpty {
+                detailPanel(title: "推演路径", systemImage: "list.number") {
+                    VStack(alignment: .leading, spacing: 10) {
+                        ForEach(Array(report.reasoningChain.enumerated()), id: \.offset) { index, item in
+                            HStack(alignment: .top, spacing: 9) {
+                                Text("\(index + 1)")
+                                    .font(.system(size: 10, weight: .bold))
+                                    .monospacedDigit()
+                                    .foregroundStyle(palette.accentGold)
+                                    .frame(width: 18, height: 18)
+                                    .background(palette.accentSoftPill, in: Circle())
+                                Text(item)
+                                    .font(.system(size: 12.5))
+                                    .lineSpacing(2)
+                                    .foregroundStyle(palette.inkSecondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                Spacer(minLength: 0)
+                            }
+                        }
+                    }
+                }
+                .id(DeepAnalysisSection.reasoning.id)
+            }
+
+            if !report.keyFacts.isEmpty {
+                detailPanel(title: "关键信息与出处", systemImage: "checkmark.seal") {
+                    VStack(alignment: .leading, spacing: 9) {
+                        ForEach(Array(report.keyFacts.enumerated()), id: \.offset) { _, fact in
+                            HStack(alignment: .top, spacing: 10) {
+                                Text(fact.basis == "source" ? "原文" : "推测")
+                                    .font(.system(size: 9.5, weight: .semibold))
+                                    .foregroundStyle(
+                                        fact.basis == "source"
+                                            ? palette.accentJade
+                                            : palette.inkMuted
+                                    )
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(
+                                        (fact.basis == "source"
+                                            ? palette.accentJade
+                                            : palette.inkMuted).opacity(0.1),
+                                        in: Capsule()
+                                    )
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(fact.fact)
+                                        .font(.system(size: 12.5))
+                                        .foregroundStyle(palette.inkPrimary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                    if let anchor = clean(fact.quoteAnchor) {
+                                        Text(anchor)
+                                            .font(.system(size: 10.5))
+                                            .foregroundStyle(palette.inkMuted)
+                                    }
+                                }
+                                Spacer(minLength: 0)
+                            }
+                        }
+                    }
+                }
+                .id("facts-detail")
+            }
+
+            if let aiWriting = report.aiWriting, !aiWriting.signals.isEmpty {
+                detailPanel(title: "AI 写作判断依据", systemImage: "bubbles.and.sparkles") {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(aiWriting.signals, id: \.label) { signal in
+                            HStack(alignment: .top, spacing: 9) {
+                                Text(signal.leaningLabel)
+                                    .font(.system(size: 9.5, weight: .semibold))
+                                    .foregroundStyle(
+                                        signal.leaning == "ai"
+                                            ? palette.accentGold
+                                            : palette.inkMuted
+                                    )
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(palette.subtleFill, in: Capsule())
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(signal.label)
+                                        .font(.system(size: 12, weight: .semibold))
+                                        .foregroundStyle(palette.inkSecondary)
+                                    Text(signal.detail)
+                                        .font(.system(size: 11.5))
+                                        .foregroundStyle(palette.inkMuted)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                                Spacer(minLength: 0)
+                            }
+                        }
+                    }
+                }
+            }
+
+            HStack(alignment: .top, spacing: 14) {
+                questionsPanel
+                readingPathPanel
+            }
+        }
+    }
+
+    private var questionsPanel: some View {
+        detailPanel(title: "延伸问题", systemImage: "questionmark.circle") {
+            if report.questions.isEmpty {
+                placeholderText("报告没有留下延伸问题。")
+            } else {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(Array(report.questions.enumerated()), id: \.offset) { _, question in
+                        HStack(alignment: .top, spacing: 8) {
+                            Circle()
+                                .fill(palette.accentGold.opacity(0.75))
+                                .frame(width: 4, height: 4)
+                                .padding(.top, 6)
+                            Text(question)
+                                .font(.system(size: 12))
+                                .foregroundStyle(palette.inkSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 0)
+                        }
+                    }
+                }
+            }
+        }
+        .id(DeepAnalysisSection.questions.id)
+    }
+
+    private var readingPathPanel: some View {
+        detailPanel(title: "阅读路径", systemImage: "map") {
+            if report.readingPath.isEmpty {
+                placeholderText("报告没有生成阅读路径。")
+            } else {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(Array(report.readingPath.enumerated()), id: \.offset) { index, step in
+                        HStack(alignment: .top, spacing: 8) {
+                            Text("\(index + 1)")
+                                .font(.system(size: 9.5, weight: .bold))
+                                .foregroundStyle(palette.accentJade)
+                                .frame(width: 16, height: 16)
+                                .background(palette.accentJade.opacity(0.1), in: Circle())
+                            Text(step)
+                                .font(.system(size: 12))
+                                .foregroundStyle(palette.inkSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 0)
+                        }
+                    }
+                }
+            }
+        }
+        .id(DeepAnalysisSection.readingPath.id)
+    }
+
+    private func detailPanel<Content: View>(
+        title: String,
+        systemImage: String,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label(title, systemImage: systemImage)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(palette.inkSecondary)
+            content()
+        }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .padding(14)
+        .background(palette.subtleFill)
+        .clipShape(RoundedRectangle(cornerRadius: QiankunjieRadius.card, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: QiankunjieRadius.card, style: .continuous)
+                .strokeBorder(palette.hairline)
+        }
+    }
+
+    // MARK: - Shared
+
+    private func sectionHeader(_ title: String, hint: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(palette.inkPrimary)
+            Text(hint)
+                .font(.system(size: 11.5))
+                .foregroundStyle(palette.inkMuted)
+        }
+    }
+
+    private func placeholderText(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 12))
+            .foregroundStyle(palette.inkMuted)
+    }
+
+    private func stanceLabel(_ stance: String) -> String {
+        switch stance {
+        case "support": "支持"
+        case "oppose": "反驳"
+        case "conditional": "有条件"
+        default: "观点"
+        }
+    }
+
+    private func stanceColor(_ stance: String) -> Color {
+        switch stance {
+        case "support": palette.accentGold
+        case "oppose": palette.inkMuted
+        default: palette.accentGoldDeep
+        }
+    }
+
+    private func clean(_ value: String?) -> String? {
+        let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed?.isEmpty == false ? trimmed : nil
+    }
+
+    // MARK: - Sidebar
+
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 9) {
+            VStack(alignment: .leading, spacing: 8) {
                 Text(article.title ?? "深度报告")
-                    .font(.headline)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(palette.inkPrimary)
                     .lineLimit(3)
                 HStack(spacing: 10) {
                     Text("版本 \(record?.version ?? summary?.version ?? 1)")
@@ -343,46 +1109,51 @@ struct DeepAnalysisReportView: View {
                         Text(generated)
                     }
                 }
-                .font(.caption)
-                .foregroundStyle(secondary)
+                .font(.system(size: 10.5))
+                .foregroundStyle(palette.inkMuted)
             }
             .padding(18)
 
-            Divider()
+            Rectangle()
+                .fill(palette.hairline)
+                .frame(height: 1)
 
             Text("报告目录")
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(secondary)
+                .font(.system(size: 10.5, weight: .semibold))
+                .foregroundStyle(palette.inkMuted)
                 .padding(.horizontal, 18)
                 .padding(.top, 12)
 
             ScrollView {
                 VStack(spacing: 2) {
-                    ForEach(DeepAnalysisSection.allCases) { section in
+                    ForEach(toc, id: \.id) { item in
                         Button {
-                            activeSection = section
-                            requestedSection = section
+                            activeAnchor = item.id
+                            requestedAnchor = item.id
                         } label: {
                             HStack(spacing: 9) {
-                                Image(systemName: section.systemImage)
+                                Image(systemName: item.systemImage)
                                     .frame(width: 16)
-                                Text(section.title)
+                                Text(item.title)
                                     .lineLimit(1)
                                 Spacer(minLength: 0)
                             }
-                            .font(.callout)
+                            .font(.system(size: 12.5, weight: activeAnchor == item.id ? .semibold : .medium))
                             .foregroundStyle(
-                                activeSection == section
-                                    ? accent
-                                    : QiankunjieColors.onSurface(for: colorScheme)
+                                activeAnchor == item.id
+                                    ? palette.accentGold
+                                    : palette.inkSecondary
                             )
                             .padding(.horizontal, 10)
-                            .padding(.vertical, 8)
+                            .frame(height: 30)
                             .background(
-                                activeSection == section
-                                    ? accent.opacity(0.1)
+                                activeAnchor == item.id
+                                    ? palette.accentSoftPill
                                     : Color.clear,
-                                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                in: RoundedRectangle(
+                                    cornerRadius: QiankunjieRadius.control,
+                                    style: .continuous
+                                )
                             )
                             .contentShape(Rectangle())
                         }
@@ -391,8 +1162,11 @@ struct DeepAnalysisReportView: View {
                 }
                 .padding(10)
             }
+            .scrollIndicators(.hidden)
 
-            Divider()
+            Rectangle()
+                .fill(palette.hairline)
+                .frame(height: 1)
 
             VStack(alignment: .leading, spacing: 7) {
                 if let model = record?.modelSnapshot, !model.isEmpty {
@@ -405,946 +1179,35 @@ struct DeepAnalysisReportView: View {
                     sidebarMeta("耗时", durationText(durationMs))
                 }
                 Text("关键事实请回到原文核对。")
-                    .font(.caption2)
-                    .foregroundStyle(secondary)
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(palette.inkMuted)
                     .padding(.top, 2)
             }
             .padding(16)
         }
         .frame(width: 224)
-        .background(QiankunjieColors.surface(for: colorScheme))
+        .background(palette.listBackground)
     }
 
     private func sidebarMeta(_ label: String, _ value: String) -> some View {
         HStack(spacing: 8) {
             Text(label)
-                .foregroundStyle(secondary)
+                .foregroundStyle(palette.inkMuted)
             Spacer(minLength: 4)
             Text(value)
+                .foregroundStyle(palette.inkSecondary)
                 .lineLimit(1)
         }
-        .font(.caption2)
-    }
-
-    private var hero: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            HStack(alignment: .top, spacing: 20) {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("AI 增强阅读")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(accent)
-                    Text(article.title ?? "深度报告")
-                        .font(.system(size: 34, weight: .semibold))
-                        .lineLimit(3)
-                    articleMeta
-                }
-
-                Spacer(minLength: 0)
-                cover
-            }
-
-            insightCard(
-                title: "一段看懂",
-                text: report.executiveSummary,
-                prominent: true
-            )
-
-            if summary?.stale == true {
-                noticeBanner(
-                    "正文已更新，当前报告基于旧版正文。",
-                    systemImage: "clock.arrow.circlepath"
-                )
-            }
-
-            if presentation == .running {
-                noticeBanner(
-                    "新一版报告正在生成，当前内容仍可阅读。",
-                    systemImage: "arrow.triangle.2.circlepath"
-                )
-            }
-        }
-        .padding(.bottom, 26)
-        .id(DeepAnalysisSection.summary.id)
-    }
-
-    private var articleMeta: some View {
-        HStack(spacing: 14) {
-            if let source = article.source, !source.isEmpty {
-                Label(source, systemImage: "globe")
-            }
-            if let author = article.author, !author.isEmpty {
-                Label(author, systemImage: "person")
-            }
-            if let publishTime = article.publishTime,
-               let publishText = dateText(publishTime) {
-                Label(publishText, systemImage: "calendar")
-            }
-        }
-        .font(.caption)
-        .foregroundStyle(secondary)
-        .lineLimit(1)
-    }
-
-    private var cover: some View {
-        Group {
-            if let url = article.coverImageURL {
-                AsyncImage(url: url) { phase in
-                    switch phase {
-                    case .success(let image):
-                        image
-                            .resizable()
-                            .scaledToFill()
-                    default:
-                        coverFallback
-                    }
-                }
-            } else {
-                coverFallback
-            }
-        }
-        .frame(width: 158, height: 108)
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(QiankunjieColors.outline(for: colorScheme))
-        }
-    }
-
-    private var coverFallback: some View {
-        ZStack {
-            QiankunjieColors.surfaceVariant(for: colorScheme)
-            Image(systemName: "doc.richtext")
-                .font(.system(size: 26, weight: .light))
-                .foregroundStyle(accent.opacity(0.72))
-        }
-    }
-
-    private var overview: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            LazyVGrid(
-                columns: Array(
-                    repeating: GridItem(.flexible(minimum: 120), spacing: 10),
-                    count: 4
-                ),
-                spacing: 10
-            ) {
-                metricCard(
-                    value: report.coreArguments.count,
-                    label: "核心论点",
-                    detail: "文章的主要主张",
-                    systemImage: "lightbulb"
-                )
-                metricCard(
-                    value: report.keyFacts.count,
-                    label: "关键信息",
-                    detail: "\(evidence.source) 条有原文依据",
-                    systemImage: "checkmark.seal"
-                )
-                metricCard(
-                    value: report.viewpoints.count,
-                    label: "不同观点",
-                    detail: "\(stances.total) 个判断角度",
-                    systemImage: "arrow.left.arrow.right"
-                )
-                metricCard(
-                    value: report.actions.count,
-                    label: "行动建议",
-                    detail: "附适用条件",
-                    systemImage: "checkmark.circle"
-                )
-            }
-
-            Grid(alignment: .topLeading, horizontalSpacing: 12, verticalSpacing: 12) {
-                GridRow {
-                    chartCard(title: "信息依据", subtitle: "关键信息从哪里来") {
-                        evidenceChart
-                    }
-                    chartCard(title: "观点分布", subtitle: "同一件事的不同看法") {
-                        stanceChart
-                    }
-                }
-            }
-        }
-    }
-
-    private func metricCard(
-        value: Int,
-        label: String,
-        detail: String,
-        systemImage: String
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Image(systemName: systemImage)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(accent)
-                .frame(width: 28, height: 28)
-                .background(
-                    accent.opacity(0.1),
-                    in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-                )
-            Text("\(value)")
-                .font(.system(size: 28, weight: .semibold, design: .rounded))
-            Text(label)
-                .font(.caption.weight(.semibold))
-            Text(detail)
-                .font(.caption2)
-                .foregroundStyle(secondary)
-                .lineLimit(1)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .padding(14)
-        .background(
-            QiankunjieColors.surface(for: colorScheme),
-            in: RoundedRectangle(cornerRadius: QiankunjieRadius.card, style: .continuous)
-        )
-        .overlay {
-            RoundedRectangle(cornerRadius: QiankunjieRadius.card, style: .continuous)
-                .strokeBorder(QiankunjieColors.outline(for: colorScheme))
-        }
-    }
-
-    private func chartCard<Content: View>(
-        title: String,
-        subtitle: String,
-        @ViewBuilder content: () -> Content
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(title)
-                    .font(.headline)
-                Spacer(minLength: 8)
-                Text(subtitle)
-                    .font(.caption2)
-                    .foregroundStyle(secondary)
-            }
-            content()
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .padding(16)
-        .background(
-            QiankunjieColors.surface(for: colorScheme),
-            in: RoundedRectangle(cornerRadius: QiankunjieRadius.card, style: .continuous)
-        )
-        .overlay {
-            RoundedRectangle(cornerRadius: QiankunjieRadius.card, style: .continuous)
-                .strokeBorder(QiankunjieColors.outline(for: colorScheme))
-        }
-    }
-
-    private var evidenceChart: some View {
-        HStack(spacing: 18) {
-            evidenceDonut
-            VStack(alignment: .leading, spacing: 9) {
-                legendRow(
-                    color: accent,
-                    label: "原文有依据",
-                    count: evidence.source
-                )
-                legendRow(
-                    color: QiankunjieColors.outline(for: colorScheme),
-                    label: "AI 推测",
-                    count: evidence.inference
-                )
-                Text("圆环只统计关键信息来源比例，不代表报告准确率。")
-                    .font(.caption2)
-                    .foregroundStyle(secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-    }
-
-    private var evidenceDonut: some View {
-        ZStack {
-            Circle()
-                .stroke(QiankunjieColors.outline(for: colorScheme), lineWidth: 11)
-            Circle()
-                .trim(from: 0, to: CGFloat(evidence.sourcePercent) / 100)
-                .stroke(
-                    accent,
-                    style: StrokeStyle(lineWidth: 11, lineCap: .round)
-                )
-                .rotationEffect(.degrees(-90))
-            VStack(spacing: 2) {
-                Text("\(evidence.sourcePercent)%")
-                    .font(.system(size: 23, weight: .semibold, design: .rounded))
-                Text("来自原文")
-                    .font(.caption2)
-                    .foregroundStyle(secondary)
-            }
-        }
-        .frame(width: 104, height: 104)
-    }
-
-    private func legendRow(color: Color, label: String, count: Int) -> some View {
-        HStack(spacing: 7) {
-            Circle()
-                .fill(color)
-                .frame(width: 7, height: 7)
-            Text(label)
-                .font(.caption)
-                .foregroundStyle(secondary)
-            Spacer(minLength: 8)
-            Text("\(count)")
-                .font(.caption.weight(.semibold))
-        }
-    }
-
-    private var stanceChart: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if stances.total == 0 {
-                RoundedRectangle(cornerRadius: 999)
-                    .fill(QiankunjieColors.outline(for: colorScheme))
-                    .frame(height: 10)
-            } else {
-                GeometryReader { proxy in
-                    HStack(spacing: 2) {
-                        if stances.support > 0 {
-                            stanceSegment(
-                                width: proxy.size.width * CGFloat(stances.supportPercent) / 100,
-                                color: accent
-                            )
-                        }
-                        if stances.conditional > 0 {
-                            stanceSegment(
-                                width: proxy.size.width * CGFloat(stances.conditionalPercent) / 100,
-                                color: accent.opacity(0.45)
-                            )
-                        }
-                        if stances.oppose > 0 {
-                            stanceSegment(
-                                width: proxy.size.width * CGFloat(stances.opposePercent) / 100,
-                                color: QiankunjieColors.onSurface(for: colorScheme).opacity(0.52)
-                            )
-                        }
-                    }
-                    .clipShape(Capsule())
-                }
-                .frame(height: 10)
-            }
-
-            VStack(spacing: 6) {
-                stanceBreakdownRow(
-                    "支持",
-                    count: stances.support,
-                    percent: stances.supportPercent,
-                    color: accent
-                )
-                stanceBreakdownRow(
-                    "有条件",
-                    count: stances.conditional,
-                    percent: stances.conditionalPercent,
-                    color: accent.opacity(0.45)
-                )
-                stanceBreakdownRow(
-                    "反驳",
-                    count: stances.oppose,
-                    percent: stances.opposePercent,
-                    color: QiankunjieColors.onSurface(for: colorScheme).opacity(0.52)
-                )
-            }
-
-            Text("这个条只表示报告整理出的观点数量，不代表文章作者持哪种立场。")
-                .font(.caption2)
-                .foregroundStyle(secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    private func stanceSegment(width: CGFloat, color: Color) -> some View {
-        Rectangle()
-            .fill(color)
-            .frame(width: max(0, width))
-    }
-
-    private func stanceBreakdownRow(
-        _ label: String,
-        count: Int,
-        percent: Int,
-        color: Color
-    ) -> some View {
-        HStack(spacing: 8) {
-            Circle()
-                .fill(color)
-                .frame(width: 7, height: 7)
-            Text(label)
-                .font(.caption)
-                .foregroundStyle(secondary)
-            Spacer(minLength: 8)
-            Text("\(count) 个")
-                .font(.caption.weight(.semibold))
-            Text("\(percent)%")
-                .font(.caption2.monospacedDigit())
-                .foregroundStyle(secondary)
-                .frame(width: 34, alignment: .trailing)
-        }
-        .padding(.horizontal, 9)
-        .padding(.vertical, 4)
-        .background(
-            QiankunjieColors.surfaceVariant(for: colorScheme).opacity(0.42),
-            in: RoundedRectangle(cornerRadius: 7, style: .continuous)
-        )
-    }
-
-    private var aiWritingSection: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            sectionHeader(.aiWriting, thought: thoughts[.aiWriting])
-            if let aiWriting = report.aiWriting {
-                aiWritingCard(aiWriting)
-            } else {
-                aiWritingFallback
-            }
-        }
-        .id(DeepAnalysisSection.aiWriting.id)
-    }
-
-    private func aiWritingCard(_ aiWriting: DeepAnalysisReport.AIWriting) -> some View {
-        let band = DeepAnalysisReportAnalytics.aiWritingBand(aiWriting.score)
-
-        return VStack(alignment: .leading, spacing: 16) {
-            HStack(alignment: .top, spacing: 18) {
-                VStack(alignment: .leading, spacing: 5) {
-                    Text("这篇文章像 AI 写的吗？")
-                        .font(.title2.weight(.semibold))
-                    Text("根据用词、结构、细节和引用方式做倾向判断，不是作者身份鉴定。")
-                        .font(.callout)
-                        .foregroundStyle(secondary)
-                }
-
-                Spacer(minLength: 0)
-
-                VStack(alignment: .trailing, spacing: 4) {
-                    HStack(alignment: .firstTextBaseline, spacing: 2) {
-                        Text("\(max(0, min(100, aiWriting.score)))")
-                            .font(.system(size: 42, weight: .semibold, design: .rounded))
-                        Text("/100")
-                            .font(.caption)
-                            .foregroundStyle(secondary)
-                    }
-                    Text(band?.label ?? "倾向不明显")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(accent)
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                .background(
-                    QiankunjieColors.surfaceVariant(for: colorScheme),
-                    in: RoundedRectangle(cornerRadius: 12, style: .continuous)
-                )
-            }
-
-            DeepAnalysisAiWritingMeter(score: aiWriting.score)
-
-            Text(aiWriting.summary)
-                .font(.body)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(12)
-                .background(
-                    accent.opacity(0.06),
-                    in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-                )
-
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Text("判断依据")
-                        .font(.headline)
-                    Spacer()
-                    Text("\(aiWriting.signals.count) 条文本线索")
-                        .font(.caption)
-                        .foregroundStyle(secondary)
-                }
-
-                LazyVGrid(
-                    columns: [GridItem(.adaptive(minimum: 320, maximum: 440), spacing: 10)],
-                    spacing: 10
-                ) {
-                    ForEach(aiWriting.signals, id: \.label) { signal in
-                        aiWritingSignal(signal)
-                    }
-                }
-            }
-
-            HStack(alignment: .top, spacing: 8) {
-                Image(systemName: "info.circle")
-                    .foregroundStyle(secondary)
-                Text("这是基于文本特征的倾向判断，不是作者身份鉴定。改写、模板化写作和人机协作都可能造成误判。")
-                    .font(.caption2)
-                    .foregroundStyle(secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(10)
-            .background(
-                QiankunjieColors.surfaceVariant(for: colorScheme).opacity(0.72),
-                in: RoundedRectangle(cornerRadius: 9, style: .continuous)
-            )
-        }
-        .padding(18)
-        .background(
-            QiankunjieColors.surface(for: colorScheme),
-            in: RoundedRectangle(cornerRadius: QiankunjieRadius.card, style: .continuous)
-        )
-        .overlay {
-            RoundedRectangle(cornerRadius: QiankunjieRadius.card, style: .continuous)
-                .strokeBorder(QiankunjieColors.outline(for: colorScheme))
-        }
-    }
-
-    private func aiWritingSignal(_ signal: DeepAnalysisReport.AIWritingSignal) -> some View {
-        let tagColor = signal.leaning == "ai"
-            ? accent
-            : signal.leaning == "human"
-                ? QiankunjieColors.onSurface(for: colorScheme)
-                : secondary
-
-        return VStack(alignment: .leading, spacing: 6) {
-            Text(signal.leaningLabel)
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(tagColor)
-                .padding(.horizontal, 7)
-                .padding(.vertical, 3)
-                .background(tagColor.opacity(0.1), in: Capsule())
-            Text(signal.label)
-                .font(.callout.weight(.semibold))
-            Text(signal.detail)
-                .font(.caption)
-                .foregroundStyle(secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .padding(12)
-        .background(
-            QiankunjieColors.surfaceVariant(for: colorScheme).opacity(0.46),
-            in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-        )
-    }
-
-    private var aiWritingFallback: some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: "bubbles.and.sparkles")
-                .font(.system(size: 18, weight: .medium))
-                .foregroundStyle(accent)
-                .frame(width: 38, height: 38)
-                .background(
-                    accent.opacity(0.1),
-                    in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-                )
-            VStack(alignment: .leading, spacing: 6) {
-                Text("这份报告生成较早，暂无文章 AI 写作判断。")
-                    .font(.callout.weight(.semibold))
-                Text("重新生成后，会补充写作倾向分数、判断依据和不确定性说明。")
-                    .font(.caption)
-                    .foregroundStyle(secondary)
-                Button("重新生成报告", action: onGenerate)
-                    .buttonStyle(.bordered)
-                    .disabled(offline || presentation == .running)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(16)
-        .background(
-            QiankunjieColors.surface(for: colorScheme),
-            in: RoundedRectangle(cornerRadius: QiankunjieRadius.card, style: .continuous)
-        )
-        .overlay {
-            RoundedRectangle(cornerRadius: QiankunjieRadius.card, style: .continuous)
-                .strokeBorder(QiankunjieColors.outline(for: colorScheme))
-        }
-    }
-
-    private var argumentsSection: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            sectionHeader(.arguments, thought: thoughts[.arguments])
-            VStack(spacing: 10) {
-                ForEach(Array(report.coreArguments.enumerated()), id: \.offset) { index, item in
-                    HStack(alignment: .top, spacing: 14) {
-                        Text(String(format: "%02d", index + 1))
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(accent)
-                            .frame(width: 34, height: 34)
-                            .background(accent.opacity(0.1), in: Circle())
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(item.claim)
-                                .font(.headline)
-                                .fixedSize(horizontal: false, vertical: true)
-                            Text(item.evidence)
-                                .font(.body)
-                                .foregroundStyle(secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                            if let anchor = item.quoteAnchor, !anchor.isEmpty {
-                                Text("原文位置：\(anchor)")
-                                    .font(.caption2)
-                                    .foregroundStyle(secondary.opacity(0.72))
-                            }
-                        }
-                        Spacer(minLength: 0)
-                    }
-                    .padding(16)
-                    .background(
-                        QiankunjieColors.surface(for: colorScheme),
-                        in: RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    )
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 11, style: .continuous)
-                            .strokeBorder(QiankunjieColors.outline(for: colorScheme))
-                    }
-                }
-            }
-        }
-        .id(DeepAnalysisSection.arguments.id)
-    }
-
-    private var reasoningSection: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            sectionHeader(.reasoning, thought: thoughts[.reasoning])
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(report.reasoningChain.enumerated()), id: \.offset) { index, item in
-                    HStack(alignment: .top, spacing: 14) {
-                        Text("\(index + 1)")
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(accent)
-                            .frame(width: 30, height: 30)
-                            .background(accent.opacity(0.1), in: Circle())
-                        Text(item)
-                            .font(.body)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .padding(.top, 4)
-                        Spacer(minLength: 0)
-                    }
-                    .padding(.bottom, index == report.reasoningChain.count - 1 ? 0 : 18)
-                }
-            }
-        }
-        .id(DeepAnalysisSection.reasoning.id)
-    }
-
-    private var factsSection: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            sectionHeader(.facts, thought: thoughts[.facts])
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .top, spacing: 18) {
-                    evidencePane
-                    factsList
-                }
-                VStack(alignment: .leading, spacing: 14) {
-                    evidencePane
-                    factsList
-                }
-            }
-        }
-        .id(DeepAnalysisSection.facts.id)
-    }
-
-    private var evidencePane: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            evidenceDonut
-            legendRow(color: accent, label: "原文有依据", count: evidence.source)
-            legendRow(
-                color: QiankunjieColors.outline(for: colorScheme),
-                label: "AI 推测",
-                count: evidence.inference
-            )
-            Text("优先核对有原文依据的条目。")
-                .font(.caption2)
-                .foregroundStyle(secondary)
-        }
-        .frame(width: 210, alignment: .leading)
-        .padding(14)
-        .background(
-            QiankunjieColors.surfaceVariant(for: colorScheme).opacity(0.46),
-            in: RoundedRectangle(cornerRadius: 11, style: .continuous)
-        )
-    }
-
-    private var factsList: some View {
-        VStack(spacing: 9) {
-            ForEach(Array(report.keyFacts.enumerated()), id: \.offset) { _, item in
-                let isSource = item.basis == "source"
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(isSource ? "原文有依据" : "AI 推测")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(isSource ? accent : secondary)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 3)
-                        .background(
-                            (isSource ? accent : secondary).opacity(0.1),
-                            in: Capsule()
-                        )
-                    Text(item.fact)
-                        .font(.body)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if let anchor = item.quoteAnchor, !anchor.isEmpty {
-                        Text(anchor)
-                            .font(.caption2)
-                            .foregroundStyle(secondary)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(13)
-                .background(
-                    QiankunjieColors.surface(for: colorScheme),
-                    in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-                )
-                .overlay {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .strokeBorder(QiankunjieColors.outline(for: colorScheme))
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .topLeading)
-    }
-
-    private var viewpointsSection: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            sectionHeader(.viewpoints, thought: thoughts[.viewpoints])
-            LazyVGrid(
-                columns: [GridItem(.adaptive(minimum: 340, maximum: 520), spacing: 10)],
-                spacing: 10
-            ) {
-                ForEach(Array(report.viewpoints.enumerated()), id: \.offset) { _, item in
-                    let color = stanceColor(item.stance)
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(stanceLabel(item.stance))
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(color)
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 3)
-                            .background(color.opacity(0.1), in: Capsule())
-                        Text(item.summary)
-                            .font(.headline)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Text(item.reasoning)
-                            .font(.callout)
-                            .foregroundStyle(secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    .padding(15)
-                    .background(
-                        QiankunjieColors.surface(for: colorScheme),
-                        in: RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    )
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 11, style: .continuous)
-                            .strokeBorder(QiankunjieColors.outline(for: colorScheme))
-                    }
-                }
-            }
-        }
-        .id(DeepAnalysisSection.viewpoints.id)
-    }
-
-    private var risksSection: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            sectionHeader(.risks, thought: thoughts[.risks])
-            LazyVGrid(
-                columns: [GridItem(.adaptive(minimum: 340, maximum: 520), spacing: 10)],
-                spacing: 10
-            ) {
-                ForEach(Array(report.risks.enumerated()), id: \.offset) { _, item in
-                    HStack(alignment: .top, spacing: 9) {
-                        Image(systemName: "exclamationmark.triangle")
-                            .foregroundStyle(accent)
-                            .padding(.top, 2)
-                        Text(item)
-                            .font(.callout)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 0)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    .padding(14)
-                    .background(
-                        QiankunjieColors.surface(for: colorScheme),
-                        in: RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    )
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 11, style: .continuous)
-                            .strokeBorder(QiankunjieColors.outline(for: colorScheme))
-                    }
-                }
-            }
-        }
-        .id(DeepAnalysisSection.risks.id)
-    }
-
-    private var actionsSection: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            sectionHeader(.actions, thought: thoughts[.actions])
-            LazyVGrid(
-                columns: [GridItem(.adaptive(minimum: 340, maximum: 520), spacing: 10)],
-                spacing: 10
-            ) {
-                ForEach(Array(report.actions.enumerated()), id: \.offset) { index, item in
-                    VStack(alignment: .leading, spacing: 7) {
-                        Image(systemName: "checkmark.circle")
-                            .font(.system(size: 18, weight: .medium))
-                            .foregroundStyle(accent)
-                        Text("建议 \(index + 1)")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(secondary)
-                        Text(item.action)
-                            .font(.headline)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Text(item.condition)
-                            .font(.callout)
-                            .foregroundStyle(secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .padding(.top, 7)
-                            .overlay(alignment: .top) {
-                                Rectangle()
-                                    .fill(QiankunjieColors.outline(for: colorScheme))
-                                    .frame(height: 1)
-                            }
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    .padding(15)
-                    .background(
-                        QiankunjieColors.surface(for: colorScheme),
-                        in: RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    )
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 11, style: .continuous)
-                            .strokeBorder(QiankunjieColors.outline(for: colorScheme))
-                    }
-                }
-            }
-        }
-        .id(DeepAnalysisSection.actions.id)
-    }
-
-    private var questionsSection: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            sectionHeader(.questions, thought: thoughts[.questions])
-            VStack(spacing: 0) {
-                ForEach(Array(report.questions.enumerated()), id: \.offset) { index, item in
-                    HStack(alignment: .top, spacing: 10) {
-                        Image(systemName: "questionmark.circle")
-                            .foregroundStyle(secondary)
-                            .padding(.top, 1)
-                        Text(item)
-                            .font(.body)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 0)
-                    }
-                    .padding(.vertical, 12)
-                    if index < report.questions.count - 1 {
-                        Divider()
-                    }
-                }
-            }
-        }
-        .id(DeepAnalysisSection.questions.id)
-    }
-
-    private var readingPathSection: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            sectionHeader(.readingPath, thought: thoughts[.readingPath])
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(report.readingPath.enumerated()), id: \.offset) { index, item in
-                    HStack(alignment: .top, spacing: 12) {
-                        Image(systemName: "link")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(accent)
-                            .frame(width: 28, height: 28)
-                            .background(accent.opacity(0.1), in: Circle())
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("节点 \(index + 1)")
-                                .font(.caption2)
-                                .foregroundStyle(secondary)
-                            Text(item)
-                                .font(.body)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        Spacer(minLength: 0)
-                    }
-                    .padding(.vertical, 10)
-                    if index < report.readingPath.count - 1 {
-                        Divider()
-                            .padding(.leading, 40)
-                    }
-                }
-            }
-        }
-        .id(DeepAnalysisSection.readingPath.id)
-    }
-
-    private func sectionHeader(
-        _ section: DeepAnalysisSection,
-        thought: String?
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top, spacing: 14) {
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(section.title)
-                        .font(.system(size: 26, weight: .semibold))
-                    Text(section.hint)
-                        .font(.callout)
-                        .foregroundStyle(secondary)
-                }
-                Spacer(minLength: 0)
-                Image(systemName: section.systemImage)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(accent)
-                    .frame(width: 32, height: 32)
-                    .background(
-                        accent.opacity(0.1),
-                        in: RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    )
-            }
-            if let thought {
-                insightCard(title: "一句话结论", text: thought)
-            }
-        }
-        .padding(.top, 30)
-        .padding(.bottom, 16)
-    }
-
-    private func insightCard(
-        title: String,
-        text: String,
-        prominent: Bool = false
-    ) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            Rectangle()
-                .fill(accent)
-                .frame(width: 2)
-            VStack(alignment: .leading, spacing: 5) {
-                Text(title)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(accent)
-                Text(text)
-                    .font(prominent ? .body : .callout)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.vertical, prominent ? 15 : 11)
-        .padding(.horizontal, 14)
-        .background(
-            accent.opacity(0.06),
-            in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-        )
-    }
-
-    private func noticeBanner(_ text: String, systemImage: String) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: systemImage)
-                .foregroundStyle(accent)
-            Text(text)
-                .font(.caption)
-                .foregroundStyle(secondary)
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 9)
-        .background(
-            accent.opacity(0.07),
-            in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-        )
+        .font(.system(size: 10.5))
     }
 
     private var reportFooter: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Divider()
-                .padding(.vertical, 18)
+            Rectangle()
+                .fill(palette.hairline)
+                .frame(height: 1)
+                .padding(.vertical, 6)
+
             HStack(spacing: 16) {
                 if let generated = dateText(record?.generatedAt ?? summary?.generatedAt) {
                     footerMeta("生成于", generated)
@@ -1360,8 +1223,8 @@ struct DeepAnalysisReportView: View {
                 }
             }
             Text("本报告由 AI 生成，关键事实请回到原文核对。")
-                .font(.caption2)
-                .foregroundStyle(secondary)
+                .font(.system(size: 10.5))
+                .foregroundStyle(palette.inkMuted)
         }
         .padding(.bottom, 12)
     }
@@ -1369,28 +1232,12 @@ struct DeepAnalysisReportView: View {
     private func footerMeta(_ label: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(label)
-                .font(.caption2)
-                .foregroundStyle(secondary)
+                .font(.system(size: 10))
+                .foregroundStyle(palette.inkMuted)
             Text(value)
-                .font(.caption)
+                .font(.system(size: 10.5))
+                .foregroundStyle(palette.inkSecondary)
                 .lineLimit(1)
-        }
-    }
-
-    private func stanceLabel(_ stance: String) -> String {
-        switch stance {
-        case "support": "支持"
-        case "oppose": "反驳"
-        case "conditional": "有条件"
-        default: "观点"
-        }
-    }
-
-    private func stanceColor(_ stance: String) -> Color {
-        switch stance {
-        case "support": accent
-        case "oppose": QiankunjieColors.onSurface(for: colorScheme).opacity(0.66)
-        default: accent.opacity(0.66)
         }
     }
 
@@ -1407,14 +1254,6 @@ struct DeepAnalysisReportView: View {
         let seconds = max(0, Int((Double(durationMs) / 1000).rounded()))
         if seconds < 60 { return "\(seconds) 秒" }
         return "\(seconds / 60) 分 \(seconds % 60) 秒"
-    }
-
-    private var accent: Color {
-        QiankunjieColors.accent(for: colorScheme)
-    }
-
-    private var secondary: Color {
-        QiankunjieColors.onSurfaceVariant(for: colorScheme)
     }
 }
 

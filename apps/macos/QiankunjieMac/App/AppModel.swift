@@ -12,6 +12,7 @@ enum AppDestination: String, CaseIterable, Hashable, Sendable {
     case inbox
     case favorites
     case archive
+    case deepAnalysis
     case published
     case categories
     case collectHistory
@@ -23,6 +24,7 @@ enum AppDestination: String, CaseIterable, Hashable, Sendable {
         case .inbox: "收件箱"
         case .favorites: "收藏"
         case .archive: "归档"
+        case .deepAnalysis: "深度解析"
         case .published: "已发布"
         case .categories: "分类管理"
         case .collectHistory: "历史任务"
@@ -36,6 +38,7 @@ enum AppDestination: String, CaseIterable, Hashable, Sendable {
         case .inbox: "tray"
         case .favorites: "star"
         case .archive: "archivebox"
+        case .deepAnalysis: "sparkles"
         case .published: "globe.americas"
         case .categories: "folder"
         case .collectHistory: "clock"
@@ -50,12 +53,12 @@ enum AppDestination: String, CaseIterable, Hashable, Sendable {
         case .favorites: .favorites
         case .archive: .archive
         case .published: .published
-        case .categories, .collectHistory, .admin, .settings: nil
+        case .deepAnalysis, .categories, .collectHistory, .admin, .settings: nil
         }
     }
 
     var requiresAuthentication: Bool {
-        [.inbox, .favorites, .archive, .categories, .admin].contains(self)
+        [.inbox, .favorites, .archive, .deepAnalysis, .categories, .admin].contains(self)
     }
 
     var isAdminOnly: Bool {
@@ -63,7 +66,7 @@ enum AppDestination: String, CaseIterable, Hashable, Sendable {
     }
 
     static var sidebarDestinations: [AppDestination] {
-        [.inbox, .favorites, .archive, .published]
+        [.inbox, .favorites, .archive, .deepAnalysis, .published]
     }
 
     /// 系统管理分组：分类管理下面是历史任务。
@@ -85,6 +88,7 @@ enum AppDestination: String, CaseIterable, Hashable, Sendable {
         case .inbox: "tray.fill"
         case .favorites: "star.fill"
         case .archive: "archivebox.fill"
+        case .deepAnalysis: "sparkles"
         case .published: "globe.americas.fill"
         case .categories: "folder.fill"
         case .collectHistory: "clock.fill"
@@ -432,6 +436,14 @@ final class AppModel {
         } else if let view = destination.libraryView {
             libraryModel.select(view: view)
             if isAuthenticated || view == .published {
+                Task {
+                    await libraryModel.load(reset: true)
+                }
+            }
+        } else if destination == .deepAnalysis {
+            // 后端暂无“已生成深度报告”列表视图，这里以收件箱为数据源做本地筛选视图。
+            libraryModel.select(view: .inbox)
+            if isAuthenticated {
                 Task {
                     await libraryModel.load(reset: true)
                 }

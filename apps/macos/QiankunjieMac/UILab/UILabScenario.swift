@@ -63,12 +63,15 @@ enum UILabTheme: String, Sendable {
 enum UILabScenario: String, CaseIterable, Hashable, Identifiable, Sendable {
     case login
     case library
+    case deepAnalysisLibrary = "deep-analysis-library"
     case empty
     case loading
     case offline
     case reader
+    case readerWelcome = "reader-welcome"
     case deepAnalysisConfirmation = "deep-analysis-confirmation"
     case deepAnalysisReport = "deep-analysis-report"
+    case deepAnalysisWorkspace = "deep-analysis-workspace"
     case deepAnalysisInline = "deep-analysis-inline"
     case collect
     case tasks
@@ -88,12 +91,15 @@ enum UILabScenario: String, CaseIterable, Hashable, Identifiable, Sendable {
         switch self {
         case .login: "登录"
         case .library: "三栏资料库"
+        case .deepAnalysisLibrary: "深度解析栏目"
         case .empty: "空态"
         case .loading: "加载"
         case .offline: "离线"
         case .reader: "阅读器"
+        case .readerWelcome: "欢迎画布"
         case .deepAnalysisConfirmation: "深度报告确认"
         case .deepAnalysisReport: "深度报告预览"
+        case .deepAnalysisWorkspace: "三栏深度报告"
         case .deepAnalysisInline: "深度报告内嵌"
         case .collect: "快速采集"
         case .tasks: "任务"
@@ -160,6 +166,11 @@ struct UILabRootView: View {
                 )
             case .library:
                 library
+            case .deepAnalysisLibrary:
+                library
+                    .onAppear {
+                        UILabFixtures.appModel.selectDestination(.deepAnalysis)
+                    }
             case .empty:
                 productionLibrary(.empty)
             case .loading:
@@ -167,7 +178,17 @@ struct UILabRootView: View {
             case .offline:
                 productionLibrary(.offline)
             case .reader:
-                reader
+                reader(networkClient: UILabFixtures.readerDeepAnalysisClient)
+            case .readerWelcome:
+                ReaderWelcomeView(
+                    pendingCount: 12,
+                    lastRead: UILabFixtures.readingActivity.lastRead,
+                    onOpenLastRead: { _ in },
+                    onCollect: {},
+                    onSearch: {},
+                    onCollectHistory: {},
+                    onOpenSettings: {}
+                )
             case .deepAnalysisConfirmation:
                 reader(showsDeepAnalysisConfirmation: true)
             case .deepAnalysisReport:
@@ -181,6 +202,8 @@ struct UILabRootView: View {
                     onRetry: {},
                     onDelete: {}
                 )
+            case .deepAnalysisWorkspace:
+                deepAnalysisWorkspace
             case .deepAnalysisInline:
                 reader(
                     networkClient: UILabFixtures.readerDeepAnalysisClient,
@@ -277,33 +300,60 @@ struct UILabRootView: View {
     }
 
     private var library: some View {
+        libraryWorkspace {
+            reader
+        }
+    }
+
+    private var deepAnalysisWorkspace: some View {
+        libraryWorkspace {
+            reader(
+                networkClient: UILabFixtures.readerDeepAnalysisClient,
+                showsDeepAnalysisReport: true
+            )
+        }
+    }
+
+    private func libraryWorkspace<Detail: View>(
+        @ViewBuilder detail: () -> Detail
+    ) -> some View {
         NavigationSplitView {
             SidebarView(
                 model: UILabFixtures.appModel,
                 destinationSelection: Binding(
                     get: { UILabFixtures.appModel.destination },
                     set: { UILabFixtures.appModel.selectDestination($0) }
-                )
+                ),
+                readingActivity: UILabFixtures.readingActivity
             )
             .navigationSplitViewColumnWidth(min: 196, ideal: 220, max: 260)
         } content: {
             CompactArticleListView(
                 model: UILabFixtures.appModel.libraryModel,
                 categoryCatalog: UILabFixtures.categoryCatalog,
+                readingActivity: UILabFixtures.readingActivity,
                 selectedCategoryID: UILabFixtures.appModel.selectedCategoryID,
                 onSelectCategory: { UILabFixtures.appModel.selectCategory($0) },
                 selection: .constant(UILabFixtures.article.id),
-                presentationMode: $presentationMode
+                presentationMode: $presentationMode,
+                listTitle: UILabFixtures.appModel.destination == .deepAnalysis
+                    ? "深度解析"
+                    : UILabFixtures.appModel.destination.title,
+                contentFilter: UILabFixtures.appModel.destination == .deepAnalysis
+                    ? .deepAnalysis
+                    : .all
             )
             .task {
                 await UILabFixtures.libraryModel.load(reset: true)
             }
             .navigationSplitViewColumnWidth(min: 300, ideal: 360, max: 460)
         } detail: {
-            reader
+            detail()
         }
         .navigationSplitViewStyle(.balanced)
         .task {
+            UILabFixtures.appModel.collectModel.prepareUser(userID: UILabFixtures.user.id)
+            await UILabFixtures.appModel.collectModel.refreshJobs()
             await UILabFixtures.categoryCatalog.load()
         }
     }
@@ -335,6 +385,9 @@ struct UILabRootView: View {
                 articleCache: UILabFixtures.appModel.readerArticleCache,
                 webCache: UILabFixtures.appModel.readerWebCache,
                 networkClient: networkClient,
+                readingActivity: UILabFixtures.readingActivity,
+                breadcrumbTitle: "收件箱",
+                inboxCount: 12,
                 onClose: {},
                 onLibraryDidChange: {},
                 showsDeepAnalysisConfirmationOnAppear: showsDeepAnalysisConfirmation,
@@ -348,6 +401,7 @@ struct UILabRootView: View {
                 CompactArticleListView(
                     model: model,
                     categoryCatalog: UILabFixtures.categoryCatalog,
+                    readingActivity: UILabFixtures.readingActivity,
                     selectedCategoryID: nil,
                     onSelectCategory: { _ in },
                     selection: .constant(nil),
@@ -358,6 +412,7 @@ struct UILabRootView: View {
                 CompactArticleListView(
                     model: model,
                     categoryCatalog: UILabFixtures.categoryCatalog,
+                    readingActivity: UILabFixtures.readingActivity,
                     selectedCategoryID: nil,
                     onSelectCategory: { _ in },
                     selection: .constant(nil),

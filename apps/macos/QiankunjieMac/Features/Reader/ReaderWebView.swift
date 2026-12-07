@@ -12,6 +12,9 @@ struct ReaderWebView: NSViewRepresentable {
     let baseURL: URL?
     let websiteDataStore: WKWebsiteDataStore
     let displayStyle: ReaderContentStyle
+    var headerHTML: String = ""
+    var onProgressChange: @MainActor (Double) -> Void = { _ in }
+    var onDeepAnalysisRequest: @MainActor () -> Void = {}
     let onReadingStateChange: @MainActor (Data, String) -> Void
     let onImageSelected: @MainActor (URL) -> Void
 
@@ -34,6 +37,10 @@ struct ReaderWebView: NSViewRepresentable {
         configuration.userContentController.add(
             ReaderImageMessageHandler(delegate: context.coordinator),
             name: "readerImage"
+        )
+        configuration.userContentController.add(
+            ReaderProgressMessageHandler(delegate: context.coordinator),
+            name: "readerProgress"
         )
         configuration.userContentController.addUserScript(
             WKUserScript(
@@ -72,7 +79,8 @@ struct ReaderWebView: NSViewRepresentable {
             baseURL: baseURL,
             token: contentToken,
             savedState: savedReadingState,
-            displayStyle: displayStyle
+            displayStyle: displayStyle,
+            headerHTML: headerHTML
         )
         return container
     }
@@ -87,13 +95,14 @@ struct ReaderWebView: NSViewRepresentable {
             webView.appearance = appearance
         }
 
-        if webView.loadedToken != contentToken {
+        if webView.loadedToken != contentToken || webView.loadedHeaderHTML != headerHTML {
             webView.loadServerHTML(
                 html,
                 baseURL: baseURL,
                 token: contentToken,
                 savedState: savedReadingState,
-                displayStyle: displayStyle
+                displayStyle: displayStyle,
+                headerHTML: headerHTML
             )
             return
         } else {
@@ -104,7 +113,9 @@ struct ReaderWebView: NSViewRepresentable {
     func makeCoordinator() -> ReaderWebViewCoordinator {
         ReaderWebViewCoordinator(
             onReadingStateChange: onReadingStateChange,
-            onImageSelected: onImageSelected
+            onImageSelected: onImageSelected,
+            onProgressChange: onProgressChange,
+            onDeepAnalysisRequest: onDeepAnalysisRequest
         )
     }
 
@@ -124,23 +135,26 @@ final class ReaderWebViewContainer: NSView {
 struct ReaderContentStyle {
     let font: AppFontPreference
     let contentWidth: ReaderContentWidthPreference
+    let measure: ReaderMeasurePreference
     let colorScheme: ColorScheme
     let themeStyle: AppThemeStyle
 
     init(
         font: AppFontPreference,
         contentWidth: ReaderContentWidthPreference,
+        measure: ReaderMeasurePreference = .comfortable,
         colorScheme: ColorScheme = .light,
         themeStyle: AppThemeStyle = .classicJade
     ) {
         self.font = font
         self.contentWidth = contentWidth
+        self.measure = measure
         self.colorScheme = colorScheme
         self.themeStyle = themeStyle
     }
 
     var token: String {
-        "\(font.rawValue)-\(contentWidth.rawValue)-\(themeName)-\(themeStyle.rawValue)"
+        "\(font.rawValue)-\(contentWidth.rawValue)-\(measure.rawValue)-\(themeName)-\(themeStyle.rawValue)"
     }
 
     /// 主题名写进 HTML 属性，光标样式和正文脚本都以它为唯一来源。
@@ -152,34 +166,73 @@ struct ReaderContentStyle {
         ResolvedThemePalette.resolve(style: themeStyle, colorScheme: colorScheme)
     }
 
+    /// 正文宽度按钮的“宽”覆盖测量偏好；正常宽度继续使用 62ch/72ch 设置。
+    private var effectiveMeasure: String {
+        contentWidth == .wide ? "72ch" : measure.cssMaxWidth
+    }
+
     private var css: String {
         """
         <style>
           :root {
             --reader-font-size: \(Int(font.pointSize))px;
             --reader-content-width: \(contentWidth.cssWidth);
+            --reader-measure: \(effectiveMeasure);
             --reader-dark-background: \(Self.hexString(palette.canvasBackground));
             --reader-dark-text: \(Self.hexString(palette.inkPrimary));
             --reader-dark-accent: \(Self.hexString(palette.accentGold));
+            --reader-canvas: \(Self.hexString(palette.canvasBackground));
+            --reader-ink: \(Self.hexString(palette.inkPrimary));
+            --reader-ink-secondary: \(Self.hexString(palette.inkSecondary));
+            --reader-ink-muted: \(Self.hexString(palette.inkMuted));
+            --reader-gold: \(Self.hexString(palette.accentGold));
+            --reader-gold-soft: \(Self.rgbaString(palette.accentGold, alpha: 0.095));
+            --reader-gold-mark: \(Self.rgbaString(palette.accentGold, alpha: 0.18));
+            --reader-gold-border: \(Self.rgbaString(palette.accentGold, alpha: 0.30));
+            --reader-gold-shimmer: \(Self.rgbaString(palette.accentGold, alpha: 0.45));
+            --reader-jade: \(Self.hexString(palette.accentJade));
+            --reader-subtle: \(Self.rgbaString(palette.inkPrimary, alpha: 0.045));
+            --reader-hairline: \(Self.rgbaString(palette.inkPrimary, alpha: 0.08));
+            --reader-ai-start: \(Self.rgbaString(palette.accentGold, alpha: 0.10));
+            --reader-ai-end: \(Self.rgbaString(palette.accentJade, alpha: 0.04));
             color-scheme: \(themeName);
-          }
-          body {
-            max-width: var(--reader-content-width) !important;
-            margin: 0 auto !important;
-            padding: 32px 24px 64px !important;
-            font-size: var(--reader-font-size) !important;
-            line-height: 1.75 !important;
           }
           html, body {
             overflow-x: hidden !important;
+            background-color: var(--reader-canvas) !important;
+          }
+          body {
+            max-width: var(--reader-measure) !important;
+            margin: 0 auto !important;
+            padding: 0 24px 64px !important;
+            font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif !important;
+            font-size: var(--reader-font-size) !important;
+            line-height: 1.8 !important;
+            color: var(--reader-ink) !important;
+            -webkit-font-smoothing: antialiased;
+            user-select: text;
           }
           body, body * {
             min-width: 0 !important;
             overflow-wrap: anywhere !important;
             word-break: break-word !important;
           }
+          p { margin: 0 0 1.15em !important; }
+          h1, h2, h3, h4 {
+            color: var(--reader-ink) !important;
+            line-height: 1.36 !important;
+            letter-spacing: -0.01em !important;
+          }
+          h2 { margin-top: 1.8em !important; }
+          a { color: var(--reader-gold); text-decoration-thickness: 1px; }
           pre, code {
             white-space: pre-wrap !important;
+          }
+          pre {
+            background: var(--reader-subtle) !important;
+            border: 1px solid var(--reader-hairline) !important;
+            border-radius: 9px !important;
+            padding: 14px 16px !important;
           }
           table {
             display: block !important;
@@ -190,6 +243,144 @@ struct ReaderContentStyle {
           body > article {
             max-width: 100% !important;
             margin-inline: auto !important;
+          }
+          blockquote {
+            margin: 20px 0 !important;
+            padding: 12px 16px !important;
+            border-left: 2.5px solid var(--reader-gold) !important;
+            border-radius: 0 7px 7px 0 !important;
+            background: var(--reader-subtle) !important;
+            color: var(--reader-ink) !important;
+          }
+          mark {
+            background: var(--reader-gold-mark) !important;
+            color: var(--reader-ink) !important;
+            border-bottom: 1px solid var(--reader-gold-border) !important;
+            border-radius: 3px;
+            padding: 0 3px;
+          }
+          .storing-reader-header {
+            display: flex !important;
+            flex-direction: column !important;
+            gap: 10px !important;
+            padding: 34px 0 0 !important;
+          }
+          .storing-reader-eyebrow {
+            font-size: 11px !important;
+            font-weight: 600 !important;
+            letter-spacing: 0.12em !important;
+            color: var(--reader-gold) !important;
+            text-transform: uppercase;
+          }
+          .storing-reader-title {
+            margin: 0 !important;
+            font-size: 24px !important;
+            line-height: 1.32 !important;
+            font-weight: 700 !important;
+            letter-spacing: -0.025em !important;
+            color: var(--reader-ink) !important;
+          }
+          .storing-reader-meta {
+            display: flex !important;
+            flex-wrap: wrap !important;
+            align-items: center !important;
+            gap: 6px 14px !important;
+            font-size: 12px !important;
+            color: var(--reader-ink-muted) !important;
+            margin-top: 1px !important;
+          }
+          .storing-reader-meta span { white-space: nowrap; }
+          .storing-ai-card {
+            position: relative !important;
+            overflow: hidden !important;
+            display: flex !important;
+            flex-direction: column !important;
+            gap: 9px !important;
+            margin: 8px 0 2px !important;
+            padding: 16px 18px !important;
+            border-radius: 11px !important;
+            border: 1px solid var(--reader-gold-border) !important;
+            background: linear-gradient(135deg, var(--reader-ai-start), var(--reader-ai-end)) !important;
+            box-shadow: 0 8px 26px \(Self.rgbaString(palette.accentGold, alpha: 0.075)) !important;
+          }
+          .storing-ai-card::before {
+            content: "";
+            position: absolute;
+            top: 0;
+            left: 8%;
+            right: 8%;
+            height: 1px;
+            background: linear-gradient(90deg, transparent, var(--reader-gold-shimmer), transparent);
+          }
+          .storing-ai-watermark {
+            position: absolute !important;
+            right: -18px !important;
+            top: -24px !important;
+            width: 132px !important;
+            height: 132px !important;
+            color: var(--reader-gold) !important;
+            opacity: 0.08 !important;
+            pointer-events: none !important;
+          }
+          .storing-ai-head {
+            position: relative !important;
+            z-index: 1 !important;
+            display: flex !important;
+            align-items: center !important;
+            justify-content: space-between !important;
+            gap: 10px !important;
+          }
+          .storing-ai-title {
+            font-size: 12.5px !important;
+            font-weight: 600 !important;
+            color: var(--reader-gold) !important;
+            letter-spacing: 0.02em !important;
+          }
+          .storing-ai-link {
+            font-size: 12px !important;
+            font-weight: 600 !important;
+            color: var(--reader-gold) !important;
+            text-decoration: none !important;
+            padding: 2px 4px !important;
+            border-radius: 4px !important;
+          }
+          .storing-ai-link:hover { text-decoration: underline !important; }
+          .storing-ai-link.is-muted {
+            color: var(--reader-ink-muted) !important;
+            font-weight: 500 !important;
+          }
+          .storing-ai-summary {
+            position: relative !important;
+            z-index: 1 !important;
+            margin: 0 !important;
+            font-size: 13.5px !important;
+            line-height: 1.66 !important;
+            color: var(--reader-ink) !important;
+          }
+          .storing-ai-tags {
+            position: relative !important;
+            z-index: 1 !important;
+            display: flex !important;
+            flex-wrap: wrap !important;
+            gap: 8px !important;
+            font-size: 11.5px !important;
+            color: var(--reader-ink-muted) !important;
+          }
+          .storing-ornament {
+            display: flex !important;
+            align-items: center !important;
+            gap: 12px !important;
+            margin: 22px 0 26px !important;
+            color: var(--reader-gold) !important;
+            opacity: 0.55 !important;
+            font-size: 10px !important;
+          }
+          .storing-ornament::before,
+          .storing-ornament::after {
+            content: "";
+            flex: 1;
+            height: 1px;
+            background: var(--reader-hairline);
           }
           .storing-cover {
             margin: 0 0 24px !important;
@@ -560,12 +751,41 @@ struct ReaderContentStyle {
     }, true);
     """
 
+    /// 滚动进度上报给原生 2pt 进度条；用 rAF 合并高频滚动事件。
+    static let readingProgressScript = """
+    (function () {
+      var scheduled = false;
+      function report() {
+        scheduled = false;
+        var doc = document.documentElement;
+        var max = Math.max(0, doc.scrollHeight - window.innerHeight);
+        var offset = window.scrollY || doc.scrollTop || 0;
+        var progress = max > 0 ? Math.min(1, Math.max(0, offset / max)) : 0;
+        window.webkit?.messageHandlers?.readerProgress?.postMessage({ progress: progress });
+      }
+      function schedule() {
+        if (scheduled) return;
+        scheduled = true;
+        window.requestAnimationFrame(report);
+      }
+      window.__storingReaderProgress = { report: report, schedule: schedule };
+      window.addEventListener('scroll', schedule, { passive: true });
+      window.addEventListener('resize', schedule);
+      window.addEventListener('load', schedule);
+      window.setTimeout(report, 300);
+    })();
+    """
+
     var dynamicJavaScript: String {
         """
         document.documentElement.style.setProperty('--reader-font-size', '\(Int(font.pointSize))px');
         document.documentElement.style.setProperty('--reader-content-width', '\(contentWidth.cssWidth)');
+        document.documentElement.style.setProperty('--reader-measure', '\(effectiveMeasure)');
         if (window.__storingReaderTheme) {
           window.__storingReaderTheme.set('\(themeName)');
+        }
+        if (window.__storingReaderProgress) {
+          window.__storingReaderProgress.schedule();
         }
         """
     }
@@ -574,33 +794,54 @@ struct ReaderContentStyle {
         to html: String,
         font: AppFontPreference,
         contentWidth: ReaderContentWidthPreference,
+        measure: ReaderMeasurePreference = .comfortable,
         colorScheme: ColorScheme = .light,
-        themeStyle: AppThemeStyle = .classicJade
+        themeStyle: AppThemeStyle = .classicJade,
+        headerHTML: String = ""
     ) -> String {
         Self(
             font: font,
             contentWidth: contentWidth,
+            measure: measure,
             colorScheme: colorScheme,
             themeStyle: themeStyle
-        ).applying(to: html)
+        ).applying(to: html, headerHTML: headerHTML)
     }
 
-    func applying(to html: String) -> String {
+    func applying(to html: String, headerHTML: String = "") -> String {
         let head = themeBootstrapScript
             + css
             + "<script>\(Self.readerThemeScript)</script>"
             + "<script>\(Self.imageSelectionScript)</script>"
+            + "<script>\(Self.readingProgressScript)</script>"
 
-        guard html.localizedCaseInsensitiveContains("</head>") else {
-            return "<!doctype html><html><head>\(head)</head><body>\(html)</body></html>"
+        let styled: String
+        if html.localizedCaseInsensitiveContains("</head>") {
+            styled = html.replacingOccurrences(
+                of: "</head>",
+                with: "\(head)</head>",
+                options: .caseInsensitive,
+                range: html.range(of: "</head>", options: .caseInsensitive)
+            )
+        } else {
+            styled = "<!doctype html><html><head>\(head)</head><body>\(html)</body></html>"
         }
 
-        return html.replacingOccurrences(
-            of: "</head>",
-            with: "\(head)</head>",
-            options: .caseInsensitive,
-            range: html.range(of: "</head>", options: .caseInsensitive)
-        )
+        guard !headerHTML.isEmpty else { return styled }
+        return Self.insertingHeader(headerHTML, intoBodyOf: styled)
+    }
+
+    static func insertingHeader(_ headerHTML: String, intoBodyOf html: String) -> String {
+        guard
+            let bodyRange = html.range(of: "<body", options: .caseInsensitive),
+            let openEnd = html[bodyRange.lowerBound...].firstIndex(of: ">")
+        else {
+            return html
+        }
+        let insertionIndex = html.index(after: openEnd)
+        return String(html[..<insertionIndex])
+            + headerHTML
+            + String(html[insertionIndex...])
     }
 
     /// 在解析阶段就写入主题，避免深色模式下先闪一帧白底。
@@ -613,14 +854,20 @@ struct ReaderContentStyle {
 final class ReaderWebViewCoordinator: NSObject, WKNavigationDelegate {
     private let onReadingStateChange: @MainActor (Data, String) -> Void
     private let onImageSelected: @MainActor (URL) -> Void
+    private let onProgressChange: @MainActor (Double) -> Void
+    private let onDeepAnalysisRequest: @MainActor () -> Void
     weak var webView: ReaderWKWebView?
 
     init(
         onReadingStateChange: @escaping @MainActor (Data, String) -> Void,
-        onImageSelected: @escaping @MainActor (URL) -> Void
+        onImageSelected: @escaping @MainActor (URL) -> Void,
+        onProgressChange: @escaping @MainActor (Double) -> Void = { _ in },
+        onDeepAnalysisRequest: @escaping @MainActor () -> Void = {}
     ) {
         self.onReadingStateChange = onReadingStateChange
         self.onImageSelected = onImageSelected
+        self.onProgressChange = onProgressChange
+        self.onDeepAnalysisRequest = onDeepAnalysisRequest
     }
 
     func handleReadingState(_ state: Data, token: String) {
@@ -637,12 +884,27 @@ final class ReaderWebViewCoordinator: NSObject, WKNavigationDelegate {
         onImageSelected(url)
     }
 
+    func didUpdateProgress(_ progress: Double) {
+        onProgressChange(min(1, max(0, progress)))
+    }
+
+    func requestDeepAnalysis() {
+        onDeepAnalysisRequest()
+    }
+
     func webView(
         _ webView: WKWebView,
         decidePolicyFor navigationAction: WKNavigationAction,
         decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void
     ) {
         let url = navigationAction.request.url
+
+        if url?.scheme?.lowercased() == "qiankunjie",
+           url?.host?.lowercased() == "deep-analysis" {
+            requestDeepAnalysis()
+            decisionHandler(.cancel)
+            return
+        }
 
         if navigationAction.targetFrame?.isMainFrame != true {
             if let url, ReaderNavigationPolicy.isSupportedResourceURL(url) {
@@ -734,6 +996,25 @@ final class ReaderImageMessageHandler: NSObject, WKScriptMessageHandler {
     }
 }
 
+@MainActor
+final class ReaderProgressMessageHandler: NSObject, WKScriptMessageHandler {
+    private weak var delegate: ReaderWebViewCoordinator?
+
+    init(delegate: ReaderWebViewCoordinator) {
+        self.delegate = delegate
+    }
+
+    func userContentController(
+        _ userContentController: WKUserContentController,
+        didReceive message: WKScriptMessage
+    ) {
+        guard message.name == "readerProgress" else { return }
+
+        let progress = (message.body as? [String: Any])?["progress"] as? Double
+        delegate?.didUpdateProgress(progress ?? 0)
+    }
+}
+
 enum ReaderMainNavigationAction: Equatable {
     case allow
     case openExternally(URL)
@@ -743,6 +1024,7 @@ enum ReaderMainNavigationAction: Equatable {
 @MainActor
 final class ReaderWKWebView: WKWebView {
     var loadedToken = ""
+    var loadedHeaderHTML = ""
     var isServerHTMLLoading = false
     var pendingReadingState: Data?
     private var pendingDisplayStyle: ReaderContentStyle?
@@ -758,7 +1040,8 @@ final class ReaderWKWebView: WKWebView {
         _ html: String,
         baseURL: URL?,
         token: String,
-        savedState: Data?
+        savedState: Data?,
+        headerHTML: String = ""
     ) {
         loadServerHTML(
             html,
@@ -768,7 +1051,8 @@ final class ReaderWKWebView: WKWebView {
             displayStyle: ReaderContentStyle(
                 font: .standard,
                 contentWidth: .normal
-            )
+            ),
+            headerHTML: headerHTML
         )
     }
 
@@ -777,15 +1061,17 @@ final class ReaderWKWebView: WKWebView {
         baseURL: URL?,
         token: String,
         savedState: Data?,
-        displayStyle: ReaderContentStyle
+        displayStyle: ReaderContentStyle,
+        headerHTML: String = ""
     ) {
         loadedToken = token
+        loadedHeaderHTML = headerHTML
         isServerHTMLLoading = true
         pendingReadingState = savedState
         pendingDisplayStyle = displayStyle
         stateCaptureTask?.cancel()
         loadHTMLString(
-            displayStyle.applying(to: html),
+            displayStyle.applying(to: html, headerHTML: headerHTML),
             baseURL: baseURL
         )
     }
@@ -814,6 +1100,9 @@ final class ReaderWKWebView: WKWebView {
         interactionState = state
         pendingReadingState = nil
         isServerHTMLLoading = false
+        evaluateJavaScript(
+            "window.__storingReaderProgress && window.__storingReaderProgress.report()"
+        )
     }
 
     private static func readingState(from data: Data) -> Any? {

@@ -14,6 +14,8 @@ struct RootWindow: View {
     @State private var availableWidth: CGFloat = 1200
     @State private var isOpeningMainWindow = false
     @State private var contentColumnWidthOverride: CGFloat?
+    @State private var readingActivity = ReadingActivityStore()
+    @State private var isFocusMode = false
     private let layoutPolicy = AppShellLayoutPolicy()
 
     var body: some View {
@@ -74,6 +76,23 @@ struct RootWindow: View {
             .onAppear {
                 installMenuBarIfNeeded()
             }
+            .onChange(of: model.user?.id, initial: true) { _, userID in
+                readingActivity.prepareUser(userID)
+            }
+            .onChange(of: model.selectedArticleID) { _, articleID in
+                if articleID == nil, isFocusMode {
+                    setFocusMode(false)
+                }
+            }
+            .background {
+                Button("") {
+                    toggleFocusMode()
+                }
+                .keyboardShortcut("\\", modifiers: .command)
+                .opacity(0)
+                .frame(width: 0, height: 0)
+                .accessibilityHidden(true)
+            }
     }
 
     private var layout: AppShellLayout {
@@ -105,6 +124,7 @@ struct RootWindow: View {
             SidebarView(
                 model: model,
                 destinationSelection: destinationSelection,
+                readingActivity: readingActivity,
                 onShowAbout: showAboutPanel
             )
                 .navigationSplitViewColumnWidth(min: 196, ideal: 220, max: 260)
@@ -121,25 +141,43 @@ struct RootWindow: View {
     /// 两栏外壳的详情区，再拆分出资料库列表和阅读栏。
     /// 列表使用显式宽度，阅读器内容变化时不能反过来重新分配分栏比例。
     private var libraryWorkspace: some View {
-        LibraryWorkspaceView(
-            overrideWidth: contentColumnWidthOverride,
-            onCommitWidth: { width in
-                contentColumnWidthOverride = width
+        Group {
+            if isFocusMode {
+                workspaceDetail
+            } else {
+                LibraryWorkspaceView(
+                    overrideWidth: contentColumnWidthOverride,
+                    onCommitWidth: { width in
+                        contentColumnWidthOverride = width
+                    }
+                ) {
+                    listColumn
+                } reader: {
+                    workspaceDetail
+                }
             }
-        ) {
-            listColumn
-        } reader: {
-            workspaceDetail
         }
     }
 
     private var listDetailShell: some View {
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: $sidebarVisibility) {
             listColumn
         } detail: {
             workspaceDetail
         }
         .navigationSplitViewStyle(.automatic)
+    }
+
+    private func toggleFocusMode() {
+        guard model.selectedArticleID != nil else { return }
+        setFocusMode(!isFocusMode)
+    }
+
+    private func setFocusMode(_ enabled: Bool) {
+        isFocusMode = enabled
+        withAnimation(.easeOut(duration: 0.18)) {
+            sidebarVisibility = enabled ? .detailOnly : .all
+        }
     }
 
     @ViewBuilder
@@ -215,15 +253,14 @@ struct RootWindow: View {
                     model.presentLogin()
                 }
             } else if let libraryView = model.destination.libraryView {
-                CompactArticleListView(
-                    model: model.libraryModel,
-                    categoryCatalog: model.categoryCatalog,
-                    selectedCategoryID: model.selectedCategoryID,
-                    onSelectCategory: model.selectCategory,
-                    selection: articleSelection,
-                    presentationMode: presentationModeBinding
+                libraryList(
+                    title: model.destination.title,
+                    filter: .all
                 )
                 .id(libraryView)
+            } else if model.destination == .deepAnalysis {
+                libraryList(title: "深度解析", filter: .deepAnalysis)
+                    .id(AppDestination.deepAnalysis)
             } else if model.destination == .collectHistory {
                 CollectHistoryView(
                     model: model.collectModel,
@@ -239,6 +276,24 @@ struct RootWindow: View {
         .toolbar {
             contentColumnTitleToolbarItem
         }
+    }
+
+    private func libraryList(
+        title: String,
+        filter: ArticleListContentFilter
+    ) -> some View {
+        CompactArticleListView(
+            model: model.libraryModel,
+            categoryCatalog: model.categoryCatalog,
+            readingActivity: readingActivity,
+            selectedCategoryID: model.selectedCategoryID,
+            onSelectCategory: model.selectCategory,
+            selection: articleSelection,
+            presentationMode: presentationModeBinding,
+            listTitle: title,
+            contentFilter: filter,
+            onSearch: { model.openSearch() }
+        )
     }
 
     /// 内容列工具栏最左侧的「乾坤戒 v版本号」。
@@ -284,10 +339,31 @@ struct RootWindow: View {
             onReaderContentWidthChange: {
                 model.settingsModel.setReaderContentWidth($0)
             },
+            readerMeasure: model.settingsModel.readerMeasure,
             positionStore: model.readerPositionStore,
             articleCache: model.readerArticleCache,
             webCache: model.readerWebCache,
             networkClient: model.readerAPIClient,
+            readingActivity: readingActivity,
+            showReadingProgressBar: model.settingsModel.showReadingProgressBar,
+            showAIGoldFiligree: model.settingsModel.showAIGoldFiligree,
+            breadcrumbTitle: readerBreadcrumbTitle,
+            inboxCount: model.libraryModel.count(for: .inbox) ?? 0,
+            isFocusMode: isFocusMode,
+            onToggleFocus: toggleFocusMode,
+            onOpenLastRead: { model.selectArticle($0) },
+            onCollect: {
+                NotificationCenter.default.post(name: .qiankunjieOpenCollect, object: nil)
+            },
+            onSearch: {
+                model.openSearch()
+            },
+            onCollectHistory: {
+                model.selectDestination(.collectHistory)
+            },
+            onOpenSettings: {
+                model.selectDestination(.settings)
+            },
             onClose: {
                 model.closeArticle()
             },
@@ -298,6 +374,14 @@ struct RootWindow: View {
                 model.handleCategoryCatalogAffectingChange()
             }
         )
+    }
+
+    private var readerBreadcrumbTitle: String {
+        if model.destination == .archive, let categoryID = model.selectedCategoryID,
+           let category = model.categoryCatalog.activeCategories.first(where: { $0.id == categoryID }) {
+            return category.name
+        }
+        return model.destination.title
     }
 
     @ToolbarContentBuilder
@@ -648,10 +732,11 @@ private struct SearchResultRow: View {
                     }
 
                     HStack(spacing: 8) {
-                        Label(article.source ?? "未知来源", systemImage: "doc.text")
+                        ArticleSourceLabel(source: article.source)
                         if let date = article.createdAt ?? article.publishTime {
                             Label(date.formatted(.relative(presentation: .named)), systemImage: "clock")
                         }
+                        DeepAnalysisRowBadge(summary: article.deepAnalysis)
                     }
                     .qiankunjieFont(.metaCaption)
                     .foregroundStyle(palette.inkMuted)
@@ -660,26 +745,41 @@ private struct SearchResultRow: View {
 
                 Spacer(minLength: 0)
             }
-            .padding(10)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(QiankunjiePlainButtonStyle())
         .background {
             RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
-                .fill(isSelected ? palette.accentSoftPill : palette.elevatedSurface)
+                .fill(isSelected ? palette.elevatedSurface : Color.clear)
         }
         .overlay {
-            RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
-                .strokeBorder(
-                    isSelected ? palette.accentBorder : palette.hairline
-                )
+            if isSelected {
+                RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
+                    .strokeBorder(palette.hairlineStrong, lineWidth: 1)
+                    .overlay(alignment: .leading) {
+                        RoundedRectangle(cornerRadius: 1.25, style: .continuous)
+                            .fill(
+                                LinearGradient(
+                                    colors: [palette.accentGold, palette.accentJade],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                            )
+                            .frame(width: 2.5)
+                            .padding(.vertical, 7)
+                    }
+            }
         }
+        .clipShape(RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous))
     }
 }
 
 private struct SearchResultCoverView: View {
     let article: ArticleCard
+    @Environment(\.qiankunjiePalette) private var palette
 
     var body: some View {
         ZStack {
@@ -701,23 +801,27 @@ private struct SearchResultCoverView: View {
                 fallback
             }
         }
-        .frame(width: 64, height: 64)
-        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .frame(width: 56, height: 56)
+        .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
         .accessibilityLabel("文章封面")
     }
 
     private var fallback: some View {
-        let palette = ArticleCoverFallback.forArticle(article.id)
-
-        return ZStack {
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .fill(palette.gradient)
+        ZStack {
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .fill(palette.elevatedSurface)
+                .overlay {
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .strokeBorder(palette.hairline)
+                }
 
             BrandAssetName.qiankunjieMark.image
                 .resizable()
+                .renderingMode(.template)
                 .aspectRatio(contentMode: .fit)
-                .padding(10)
-                .opacity(0.82)
+                .padding(12)
+                .opacity(0.55)
+                .foregroundStyle(palette.accentGold.opacity(0.72))
         }
     }
 }

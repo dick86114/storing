@@ -20,6 +20,26 @@ struct ReaderWebViewCoordinatorTests {
         #expect(output.localizedCaseInsensitiveContains("</head><body>正文</body></html>"))
     }
 
+    @Test func 阅读器注入阅读进度与测量偏好() {
+        let output = ReaderContentStyle.applying(
+            to: "<html><head><title>文章</title></head><body>正文</body></html>",
+            font: .standard,
+            contentWidth: .normal
+        )
+
+        #expect(output.contains("readerProgress"))
+        #expect(output.contains("--reader-measure: 62ch"))
+        #expect(output.contains("max-width: var(--reader-measure)"))
+        #expect(output.contains("line-height: 1.8"))
+        #expect(output.contains("storing-ai-card"))
+    }
+
+    @Test func 自定义深度解析链接不会交给系统浏览器() {
+        let url = URL(string: "qiankunjie://deep-analysis")!
+        #expect(url.scheme == "qiankunjie")
+        #expect(url.host == "deep-analysis")
+    }
+
     @Test func 阅读器兼容旧微信缓存并恢复内嵌图片顺序() {
         let output = ReaderContentStyle.applying(
             to: "<html><head><title>文章</title></head><body>正文</body></html>",

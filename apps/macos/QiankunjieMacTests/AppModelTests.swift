@@ -161,7 +161,7 @@ struct AppModelTests {
     @Test func 导航包含管理员设置但不进入资料库侧栏() {
         #expect(
             AppDestination.allCases == [
-                .inbox, .favorites, .archive, .published,
+                .inbox, .favorites, .archive, .deepAnalysis, .published,
                 .categories, .collectHistory, .admin, .settings,
             ]
         )
@@ -173,13 +173,30 @@ struct AppModelTests {
     }
 
     @Test func 侧栏主菜单只显示资料库栏目() {
-        #expect(AppDestination.sidebarDestinations == [.inbox, .favorites, .archive, .published])
+        #expect(
+            AppDestination.sidebarDestinations
+                == [.inbox, .favorites, .archive, .deepAnalysis, .published]
+        )
         #expect(AppDestination.utilitySidebarDestinations == [.categories, .collectHistory, .settings, .admin])
         #expect(AppDestination.visibleUtilitySidebarDestinations(isAdmin: false) == [.categories, .collectHistory, .settings])
         #expect(
             AppDestination.visibleUtilitySidebarDestinations(isAdmin: true)
                 == [.categories, .collectHistory, .settings, .admin]
         )
+    }
+
+    @Test func 深度解析栏目复用收件箱作为本地筛选数据源() {
+        let model = AppModel.fixture(
+            user: AuthenticatedUser(id: 9, username: "local", role: "user", status: "active"),
+            destination: .inbox,
+            selectedArticleID: nil
+        )
+
+        model.selectDestination(.deepAnalysis)
+
+        #expect(model.destination == .deepAnalysis)
+        #expect(model.libraryModel.view == .inbox)
+        #expect(model.destination.requiresAuthentication)
     }
 
     @Test func 侧栏选中状态使用实心图标() {

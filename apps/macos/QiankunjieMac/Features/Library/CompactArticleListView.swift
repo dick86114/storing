@@ -23,6 +23,31 @@ extension ArticleCard {
 
         return names.joined(separator: " · ")
     }
+
+    var hasDeepAnalysisEntry: Bool {
+        guard let deepAnalysis else { return false }
+        return deepAnalysis.hasDeepAnalysis
+            || ["queued", "running", "succeeded", "failed"].contains(deepAnalysis.status)
+    }
+}
+
+extension LibraryModel {
+    /// 后端暂无“深度报告”列表视图，侧栏深度解析以已加载的收件箱文章做本地筛选。
+    var deepAnalysisArticles: [ArticleCard] {
+        articles.filter(\.hasDeepAnalysisEntry)
+    }
+}
+
+enum ArticleListContentFilter: Equatable, Sendable {
+    case all
+    case deepAnalysis
+
+    func apply(to articles: [ArticleCard]) -> [ArticleCard] {
+        switch self {
+        case .all: articles
+        case .deepAnalysis: articles.filter(\.hasDeepAnalysisEntry)
+        }
+    }
 }
 
 private struct ContextBulkActionRequest: Identifiable {
@@ -37,10 +62,14 @@ private struct ContextBulkActionRequest: Identifiable {
 struct CompactArticleListView: View {
     @Bindable var model: LibraryModel
     @Bindable var categoryCatalog: CategoryCatalogModel
+    let readingActivity: ReadingActivityStore
     let selectedCategoryID: Int?
     let onSelectCategory: (Int?) -> Void
     @Binding var selection: Int?
     @Binding var presentationMode: ArticleListPresentationMode
+    var listTitle: String? = nil
+    var contentFilter: ArticleListContentFilter = .all
+    var onSearch: () -> Void = {}
     @Environment(\.qiankunjiePalette) private var palette
     @Environment(\.colorScheme) private var colorScheme
     @State private var contextBulkAction: ContextBulkActionRequest?
@@ -60,6 +89,11 @@ struct CompactArticleListView: View {
                 selectedCategoryID: selectedCategoryID,
                 onSelectCategory: onSelectCategory,
                 presentationMode: $presentationMode,
+                title: listTitle ?? model.view.title,
+                displayedCount: contentFilter == .deepAnalysis
+                    ? displayedArticles.count
+                    : nil,
+                onSearch: onSearch,
                 onCopyOriginalLinks: {
                     copyOriginalLinks(selectedArticles())
                 }
@@ -173,20 +207,49 @@ struct CompactArticleListView: View {
         }
     }
 
+    private var displayedArticles: [ArticleCard] {
+        contentFilter.apply(to: model.articles)
+    }
+
     private var content: some View {
         Group {
-            switch model.displayState {
-            case .loading:
-                loadingView
-            case .empty:
-                emptyView
-            case .error:
-                errorView
-            case .content:
-                articleList
+            if contentFilter == .deepAnalysis,
+               displayedArticles.isEmpty,
+               model.displayState != .loading,
+               model.displayState != .error {
+                filteredEmptyView
+            } else {
+                switch model.displayState {
+                case .loading:
+                    loadingView
+                case .empty:
+                    emptyView
+                case .error:
+                    errorView
+                case .content:
+                    articleList
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var filteredEmptyView: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "sparkles")
+                .font(.system(size: 28, weight: .light))
+                .foregroundStyle(palette.accentGold)
+                .frame(width: 64, height: 64)
+                .background(palette.accentSoftPill, in: Circle())
+            Text("还没有深度解析")
+                .qiankunjieFont(.listTitle)
+                .foregroundStyle(palette.inkPrimary)
+            Text("在阅读器里生成深度报告后，会在这里集中出现。")
+                .qiankunjieFont(.uiBody)
+                .foregroundStyle(palette.inkSecondary)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 320)
+        }
     }
 
     /// 成功结果的弱提醒文案（不需要用户确认）。
@@ -273,7 +336,7 @@ struct CompactArticleListView: View {
         ThinScrollView {
             LazyVStack(spacing: 8) {
                 ForEach(
-                    Array(model.articles.enumerated()),
+                    Array(displayedArticles.enumerated()),
                     id: \.element.id
                 ) { index, article in
                     Group {
@@ -324,7 +387,7 @@ struct CompactArticleListView: View {
                         }
                     }
                     .onAppear {
-                        if index >= model.articles.count - paginationPreviewCount {
+                        if index >= displayedArticles.count - paginationPreviewCount {
                             Task {
                                 await model.loadMore()
                             }
@@ -349,7 +412,7 @@ struct CompactArticleListView: View {
         }
         .task(id: model.articles.map(\.id)) {
             ArticleCoverImageCache.shared.prefetch(
-                model.articles.compactMap { article in
+                displayedArticles.compactMap { article in
                     article.coverImage.flatMap(URL.init(string:))
                 }
             )
@@ -361,6 +424,10 @@ struct CompactArticleListView: View {
             ? model.bulkSelection.contains(article.id)
             : selection == article.id
 
+        let hasSummary = article.aiSummary?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .isEmpty == false
+
         return Button {
             if model.isBulkSelecting {
                 model.toggleBulkSelection(article.id)
@@ -368,14 +435,25 @@ struct CompactArticleListView: View {
                 selection = article.id
             }
         } label: {
-            HStack(alignment: .center, spacing: 10) {
+            HStack(alignment: .top, spacing: 11) {
                 rowCover(article)
 
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(article.title ?? "未命名文章")
-                        .qiankunjieFont(.listTitle)
-                        .foregroundStyle(palette.inkPrimary)
-                        .lineLimit(2)
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(alignment: .center, spacing: 6) {
+                        if showsUnreadDot(article) {
+                            Circle()
+                                .fill(palette.accentGold)
+                                .frame(width: 6, height: 6)
+                                .shadow(color: palette.accentGold.opacity(0.65), radius: 3)
+                                .accessibilityLabel("未读")
+                        }
+
+                        Text(article.title ?? "未命名文章")
+                            .qiankunjieFont(.listTitle)
+                            .foregroundStyle(palette.inkPrimary)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                    }
 
                     if
                         let summary = article.aiSummary?
@@ -386,55 +464,85 @@ struct CompactArticleListView: View {
                             .qiankunjieFont(.excerpt)
                             .foregroundStyle(palette.inkSecondary)
                             .lineLimit(2)
+                            .multilineTextAlignment(.leading)
                     }
 
-                    HStack(spacing: 8) {
-                        if model.isSearching {
-                            Label(
-                                article.searchSectionNames,
-                                systemImage: "square.stack.3d.up"
-                            )
-                        }
-
-                        Label(
-                            article.source ?? "未知来源",
-                            systemImage: Self.sourceSystemImage(article.source)
-                        )
-                        if let time = displayTime(article) {
-                            Label(time, systemImage: "clock")
-                        }
-
-                        DeepAnalysisStatusMark(summary: article.deepAnalysis)
-
-                    }
-                    .qiankunjieFont(.metaCaption)
-                    .foregroundStyle(palette.inkMuted)
-                    .lineLimit(1)
-
-                    tags(article)
+                    rowMetaLine(article)
                 }
 
                 Spacer(minLength: 0)
             }
-            .padding(10)
-            .frame(minHeight: layoutMetrics.rowHeight, alignment: .center)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .frame(
+                minHeight: layoutMetrics.rowMinHeight(hasSummary: hasSummary),
+                alignment: .center
+            )
             .contentShape(Rectangle())
         }
         .buttonStyle(QiankunjiePlainButtonStyle())
         .background {
-            GlassSurface(role: .control, cornerRadius: QiankunjieRadius.control) {
-                Color.clear
-            }
+            RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
+                .fill(isSelected ? palette.elevatedSurface : Color.clear)
         }
         .overlay {
             if isSelected {
-                RoundedRectangle(cornerRadius: QiankunjieRadius.control)
-                    .strokeBorder(
-                        palette.accentGold,
-                        lineWidth: 1.5
-                    )
+                selectedRowChrome(cornerRadius: QiankunjieRadius.control)
             }
         }
+        .clipShape(RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous))
+    }
+
+    @ViewBuilder
+    private func selectedRowChrome(cornerRadius: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+            .strokeBorder(palette.hairlineStrong, lineWidth: 1)
+            .overlay(alignment: .leading) {
+                RoundedRectangle(cornerRadius: 1.25, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: [palette.accentGold, palette.accentJade],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    .frame(width: 2.5)
+                    .padding(.vertical, 7)
+            }
+    }
+
+    private func rowMetaLine(_ article: ArticleCard) -> some View {
+        HStack(spacing: 8) {
+            if model.isSearching {
+                Label(
+                    article.searchSectionNames,
+                    systemImage: "square.stack.3d.up"
+                )
+            }
+
+            ArticleSourceLabel(source: article.source)
+
+            if let time = displayTime(article) {
+                Label(time, systemImage: "clock")
+            }
+
+            if article.isArchived,
+               let category = article.category?.name ?? article.aiCategory,
+               !category.isEmpty {
+                Text(category)
+            }
+
+            DeepAnalysisRowBadge(summary: article.deepAnalysis)
+        }
+        .qiankunjieFont(.metaCaption)
+        .foregroundStyle(palette.inkMuted)
+        .lineLimit(1)
+    }
+
+    private func showsUnreadDot(_ article: ArticleCard) -> Bool {
+        !model.isBulkSelecting
+            && model.view == .inbox
+            && !readingActivity.isRead(article.id)
     }
 
     private func articleCard(_ article: ArticleCard) -> some View {
@@ -453,34 +561,23 @@ struct CompactArticleListView: View {
                 cardCover(article)
 
                 VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 8) {
-                        if model.isSearching {
-                            Label(
-                                article.searchSectionNames,
-                                systemImage: "square.stack.3d.up"
-                            )
+                    rowMetaLine(article)
+
+                    HStack(alignment: .center, spacing: 6) {
+                        if showsUnreadDot(article) {
+                            Circle()
+                                .fill(palette.accentGold)
+                                .frame(width: 6, height: 6)
+                                .shadow(color: palette.accentGold.opacity(0.65), radius: 3)
+                                .accessibilityLabel("未读")
                         }
 
-                        Label(
-                            article.source ?? "未知来源",
-                            systemImage: Self.sourceSystemImage(article.source)
-                        )
-
-                        if let time = displayTime(article) {
-                            Label(time, systemImage: "clock")
-                        }
-
-                        DeepAnalysisStatusMark(summary: article.deepAnalysis)
+                        Text(article.title ?? "未命名文章")
+                            .qiankunjieFont(.listTitle)
+                            .foregroundStyle(palette.inkPrimary)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
                     }
-                    .qiankunjieFont(.metaCaption)
-                    .foregroundStyle(palette.inkMuted)
-                    .lineLimit(1)
-
-                    Text(article.title ?? "未命名文章")
-                        .qiankunjieFont(.listTitle)
-                        .foregroundStyle(palette.inkPrimary)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
 
                     if let summary = article.aiSummary, !summary.isEmpty {
                         Text(summary)
@@ -499,17 +596,12 @@ struct CompactArticleListView: View {
         }
         .buttonStyle(QiankunjiePlainButtonStyle())
         .background {
-            GlassSurface(role: .control, cornerRadius: QiankunjieRadius.card) {
-                Color.clear
-            }
+            RoundedRectangle(cornerRadius: QiankunjieRadius.card, style: .continuous)
+                .fill(isSelected ? palette.elevatedSurface : Color.clear)
         }
         .overlay {
             if isSelected {
-                RoundedRectangle(cornerRadius: QiankunjieRadius.card, style: .continuous)
-                    .strokeBorder(
-                        palette.accentGold,
-                        lineWidth: 1.5
-                    )
+                selectedRowChrome(cornerRadius: QiankunjieRadius.card)
             }
             if model.isBulkSelecting {
                 bulkSelectionIndicator(article)
@@ -548,11 +640,16 @@ struct CompactArticleListView: View {
                 height: layoutMetrics.rowCoverSize
             )
             .clipped()
-            .clipShape(RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous))
+            .clipShape(
+                RoundedRectangle(
+                    cornerRadius: layoutMetrics.rowCoverCornerRadius,
+                    style: .continuous
+                )
+            )
             .overlay(alignment: .topLeading) {
                 if model.isBulkSelecting {
                     bulkSelectionIndicator(article)
-                        .padding(8)
+                        .padding(6)
                 }
             }
             .accessibilityLabel("文章封面")
@@ -700,16 +797,26 @@ private struct ArticleCoverImageView<Fallback: View>: View {
 }
 
     private func fallbackCover(_ article: ArticleCard) -> some View {
-        let palette = ArticleCoverFallback.forArticle(article.id)
-
-        return ZStack {
-            RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
-                .fill(palette.gradient)
+        ZStack {
+            RoundedRectangle(
+                cornerRadius: layoutMetrics.rowCoverCornerRadius,
+                style: .continuous
+            )
+            .fill(palette.subtleFill)
+            .overlay {
+                RoundedRectangle(
+                    cornerRadius: layoutMetrics.rowCoverCornerRadius,
+                    style: .continuous
+                )
+                .strokeBorder(palette.hairline)
+            }
             BrandAssetName.qiankunjieMark.image
                 .resizable()
+                .renderingMode(.template)
                 .aspectRatio(contentMode: .fit)
-                .padding(12)
-                .opacity(0.82)
+                .padding(layoutMetrics.rowCoverSize * 0.22)
+                .opacity(0.55)
+                .foregroundStyle(palette.accentGold.opacity(0.72))
         }
     }
 
@@ -806,8 +913,58 @@ private struct ArticleCoverImageView<Fallback: View>: View {
     }
 
     static func sourceSystemImage(_ source: String?) -> String {
+        isWeChatSource(source) ? "message" : "doc.text"
+    }
+
+    static func isWeChatSource(_ source: String?) -> Bool {
         // 覆盖「微信」转发导入与「微信公众号」网页采集两类来源。
-        source?.contains("微信") == true ? "person.2" : "doc.text"
+        source?.contains("微信") == true
+    }
 }
 
+struct ArticleSourceLabel: View {
+    let source: String?
+    @Environment(\.qiankunjiePalette) private var palette
+
+    var body: some View {
+        HStack(spacing: 4) {
+            if CompactArticleListView.isWeChatSource(source) {
+                BrandAssetName.wechatSource.image
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(width: 12, height: 12)
+                    .accessibilityLabel("微信")
+            } else {
+                Image(systemName: "doc.text")
+            }
+            Text(source ?? "未知来源")
+                .foregroundStyle(palette.inkMuted)
+        }
+    }
+}
+
+struct DeepAnalysisRowBadge: View {
+    let summary: DeepAnalysisSummary?
+    @Environment(\.qiankunjiePalette) private var palette
+
+    var body: some View {
+        if let summary {
+            switch summary.status {
+            case "queued", "running":
+                HStack(spacing: 3) {
+                    ProgressView()
+                        .controlSize(.mini)
+                    Text("解析中")
+                }
+            case "failed":
+                Label("解析失败", systemImage: "exclamationmark.circle")
+                    .foregroundStyle(palette.semanticError)
+            case "succeeded":
+                Text("✦ 已解析")
+                    .foregroundStyle(palette.accentGold)
+            default:
+                EmptyView()
+            }
+        }
+    }
 }

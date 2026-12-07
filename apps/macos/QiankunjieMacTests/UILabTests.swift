@@ -6,8 +6,10 @@ import Testing
 struct UILabTests {
     @Test func 界面实验室覆盖全部核心场景() {
         #expect(UILabScenario.allCases.map(\.rawValue) == [
-            "login", "library", "empty", "loading", "offline", "reader", "deep-analysis-confirmation",
-            "deep-analysis-report", "deep-analysis-inline",
+            "login", "library", "deep-analysis-library", "empty", "loading", "offline",
+            "reader", "reader-welcome",
+            "deep-analysis-confirmation", "deep-analysis-report", "deep-analysis-workspace",
+            "deep-analysis-inline",
             "collect", "tasks", "settings", "ai-settings", "update",
             "update-notice", "current-version", "category-picker", "category-management",
             "reader-category-unavailable", "category-create-cancel",

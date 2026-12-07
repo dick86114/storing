@@ -14,8 +14,8 @@ struct ReaderCategoryEditorTests {
         )
 
         #expect(pane.contains("categoryCatalog: CategoryCatalogModel"))
-        #expect(pane.contains(".popover(isPresented: $isCategoryPickerPresented"))
-        #expect(pane.contains("arrowEdge: .leading"))
+        #expect(pane.contains(".sheet(item: $categorySheetMode)"))
+        #expect(pane.contains("categorySheetMode = .move"))
         #expect(pane.contains("CategoryPickerContent("))
         #expect(pane.contains("\"修改分类\""))
         #expect(pane.contains("\"选择分类，或让 AI 判断\""))

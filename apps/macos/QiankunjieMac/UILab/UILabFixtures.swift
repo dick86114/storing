@@ -175,7 +175,7 @@ enum UILabFixtures {
         ArticleCard(
             id: 1003,
             title: "深度报告失败的样例",
-            source: "固定样例",
+            source: "微信公众号",
             aiSummary: "用于检查失败状态图标和提示文案，不会访问真实任务。",
             aiTags: ["状态"],
             deepAnalysis: DeepAnalysisSummary(
@@ -486,6 +486,25 @@ enum UILabFixtures {
         )
     }
 
+    static let readingActivity: ReadingActivityStore = {
+        let store = ReadingActivityStore(defaults: preferences)
+        store.prepareUser(user.id)
+        store.seed(
+            readArticleIDs: [article.id, 1003],
+            readDays: [
+                ReadingActivityStore.dayKey(for: Date()): [article.id, 1003],
+            ],
+            lastRead: ReadingActivityStore.LastRead(
+                articleID: article.id,
+                title: article.title ?? "未命名文章",
+                coverURL: nil,
+                progress: 0.42,
+                readAt: Date()
+            )
+        )
+        return store
+    }()
+
     static let libraryModel = LibraryModel(
         repository: FixtureLibraryRepository(
             state: .content,
@@ -624,7 +643,7 @@ private final class FixtureLibraryRepository: LibraryLoading, @unchecked Sendabl
     }
 
     func loadCounts(userID: Int?) async throws -> ArticleCounts {
-        ArticleCounts(inbox: 1, favorites: 1, archive: 0, published: 1)
+        ArticleCounts(inbox: 3, favorites: 1, archive: 0, published: 1)
     }
 
     func loadSources(userID: Int?) async throws -> [LibrarySource] {
@@ -853,7 +872,17 @@ extension UILabFixtures {
     static let readerClient = UILabReaderClient(
         detail: articleDetail,
         categories: readerCategories,
-        categoryService: categoryService
+        categoryService: categoryService,
+        deepAnalysisResponse: DeepAnalysisResponse(
+            reportRecord: nil,
+            summary: DeepAnalysisSummary(
+                hasDeepAnalysis: true,
+                status: "succeeded",
+                version: 1,
+                generatedAt: ISO8601DateFormatter().date(from: "2026-11-15T02:10:00Z"),
+                stale: false
+            )
+        )
     )
 
     static let readerCategoryUnavailableClient = UILabReaderClient(

@@ -215,6 +215,8 @@ public enum QiankunjieRadius {
     public static let control: CGFloat = 7
     /// 列表选中行、AI 洞察提要卡、报告仪表卡、诊断步骤卡、主题预览卡。
     public static let card: CGFloat = 11
+    /// 列表 56×56 封面缩略图。Phase 2 起新增的专用尺寸，不改变上面的三档语义圆角。
+    public static let thumbnail: CGFloat = 9
     /// 窗口容器、命令面板与快速采集浮窗。
     public static let sheet: CGFloat = 15
 }
