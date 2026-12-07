@@ -354,6 +354,47 @@ struct MenuBarStateTests {
         #expect(hotKeys.registeredShortcuts == [.shiftCommandS])
     }
 
+    @Test func 关闭快捷键会注销全局热键并可重新注册() {
+        let collectModel = CollectModel(userID: 7)
+        let hotKeys = HotKeyRegistrarSpy()
+        let controller = MenuBarController(
+            model: collectModel,
+            panel: QuickCollectPanelSpy(model: collectModel),
+            hotKeys: hotKeys,
+            observerCenter: ObserverCenterSpy(),
+            shortcut: .default
+        )
+
+        controller.start()
+        #expect(hotKeys.registeredShortcuts == [.default])
+
+        controller.setShortcutsEnabled(false)
+        #expect(!controller.shortcutsEnabled)
+        #expect(hotKeys.registeredShortcuts.isEmpty)
+
+        controller.setShortcutsEnabled(true)
+        #expect(controller.shortcutsEnabled)
+        #expect(hotKeys.registeredShortcuts == [.default])
+    }
+
+    @Test func 快捷键关闭时启动不注册全局热键() {
+        let collectModel = CollectModel(userID: 7)
+        let hotKeys = HotKeyRegistrarSpy()
+        let controller = MenuBarController(
+            model: collectModel,
+            panel: QuickCollectPanelSpy(model: collectModel),
+            hotKeys: hotKeys,
+            observerCenter: ObserverCenterSpy(),
+            shortcut: .default
+        )
+
+        controller.setShortcutsEnabled(false)
+        controller.start()
+
+        #expect(hotKeys.registeredShortcuts.isEmpty)
+        #expect(controller.hotKeyRegistrationMessage == nil)
+    }
+
     @Test func 快捷键注册失败保留旧组合并给出提示() {
         let collectModel = CollectModel(userID: 7)
         let hotKeys = HotKeyRegistrarSpy(failingShortcut: .shiftCommandS)

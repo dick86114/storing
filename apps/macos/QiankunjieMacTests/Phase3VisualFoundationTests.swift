@@ -30,8 +30,9 @@ struct Phase3VisualFoundationTests {
         #expect(root.contains("selectAdjacentArticle"))
         #expect(root.contains("qiankunjieToggleFavorite"))
         #expect(app.contains("CommandMenu(\"阅读\")"))
-        #expect(app.contains("keyboardShortcut(\"k\", modifiers: .command)"))
-        #expect(app.contains("keyboardShortcut(\"\\\\\", modifiers: .command)"))
+        #expect(app.contains("KeyboardShortcut(\"k\", modifiers: .command)"))
+        #expect(app.contains("KeyboardShortcut(\"\\\\\", modifiers: .command)"))
+        #expect(app.contains("shortcutSettingsEnabled"))
     }
 
     @Test func 快速采集统一为490pt并同步主题与采集通道() throws {

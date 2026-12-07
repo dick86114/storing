@@ -8,9 +8,9 @@ struct CompactArticleListLayoutTests {
     @Test func 左右布局封面方形并保留卡片内边距() {
         let metrics = CompactArticleListLayoutMetrics()
 
-        #expect(metrics.rowHeight == 82)
-        #expect(metrics.rowMinHeight(hasSummary: false) == 82)
-        #expect(metrics.rowMinHeight(hasSummary: true) == 102)
+        #expect(metrics.rowHeight == 78)
+        #expect(metrics.rowMinHeight(hasSummary: false) == 78)
+        #expect(metrics.rowMinHeight(hasSummary: true) == 94)
         #expect(metrics.rowCoverSize == 56)
         #expect(metrics.rowCoverCornerRadius == 9)
     }
@@ -27,6 +27,57 @@ struct CompactArticleListLayoutTests {
 
         #expect(metrics.cardCoverAspectRatio == 2.35)
         #expect(metrics.cardCoverAspectRatio != metrics.rowCoverAspectRatio)
+    }
+
+    @Test func 列表日期优先标注发布时间否则标注采集时间() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let published = now.addingTimeInterval(-3 * 24 * 60 * 60)
+        let collected = now.addingTimeInterval(-2 * 60 * 60)
+        let locale = Locale(identifier: "zh_CN")
+
+        let publishedPresentation = try #require(
+            ArticleListDatePresentation.make(
+                publishTime: published,
+                createdAt: collected,
+                relativeTo: now,
+                locale: locale
+            )
+        )
+        #expect(publishedPresentation.kind == .published)
+        #expect(publishedPresentation.text.hasPrefix("发布 · "))
+        #expect(publishedPresentation.help.hasPrefix("发布时间："))
+
+        let collectedPresentation = try #require(
+            ArticleListDatePresentation.make(
+                publishTime: nil,
+                createdAt: collected,
+                relativeTo: now,
+                locale: locale
+            )
+        )
+        #expect(collectedPresentation.kind == .collected)
+        #expect(collectedPresentation.text.hasPrefix("采集 · "))
+        #expect(collectedPresentation.help.hasPrefix("采集时间："))
+
+        #expect(
+            ArticleListDatePresentation.make(
+                publishTime: nil,
+                createdAt: nil
+            ) == nil
+        )
+    }
+
+    @Test func 列表摘要使用单行展示() throws {
+        let source = try String(
+            contentsOf: URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .appendingPathComponent("QiankunjieMac/Features/Library/CompactArticleListView.swift"),
+            encoding: .utf8
+        )
+
+        #expect(source.contains(".lineLimit(1)"))
+        #expect(!source.contains(".lineLimit(2)\n                                .multilineTextAlignment(.leading)\n                        }\n\n                        rowMetaLine"))
     }
 
     @Test func 文章列表右侧保留紧凑边距() throws {

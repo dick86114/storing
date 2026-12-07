@@ -408,6 +408,38 @@ struct SettingsModelTests {
         #expect(clearedUserState)
     }
 
+    @Test func 退出登录必须先经过确认标志() async throws {
+        let store = 内存会话存储(tokens: SessionTokens(accessToken: "", refreshToken: "refresh-token"))
+        let authModel = AuthModel(
+            repository: AuthRepository(
+                client: 可登录认证客户端(),
+                store: store
+            )
+        )
+        let model = SettingsModel(
+            authModel: authModel,
+            sessionService: 模拟会话服务()
+        )
+        _ = await authModel.login(
+            username: "admin",
+            password: "test-only-password",
+            device: AuthDevice(id: "device-1", name: "测试 Mac", appVersion: "1.0.0")
+        )
+
+        model.requestLogout()
+        #expect(model.isLogoutConfirmationPresented)
+        #expect(model.authState.user != nil)
+
+        model.cancelLogout()
+        #expect(!model.isLogoutConfirmationPresented)
+        #expect(model.authState.user != nil)
+
+        model.requestLogout()
+        await model.logout()
+        #expect(!model.isLogoutConfirmationPresented)
+        #expect(model.authState.user == nil)
+    }
+
     @Test func 设备会话解析服务端毫秒时间() throws {
         let json = Data("""
         {

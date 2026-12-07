@@ -15,8 +15,10 @@ struct Phase2VisualFoundationTests {
         #expect(source.contains("showMomentumRing"))
         #expect(source.contains("今日阅历"))
         #expect(source.contains("连续 \\(streak) 天"))
-        #expect(source.contains("AppDestination.collectHistory.title"))
-        #expect(source.contains("AppDestination.settings.title"))
+        // 采集历史与设置已收进账号上拉菜单，不再占用底部独立两行。
+        #expect(source.contains("\"采集历史\""))
+        #expect(source.contains("\"外观与设置\""))
+        #expect(!source.contains("private func footerRow("))
         #expect(!source.contains("sectionHeader(\"系统管理\")"))
         #expect(source.contains("⌘,"))
         #expect(source.contains("palette.semanticError"))
@@ -30,12 +32,15 @@ struct Phase2VisualFoundationTests {
         #expect(momentum.lowerBound > scrollEnd.upperBound)
     }
 
-    @Test func 侧栏深度解析与普通选中态使用不同胶囊() throws {
+    @Test func 侧栏所有选中态使用统一实心胶囊() throws {
         let source = try 源码("App/SidebarView.swift")
+        let archive = try 源码("Features/Categories/SidebarArchiveCategoryGroup.swift")
 
-        #expect(source.contains("destination == .deepAnalysis"))
-        #expect(source.contains("return palette.accentSoftPill"))
-        #expect(source.contains("palette.elevatedSurface.opacity(0.78)"))
+        #expect(source.contains("enum SidebarSelectionStyle"))
+        #expect(source.contains("SidebarSelectionStyle.fill(palette)"))
+        #expect(source.contains("SidebarSelectionStyle.foreground(palette)"))
+        #expect(!source.contains("palette.elevatedSurface.opacity(0.78)"))
+        #expect(archive.contains("SidebarSelectionStyle.fill(palette)"))
         #expect(source.contains("RoundedRectangle(\n                    cornerRadius: QiankunjieRadius.control"))
     }
 
@@ -43,7 +48,8 @@ struct Phase2VisualFoundationTests {
         let list = try 源码("Features/Library/CompactArticleListView.swift")
         let metrics = try 源码("Features/Library/CompactArticleListLayoutMetrics.swift")
 
-        #expect(metrics.contains("self.rowHeight = 82"))
+        #expect(metrics.contains("self.rowHeight = 78"))
+        #expect(metrics.contains("hasSummary ? 94 : rowHeight"))
         #expect(metrics.contains("self.rowCoverSize = 56"))
         #expect(metrics.contains("QiankunjieRadius.thumbnail"))
         #expect(list.contains("palette.elevatedSurface"))
@@ -84,10 +90,11 @@ struct Phase2VisualFoundationTests {
         #expect(toolbar.contains("frame(height: 48)"))
         #expect(toolbar.contains("原文阅读"))
         #expect(toolbar.contains("✦ 深度解析"))
-        #expect(toolbar.contains("keyboardShortcut(\"s\", modifiers: [])"))
-        #expect(toolbar.contains("keyboardShortcut(\"e\", modifiers: [])"))
+        // 阅读快捷键统一由根窗口的快捷键总开关处理，按钮不再各自注册。
+        #expect(!toolbar.contains("keyboardShortcut(\"s\""))
+        #expect(!toolbar.contains("keyboardShortcut(\"e\""))
         #expect(toolbar.contains("重新抓取正文"))
-        #expect(toolbar.contains("ArticleExportMenu(article: article)"))
+        #expect(toolbar.contains("ArticleExportMenu(article: article, showsTitleInMenu: true)"))
         #expect(toolbar.contains("重新生成深度解析"))
         #expect(toolbar.contains("删除深度解析"))
     }
@@ -127,7 +134,7 @@ struct Phase2VisualFoundationTests {
         let app = try 源码("App/QiankunjieApp.swift")
 
         #expect(source.contains("model.isFocusMode"))
-        #expect(app.contains("keyboardShortcut(\"\\\\\", modifiers: .command)"))
+        #expect(app.contains("KeyboardShortcut(\"\\\\\", modifiers: .command)"))
         #expect(source.contains("sidebarVisibility = isEnabled ? .detailOnly : .all"))
         #expect(source.contains("showReadingProgressBar: model.settingsModel.showReadingProgressBar"))
         #expect(source.contains("showAIGoldFiligree: model.settingsModel.showAIGoldFiligree"))

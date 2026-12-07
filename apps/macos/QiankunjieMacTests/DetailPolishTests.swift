@@ -1,0 +1,187 @@
+import Foundation
+import Testing
+@testable import QiankunjieMac
+
+/// 实机验收 13 项细节调整的静态回归。
+struct DetailPolishTests {
+    @Test func 融合顶栏保留标准交通灯且不再隐藏窗口工具栏() throws {
+        let root = try 源码("App/RootWindow.swift")
+        let window = try 源码("App/MainWindowSizer.swift")
+
+        #expect(!root.contains(".toolbar(.hidden, for: .windowToolbar)"))
+        #expect(window.contains(".closeButton"))
+        #expect(window.contains(".miniaturizeButton"))
+        #expect(window.contains(".zoomButton"))
+        #expect(window.contains("standardWindowButton"))
+        #expect(window.contains("titlebarAppearsTransparent = true"))
+    }
+
+    @Test func 列表工具栏移除会吞点击的拖拽层并保留悬停反馈() throws {
+        let source = try 源码("Features/Library/LibraryToolbar.swift")
+
+        #expect(!source.contains("MainWindowDragArea()"))
+        #expect(!source.contains("WindowDragGesture()"))
+        #expect(source.contains("isSearchButtonHovered"))
+        #expect(source.contains("isSortMenuHovered"))
+        #expect(source.contains("搜索资料库（⌘K）"))
+        #expect(source.contains("排序与筛选"))
+    }
+
+    @Test func 详情区尊重顶栏安全区并关闭滚动口袋() throws {
+        let root = try 源码("App/RootWindow.swift")
+        let list = try 源码("Features/Library/CompactArticleListView.swift")
+        let thinScroll = try 源码("Features/Library/ThinScrollView.swift")
+
+        // 列表/阅读区不再侵入 52pt 顶栏安全区：否则滚动视图会盖住表头按钮。
+        // 只保留侧栏一处 ignoresSafeArea，详情区必须尊重顶栏安全区。
+        let ignores = root.components(
+            separatedBy: ".ignoresSafeArea(.container, edges: .top)"
+        ).count - 1
+        #expect(ignores == 1)
+        #expect(root.contains("尊重窗口 52pt 顶栏安全区"))
+        #expect(root.contains("MainWindowSizer"))
+        #expect(list.contains("ThinScrollView"))
+        #expect(thinScroll.contains(".scrollEdgeEffectHidden(true, for: .top)"))
+    }
+
+    @Test func 阅读器分段控件紧邻收藏按钮并右对齐() throws {
+        let source = try 源码("Features/Reader/ReaderToolbar.swift")
+        let segmentedIndex = try #require(source.range(of: "segmentedControl"))
+        let tail = source[segmentedIndex.upperBound...]
+        let favoriteIndex = try #require(tail.range(of: "favoriteButton"))
+        let between = tail[..<favoriteIndex.lowerBound]
+
+        #expect(!between.contains("Spacer(minLength: 12)"))
+        #expect(source.contains("if showsReadingControls"))
+        #expect(source.contains("ArticleExportMenu(article: article, showsTitleInMenu: true)"))
+    }
+
+    @Test func 更多菜单的导出子菜单带文字避免不可见选项() throws {
+        let source = try 源码("Features/Reader/ArticleExportMenu.swift")
+
+        #expect(source.contains("showsTitleInMenu"))
+        #expect(source.contains("Label(\"导出文章\""))
+    }
+
+    @Test func 采集历史表头显式抬升并包含标题与数量描述() throws {
+        let source = try 源码("Features/Collect/CollectHistoryView.swift")
+
+        #expect(source.contains("Text(\"采集历史\")"))
+        #expect(source.contains("共 \\(model.jobs.count) 条"))
+    }
+
+    @Test func 侧栏删除归档分类分组标题() throws {
+        let source = try 源码("Features/Categories/SidebarArchiveCategoryGroup.swift")
+
+        #expect(!source.contains("Text(\"归档分类\")"))
+        #expect(source.contains("activeCategories"))
+    }
+
+    @Test func 命令浮窗使用毛玻璃背景居中且去掉描边() throws {
+        let source = try 源码("Features/Search/CommandPaletteOverlay.swift")
+
+        #expect(source.contains(".ultraThinMaterial"))
+        #expect(source.contains("showsBorder: false"))
+        #expect(source.contains(".frame(maxWidth: .infinity, maxHeight: .infinity)"))
+        #expect(source.contains("palette.goldShimmer"))
+        #expect(source.contains(".frame(width: 580, height: cardHeight)"))
+    }
+
+    @Test func 快速采集浮窗在可见屏幕内居中() throws {
+        let source = try 源码("Features/Collect/QuickCollectPanel.swift")
+
+        #expect(source.contains("visibleFrame.midX"))
+        #expect(source.contains("visibleFrame.midY"))
+        #expect(source.contains("width: 490"))
+        #expect(!source.contains("buttonFrame.midX"))
+    }
+
+    @Test func 侧栏选中态统一为实心填充与180毫秒动效() throws {
+        let sidebar = try 源码("App/SidebarView.swift")
+        let archive = try 源码("Features/Categories/SidebarArchiveCategoryGroup.swift")
+
+        #expect(sidebar.contains("enum SidebarSelectionStyle"))
+        #expect(sidebar.contains("animationDuration: TimeInterval = 0.18"))
+        #expect(sidebar.contains("SidebarSelectionStyle.fill(palette)"))
+        #expect(sidebar.contains("accessibilityReduceMotion"))
+        #expect(archive.contains("SidebarSelectionStyle.fill(palette)"))
+        #expect(archive.contains("SidebarSelectionStyle.animationDuration"))
+        #expect(archive.contains("reduceMotion"))
+    }
+
+    @Test func 采集历史与设置收进账号上拉菜单() throws {
+        let source = try 源码("App/SidebarView.swift")
+
+        #expect(!source.contains("private func footerRow("))
+        #expect(source.contains("AccountMenuView("))
+        #expect(source.contains("\"采集历史\""))
+        #expect(source.contains("\"外观与设置\""))
+        #expect(source.contains("arrowEdge: .top"))
+        #expect(source.contains("账号操作"))
+    }
+
+    @Test func 加载态使用骨架并尊重减弱动态效果() throws {
+        let skeleton = try 源码("DesignSystem/SkeletonViews.swift")
+        let list = try 源码("Features/Library/CompactArticleListView.swift")
+        let reader = try 源码("Features/Reader/ReaderPaneView.swift")
+
+        #expect(skeleton.contains("ArticleListSkeletonView"))
+        #expect(skeleton.contains("ReaderArticleSkeletonView"))
+        #expect(skeleton.contains("accessibilityReduceMotion"))
+        #expect(skeleton.contains("TimelineView(.animation"))
+        #expect(list.contains("ArticleListSkeletonView()"))
+        #expect(reader.contains("ReaderArticleSkeletonView()"))
+    }
+
+    @Test func 快捷键总开关接入设置与菜单注册() throws {
+        let settings = try 源码("Features/Settings/SettingsPanels.swift")
+        let app = try 源码("App/QiankunjieApp.swift")
+        let root = try 源码("App/RootWindow.swift")
+
+        #expect(settings.contains("启用快捷键"))
+        #expect(settings.contains("shortcutEnabledBinding"))
+        #expect(settings.contains("setShortcutsEnabled"))
+        #expect(app.contains("commandPaletteShortcut"))
+        #expect(app.contains("KeyboardShortcut(\"k\", modifiers: .command)"))
+        #expect(root.contains("guard model.shortcutSettings.isEnabled"))
+        #expect(root.contains("setShortcutsEnabled(model.shortcutSettings.isEnabled)"))
+    }
+
+    @Test func 退出登录入口统一走确认弹窗() throws {
+        let root = try 源码("App/RootWindow.swift")
+        let settings = try 源码("Features/Settings/SettingsPanels.swift")
+        let app = try 源码("App/QiankunjieApp.swift")
+        let model = try 源码("Features/Settings/SettingsModel.swift")
+
+        #expect(model.contains("isLogoutConfirmationPresented"))
+        #expect(model.contains("func requestLogout()"))
+        #expect(root.contains(".confirmationDialog("))
+        #expect(root.contains("await model.didLogout()"))
+        #expect(settings.contains("requestLogout()"))
+        #expect(app.contains("requestLogout()"))
+    }
+
+    @Test func 列表日期带发布或采集前缀并保留完整日期提示() throws {
+        let source = try 源码("Features/Library/CompactArticleListView.swift")
+
+        #expect(source.contains("enum ArticleListDatePresentation"))
+        #expect(source.contains("\"发布 · \\(relative)\""))
+        #expect(source.contains("\"采集 · \\(relative)\""))
+        #expect(source.contains("发布时间："))
+        #expect(source.contains("采集时间："))
+        #expect(!source.contains("private func displayTime("))
+    }
+
+    private func 源码(_ relativePath: String) throws -> String {
+        let appsMacOSRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+
+        return try String(
+            contentsOf: appsMacOSRoot.appendingPathComponent(
+                "QiankunjieMac/\(relativePath)"
+            ),
+            encoding: .utf8
+        )
+    }
+}
