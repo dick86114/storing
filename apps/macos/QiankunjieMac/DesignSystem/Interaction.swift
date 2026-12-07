@@ -38,6 +38,16 @@ private struct QiankunjiePlainButtonBody: View {
     }
 }
 
+/// 整行已经统一绘制悬停底色时，内部按钮只保留按压缩放反馈，避免再画一层
+/// 小一圈的悬停阴影（归档行与折叠箭头使用）。
+struct QiankunjiePressFeedbackButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.82 : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+    }
+}
+
 private struct QiankunjieInteractiveHoverModifier: ViewModifier {
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.qiankunjiePalette) private var palette

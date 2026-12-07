@@ -28,9 +28,9 @@ struct GeneralSettingsPanel: View {
                     title: "启用快捷键",
                     subtitle: "关闭后不响应全局采集、命令面板与阅读快捷键；系统编辑快捷键仍可用。"
                 ) {
-                    Toggle("", isOn: shortcutEnabledBinding)
+                    Toggle("启用快捷键", isOn: shortcutEnabledBinding)
+                        .toggleStyle(QiankunjieSwitchToggleStyle())
                         .labelsHidden()
-                        .toggleStyle(.switch)
                         .accessibilityLabel("启用快捷键")
                 }
 

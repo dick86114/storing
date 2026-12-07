@@ -78,7 +78,8 @@ struct DetailPolishTests {
 
         #expect(!between.contains("Spacer(minLength: 12)"))
         #expect(source.contains("if showsReadingControls"))
-        #expect(source.contains("ArticleExportMenu(article: article, showsTitleInMenu: true)"))
+        #expect(source.contains("ArticleExportMenu("))
+        #expect(source.contains("showsTitleInMenu: true"))
     }
 
     @Test func 更多菜单的导出子菜单带文字避免不可见选项() throws {
@@ -121,12 +122,12 @@ struct DetailPolishTests {
         #expect(!source.contains("buttonFrame.midX"))
     }
 
-    @Test func 侧栏选中态统一为实心填充与180毫秒动效() throws {
+    @Test func 侧栏选中态统一为实心填充与160毫秒动效() throws {
         let sidebar = try 源码("App/SidebarView.swift")
         let archive = try 源码("Features/Categories/SidebarArchiveCategoryGroup.swift")
 
         #expect(sidebar.contains("enum SidebarSelectionStyle"))
-        #expect(sidebar.contains("animationDuration: TimeInterval = 0.18"))
+        #expect(sidebar.contains("animationDuration: TimeInterval = 0.16"))
         #expect(sidebar.contains("SidebarSelectionStyle.fill(palette)"))
         #expect(sidebar.contains("accessibilityReduceMotion"))
         #expect(archive.contains("SidebarSelectionStyle.fill(palette)"))
@@ -140,7 +141,7 @@ struct DetailPolishTests {
         #expect(!source.contains("private func footerRow("))
         #expect(source.contains("AccountMenuView("))
         #expect(source.contains("\"采集历史\""))
-        #expect(source.contains("\"外观与设置\""))
+        #expect(source.contains("\"设置\""))
         #expect(source.contains("arrowEdge: .top"))
         #expect(source.contains("账号操作"))
     }

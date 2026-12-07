@@ -11,6 +11,7 @@ struct SidebarArchiveCategoryGroup: View {
     @Environment(\.qiankunjiePalette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isQuickCreatePresented = false
+    @State private var isArchiveHovered = false
     @State private var dragState = CategoryDragState()
     @State private var rowFrames: [Int: CGRect] = [:]
     @State private var weakNoticeMessage: String?
@@ -79,6 +80,7 @@ struct SidebarArchiveCategoryGroup: View {
                         isSelected: isArchiveSelected
                     ))
                         .frame(width: 16)
+                        .contentTransition(.opacity)
 
                     Text(AppDestination.archive.title)
                         .lineLimit(1)
@@ -106,15 +108,18 @@ struct SidebarArchiveCategoryGroup: View {
 
                     if let count = model.libraryModel.count(for: .archive) {
                         Text("\(count)")
-                            .font(.caption)
+                            .font(.system(size: 11.5, weight: .medium))
                             .monospacedDigit()
-                            .foregroundStyle(palette.inkMuted)
+                            .foregroundStyle(
+                                isArchiveSelected ? palette.accentGold : palette.inkMuted
+                            )
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(QiankunjiePlainButtonStyle())
+            // 整行 HStack 统一绘制悬停/选中底色，内部按钮不再各画一层小阴影。
+            .buttonStyle(QiankunjiePressFeedbackButtonStyle())
             .help("打开全部归档")
             .accessibilityLabel("打开全部归档")
             .accessibilityHint("显示归档中的全部文章")
@@ -128,7 +133,7 @@ struct SidebarArchiveCategoryGroup: View {
                         .frame(width: 14, height: 18)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(QiankunjiePlainButtonStyle())
+                .buttonStyle(QiankunjiePressFeedbackButtonStyle())
                 .help(isExpanded ? "收起分类" : "展开分类")
                 .accessibilityLabel(isExpanded ? "收起归档分类" : "展开归档分类")
             }
@@ -141,6 +146,7 @@ struct SidebarArchiveCategoryGroup: View {
         )
         .padding(.horizontal, 9)
         .frame(height: 32)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background {
             RoundedRectangle(
                 cornerRadius: QiankunjieRadius.control,
@@ -149,21 +155,37 @@ struct SidebarArchiveCategoryGroup: View {
             .fill(
                 isArchiveSelected
                     ? SidebarSelectionStyle.fill(palette)
-                    : Color.clear
+                    : (isArchiveHovered ? palette.subtleFill : Color.clear)
             )
         }
         .overlay {
-            if isArchiveSelected {
-                RoundedRectangle(
-                    cornerRadius: QiankunjieRadius.control,
-                    style: .continuous
-                )
-                .strokeBorder(SidebarSelectionStyle.border(palette))
-            }
+            RoundedRectangle(
+                cornerRadius: QiankunjieRadius.control,
+                style: .continuous
+            )
+            .strokeBorder(
+                isArchiveSelected
+                    ? SidebarSelectionStyle.border(palette)
+                    : Color.clear
+            )
+        }
+        .contentShape(
+            RoundedRectangle(
+                cornerRadius: QiankunjieRadius.control,
+                style: .continuous
+            )
+        )
+        .onHover { hovering in
+            guard hovering != isArchiveHovered else { return }
+            isArchiveHovered = hovering
         }
         .animation(
             reduceMotion ? nil : .easeOut(duration: SidebarSelectionStyle.animationDuration),
             value: isArchiveSelected
+        )
+        .animation(
+            reduceMotion ? nil : .easeOut(duration: SidebarSelectionStyle.animationDuration),
+            value: isArchiveHovered
         )
         .accessibilityAddTraits(isArchiveSelected ? .isSelected : [])
     }
@@ -273,7 +295,9 @@ struct SidebarArchiveCategoryGroup: View {
 
     private func sidebarDragGesture(for category: ArticleCategory) -> some Gesture {
         DragGesture(
-            minimumDistance: 0,
+            // 超过 6pt 才进入排序拖拽，把普通点击完整还给按钮，
+            // 自定义分类同样拥有与主栏目一致的按压、悬停与点击反馈。
+            minimumDistance: 6,
             coordinateSpace: .named(SidebarCategoryDragLayout.coordinateSpaceName)
         )
         .onChanged { value in
@@ -476,7 +500,9 @@ private struct SidebarCategoryRowView: View {
                 Text("\(articleCount)")
                     .font(.system(size: 11.5, weight: .medium))
                     .monospacedDigit()
-                    .foregroundStyle(palette.inkMuted)
+                    .foregroundStyle(
+                        isSelected ? palette.accentGold : palette.inkMuted
+                    )
             }
             .font(.system(size: 12.5, weight: isSelected ? .semibold : .medium))
             .foregroundStyle(
@@ -501,13 +527,13 @@ private struct SidebarCategoryRowView: View {
                 )
             }
             .overlay {
-                if isSelected {
-                    RoundedRectangle(
-                        cornerRadius: QiankunjieRadius.control,
-                        style: .continuous
-                    )
-                    .strokeBorder(SidebarSelectionStyle.border(palette))
-                }
+                RoundedRectangle(
+                    cornerRadius: QiankunjieRadius.control,
+                    style: .continuous
+                )
+                .strokeBorder(
+                    isSelected ? SidebarSelectionStyle.border(palette) : Color.clear
+                )
             }
             .animation(
                 reduceMotion ? nil : .easeOut(duration: SidebarSelectionStyle.animationDuration),

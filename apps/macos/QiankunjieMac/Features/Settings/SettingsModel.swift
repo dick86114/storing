@@ -241,7 +241,6 @@ final class SettingsModel {
     static let themeStyleStorageKey = "appearance.themeStyle"
     static let showMomentumRingStorageKey = "appearance.showMomentumRing"
     static let showReadingProgressBarStorageKey = "appearance.showReadingProgressBar"
-    static let showAIGoldFiligreeStorageKey = "appearance.showAIGoldFiligree"
     static let readerMeasureStorageKey = "reader.measure.preference"
 
     let authState: AuthModel
@@ -256,7 +255,6 @@ final class SettingsModel {
     private(set) var themeStyle = AppThemeStyle.classicJade
     private(set) var showMomentumRing = true
     private(set) var showReadingProgressBar = true
-    private(set) var showAIGoldFiligree = true
     private(set) var readerMeasure = ReaderMeasurePreference.comfortable
     private(set) var sessions: [DeviceSession] = []
     private(set) var currentSessionID: String?
@@ -324,9 +322,8 @@ final class SettingsModel {
         showReadingProgressBar = appearanceDefaults.object(
             forKey: Self.showReadingProgressBarStorageKey
         ) as? Bool ?? true
-        showAIGoldFiligree = appearanceDefaults.object(
-            forKey: Self.showAIGoldFiligreeStorageKey
-        ) as? Bool ?? true
+        // 旧版本遗留的「AI 金箔星盘暗纹」开关已移除，顺手清理本地偏好。
+        appearanceDefaults.removeObject(forKey: "appearance.showAIGoldFiligree")
 
         if
             let storedValue = appearanceDefaults.string(forKey: Self.readerMeasureStorageKey),
@@ -380,13 +377,6 @@ final class SettingsModel {
 
         showReadingProgressBar = isVisible
         appearanceDefaults.set(isVisible, forKey: Self.showReadingProgressBarStorageKey)
-    }
-
-    func setShowAIGoldFiligree(_ isVisible: Bool) {
-        guard isVisible != showAIGoldFiligree else { return }
-
-        showAIGoldFiligree = isVisible
-        appearanceDefaults.set(isVisible, forKey: Self.showAIGoldFiligreeStorageKey)
     }
 
     func setReaderMeasure(_ preference: ReaderMeasurePreference) {

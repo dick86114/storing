@@ -13,9 +13,9 @@ extension Notification.Name {
 }
 
 /// 侧栏导航选中态的唯一来源：所有栏目、归档主行和分类行共用同一套实心填充、
-/// 描边、前景色与 180ms easeOut 动效，避免出现只变色不实心或部分项无动效。
+/// 描边、前景色与 160ms easeOut 动效，避免出现只变色不实心或部分项无动效。
 enum SidebarSelectionStyle {
-    static let animationDuration: TimeInterval = 0.18
+    static let animationDuration: TimeInterval = 0.16
 
     static func fill(_ palette: ResolvedThemePalette) -> Color {
         palette.accentSoftPill
@@ -200,7 +200,8 @@ struct SidebarView: View {
             HStack(spacing: 8) {
                 Image(systemName: destination.selectedSystemImage(isSelected: isSelected))
                     .frame(width: 16)
-                    .contentTransition(reduceMotion ? .opacity : .symbolEffect(.replace))
+                    // 所有栏目统一用柔和的实心/空心淡入淡出，避免只有部分图标弹跳。
+                    .contentTransition(.opacity)
 
                 Text(destination.title)
                     .lineLimit(1)
@@ -229,13 +230,14 @@ struct SidebarView: View {
                 .fill(isSelected ? SidebarSelectionStyle.fill(palette) : .clear)
             }
             .overlay {
-                if isSelected {
-                    RoundedRectangle(
-                        cornerRadius: QiankunjieRadius.control,
-                        style: .continuous
-                    )
-                    .strokeBorder(SidebarSelectionStyle.border(palette))
-                }
+                // 描边常驻挂载，只动画颜色，避免选中瞬间插入/销毁造成硬切闪烁。
+                RoundedRectangle(
+                    cornerRadius: QiankunjieRadius.control,
+                    style: .continuous
+                )
+                .strokeBorder(
+                    isSelected ? SidebarSelectionStyle.border(palette) : Color.clear
+                )
             }
             .contentShape(Rectangle())
             .animation(
@@ -484,7 +486,7 @@ private struct AccountMenuView: View {
             )
 
             menuButton(
-                "外观与设置",
+                "设置",
                 systemImage: "gearshape",
                 shortcut: "⌘,",
                 action: onSettings

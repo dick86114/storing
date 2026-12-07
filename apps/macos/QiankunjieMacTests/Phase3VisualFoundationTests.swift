@@ -64,7 +64,7 @@ struct Phase3VisualFoundationTests {
         #expect(appearance.contains("始终浅色"))
         #expect(appearance.contains("始终深色"))
         #expect(appearance.contains("今日阅历"))
-        #expect(appearance.contains("AI 金箔星盘暗纹与微光"))
+        #expect(!appearance.contains("AI 金箔星盘暗纹与微光"))
         #expect(appearance.contains("MiniThreeColumnPreview"))
     }
 

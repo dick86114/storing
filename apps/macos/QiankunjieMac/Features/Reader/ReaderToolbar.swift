@@ -17,6 +17,9 @@ struct ReaderToolbar: View {
     /// 采集历史中的正文由任务详情打开，隐藏分段切换、收藏与归档等阅读专用控件。
     var showsReadingControls = true
     var showsTrafficLightClearance = false
+    var isExportingArticle = false
+    var onExportArticle: (ArticleExportAction) -> Void = { _ in }
+    var onPrepareExportObsidian: () -> Void = {}
     var onShowSidebar: (() -> Void)? = nil
     let onToggleFocus: () -> Void
     let onShowArticle: () -> Void
@@ -289,7 +292,13 @@ struct ReaderToolbar: View {
 
             Divider()
 
-            ArticleExportMenu(article: article, showsTitleInMenu: true)
+            ArticleExportMenu(
+                article: article,
+                showsTitleInMenu: true,
+                isExporting: isExportingArticle,
+                onSelectAction: onExportArticle,
+                onSelectObsidian: onPrepareExportObsidian
+            )
 
             if hasDeepAnalysisReport {
                 Button(action: onExportDeepAnalysis) {
@@ -317,7 +326,6 @@ struct ReaderToolbar: View {
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
-        .buttonStyle(QiankunjiePlainButtonStyle())
         .help("更多操作")
         .accessibilityLabel("更多操作")
     }

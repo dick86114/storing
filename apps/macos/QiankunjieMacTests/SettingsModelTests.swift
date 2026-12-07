@@ -117,19 +117,16 @@ struct SettingsModelTests {
         #expect(first.appearanceMode == .system)
         #expect(first.showMomentumRing)
         #expect(first.showReadingProgressBar)
-        #expect(first.showAIGoldFiligree)
         #expect(first.readerMeasure == .comfortable)
 
         first.setThemeStyle(.obsidianGold)
         first.setShowMomentumRing(false)
         first.setShowReadingProgressBar(false)
-        first.setShowAIGoldFiligree(false)
         first.setReaderMeasure(.relaxed)
 
         #expect(defaults.string(forKey: SettingsModel.themeStyleStorageKey) == AppThemeStyle.obsidianGold.rawValue)
         #expect(defaults.object(forKey: SettingsModel.showMomentumRingStorageKey) as? Bool == false)
         #expect(defaults.object(forKey: SettingsModel.showReadingProgressBarStorageKey) as? Bool == false)
-        #expect(defaults.object(forKey: SettingsModel.showAIGoldFiligreeStorageKey) as? Bool == false)
         #expect(defaults.string(forKey: SettingsModel.readerMeasureStorageKey) == ReaderMeasurePreference.relaxed.rawValue)
 
         let second = SettingsModel(
@@ -141,7 +138,6 @@ struct SettingsModelTests {
         #expect(second.themeStyle == .obsidianGold)
         #expect(!second.showMomentumRing)
         #expect(!second.showReadingProgressBar)
-        #expect(!second.showAIGoldFiligree)
         #expect(second.readerMeasure == .relaxed)
     }
 

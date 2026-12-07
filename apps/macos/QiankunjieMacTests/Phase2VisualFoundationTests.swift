@@ -17,7 +17,7 @@ struct Phase2VisualFoundationTests {
         #expect(source.contains("连续 \\(streak) 天"))
         // 采集历史与设置已收进账号上拉菜单，不再占用底部独立两行。
         #expect(source.contains("\"采集历史\""))
-        #expect(source.contains("\"外观与设置\""))
+        #expect(source.contains("\"设置\""))
         #expect(!source.contains("private func footerRow("))
         #expect(!source.contains("sectionHeader(\"系统管理\")"))
         #expect(source.contains("⌘,"))
@@ -94,7 +94,8 @@ struct Phase2VisualFoundationTests {
         #expect(!toolbar.contains("keyboardShortcut(\"s\""))
         #expect(!toolbar.contains("keyboardShortcut(\"e\""))
         #expect(toolbar.contains("重新抓取正文"))
-        #expect(toolbar.contains("ArticleExportMenu(article: article, showsTitleInMenu: true)"))
+        #expect(toolbar.contains("ArticleExportMenu("))
+        #expect(toolbar.contains("showsTitleInMenu: true"))
         #expect(toolbar.contains("重新生成深度解析"))
         #expect(toolbar.contains("删除深度解析"))
     }
@@ -137,7 +138,6 @@ struct Phase2VisualFoundationTests {
         #expect(app.contains("KeyboardShortcut(\"\\\\\", modifiers: .command)"))
         #expect(source.contains("sidebarVisibility = isEnabled ? .detailOnly : .all"))
         #expect(source.contains("showReadingProgressBar: model.settingsModel.showReadingProgressBar"))
-        #expect(source.contains("showAIGoldFiligree: model.settingsModel.showAIGoldFiligree"))
         #expect(source.contains("readerMeasure: model.settingsModel.readerMeasure"))
         #expect(source.contains("onToggleFocus: toggleFocusMode"))
     }

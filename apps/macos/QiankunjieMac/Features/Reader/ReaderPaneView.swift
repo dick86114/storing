@@ -21,7 +21,6 @@ struct ReaderPaneView: View {
     let networkClient: any ReaderNetworkClient
     let readingActivity: ReadingActivityStore?
     let showReadingProgressBar: Bool
-    let showAIGoldFiligree: Bool
     let breadcrumbTitle: String
     let inboxCount: Int
     let isFocusMode: Bool
@@ -52,6 +51,9 @@ struct ReaderPaneView: View {
     @State private var lastPersistedProgress: Double = -1
     @State private var deepAnalysisObsidianDraft: ObsidianExportDraft?
     @State private var exportErrorMessage: String?
+    @State private var articleExportAlert: ArticleExportAlert?
+    @State private var articleExportObsidianDraft: ObsidianExportDraft?
+    @State private var isExportingArticle = false
     @State private var categoryReasonAlert: CategoryReasonAlert?
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.qiankunjieThemeStyle) private var themeStyle
@@ -71,7 +73,6 @@ struct ReaderPaneView: View {
         networkClient: any ReaderNetworkClient = APIClient(),
         readingActivity: ReadingActivityStore? = nil,
         showReadingProgressBar: Bool = true,
-        showAIGoldFiligree: Bool = true,
         breadcrumbTitle: String = "收件箱",
         inboxCount: Int = 0,
         isFocusMode: Bool = false,
@@ -103,7 +104,6 @@ struct ReaderPaneView: View {
         self.networkClient = networkClient
         self.readingActivity = readingActivity
         self.showReadingProgressBar = showReadingProgressBar
-        self.showAIGoldFiligree = showAIGoldFiligree
         self.breadcrumbTitle = breadcrumbTitle
         self.inboxCount = inboxCount
         self.isFocusMode = isFocusMode
@@ -273,6 +273,13 @@ struct ReaderPaneView: View {
                 isFocusMode: isFocusMode,
                 showsReadingControls: !isCollectHistoryContext,
                 showsTrafficLightClearance: showsTrafficLightClearance,
+                isExportingArticle: isExportingArticle,
+                onExportArticle: { action in
+                    handleArticleExport(action, article: article)
+                },
+                onPrepareExportObsidian: {
+                    prepareArticleObsidianExport(article: article)
+                },
                 onShowSidebar: onShowSidebar,
                 onToggleFocus: onToggleFocus,
                 onShowArticle: {
@@ -292,6 +299,36 @@ struct ReaderPaneView: View {
                     isDeleteDeepAnalysisConfirming = true
                 }
             )
+            // 导出弹窗提升到菜单外部，避免 NSMenu 跟踪期间挂载 alert/sheet。
+            .alert(item: $articleExportAlert) { alert in
+                if let openURL = alert.openURL {
+                    return Alert(
+                        title: Text(alert.title),
+                        message: Text(alert.detail),
+                        primaryButton: .default(Text("立即打开")) {
+                            NSWorkspace.shared.open(openURL)
+                        },
+                        secondaryButton: .cancel(Text("取消"))
+                    )
+                }
+                return Alert(
+                    title: Text(alert.title),
+                    message: Text(alert.detail),
+                    dismissButton: .default(Text("好"))
+                )
+            }
+            .sheet(item: $articleExportObsidianDraft) { draft in
+                ObsidianExportSheet(
+                    initialDraft: draft,
+                    onCancel: {
+                        articleExportObsidianDraft = nil
+                    },
+                    onConfirm: { confirmed in
+                        articleExportObsidianDraft = nil
+                        exportArticleToObsidian(confirmed, article: article)
+                    }
+                )
+            }
 
             if showReadingProgressBar, !isDeepAnalysisPresented {
                 ReadingProgressTrack(progress: readingProgress)
@@ -555,8 +592,7 @@ struct ReaderPaneView: View {
                 aiStatus: article.detail.aiStatus,
                 aiTags: article.aiTags,
                 deepAnalysisTitle: deepTitle,
-                deepAnalysisURL: deepTitle == nil ? nil : ReaderDocumentComposer.deepAnalysisLink,
-                showsWatermark: showAIGoldFiligree
+                deepAnalysisURL: deepTitle == nil ? nil : ReaderDocumentComposer.deepAnalysisLink
             )
         )
     }
@@ -634,6 +670,60 @@ struct ReaderPaneView: View {
         )
         guard let reason = presentation.reason else { return }
         categoryReasonAlert = CategoryReasonAlert(reason: reason)
+    }
+
+    private func handleArticleExport(_ action: ArticleExportAction, article: ReaderArticle) {
+        guard action != .obsidian else {
+            prepareArticleObsidianExport(article: article)
+            return
+        }
+        isExportingArticle = true
+        Task { @MainActor in
+            defer { isExportingArticle = false }
+            do {
+                let completion = try await ArticleExportCoordinator()
+                    .perform(action, article: article)
+                if let completion {
+                    await presentArticleExportCompletion(completion)
+                }
+            } catch is CancellationError {
+                return
+            } catch {
+                articleExportAlert = .error(error.localizedDescription)
+            }
+        }
+    }
+
+    private func prepareArticleObsidianExport(article: ReaderArticle) {
+        articleExportObsidianDraft = .lastUsed(
+            articleTitle: displayTitle(for: article),
+            settingsStore: ObsidianExportSettingsStore()
+        )
+    }
+
+    private func exportArticleToObsidian(_ draft: ObsidianExportDraft, article: ReaderArticle) {
+        isExportingArticle = true
+        Task { @MainActor in
+            defer { isExportingArticle = false }
+            do {
+                let completion = try await ArticleExportCoordinator()
+                    .exportToObsidian(draft, article: article)
+                await presentArticleExportCompletion(completion)
+            } catch is CancellationError {
+                return
+            } catch {
+                articleExportAlert = .error(error.localizedDescription)
+            }
+        }
+    }
+
+    private func presentArticleExportCompletion(_ completion: ArticleExportCompletion) async {
+        switch completion.presentation {
+        case .openPrompt(let url):
+            articleExportAlert = .success(url)
+        case .notification(_, let body):
+            await ArticleExportNotificationService().notifyCopySuccess(body)
+        }
     }
 
     private func prepareDeepAnalysisObsidianExport(article: ReaderArticle) {

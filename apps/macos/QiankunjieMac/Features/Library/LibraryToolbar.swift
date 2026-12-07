@@ -54,7 +54,6 @@ struct LibraryToolbar: View {
     @Environment(\.qiankunjiePalette) private var palette
     @State private var isRefreshButtonHovered = false
     @State private var isSearchButtonHovered = false
-    @State private var isSortMenuHovered = false
     @State private var pendingBulkAction: BulkToolbarAction?
     @State private var bulkCategoryRequest: BulkCategoryRequest?
     @State private var isBulkObsidianSheetPresented = false
@@ -374,36 +373,11 @@ struct LibraryToolbar: View {
             }
             .disabled(model.articles.isEmpty)
         } label: {
-            ZStack {
-                if model.isRefreshing {
-                    ProgressView()
-                        .controlSize(.mini)
-                } else {
-                    Image(systemName: "line.3.horizontal.decrease")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(
-                            isSortMenuHovered ? palette.accentGold : palette.inkSecondary
-                        )
-                }
-            }
-            .frame(width: 28, height: 26)
-            .background {
-                RoundedRectangle(cornerRadius: QiankunjieRadius.control)
-                    .fill(isSortMenuHovered ? palette.accentSoftPill : palette.elevatedSurface)
-            }
-            .overlay {
-                RoundedRectangle(cornerRadius: QiankunjieRadius.control)
-                    .strokeBorder(isSortMenuHovered ? palette.accentBorder : palette.hairline)
-            }
-            .contentShape(Rectangle())
+            // 悬停状态留在独立的标签子视图里，避免菜单打开期间重算 Menu 内容。
+            SortMenuLabel(isRefreshing: model.isRefreshing)
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
-        .buttonStyle(QiankunjiePlainButtonStyle())
-        .onHover { hovering in
-            isSortMenuHovered = hovering
-        }
-        .animation(.easeOut(duration: 0.16), value: isSortMenuHovered)
         .help("排序与筛选")
         .accessibilityLabel("排序与筛选")
     }
@@ -810,6 +784,44 @@ struct LibraryToolbar: View {
         Task {
             await model.load(reset: reset)
         }
+    }
+}
+
+/// 排序与筛选菜单的独立标签：悬停态只影响本视图，
+/// 不会在 NSMenu 跟踪期间驱动 Menu 内容重建。
+private struct SortMenuLabel: View {
+    let isRefreshing: Bool
+    @State private var isSortMenuHovered = false
+    @Environment(\.qiankunjiePalette) private var palette
+
+    var body: some View {
+        ZStack {
+            if isRefreshing {
+                ProgressView()
+                    .controlSize(.mini)
+            } else {
+                Image(systemName: "line.3.horizontal.decrease")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(
+                        isSortMenuHovered ? palette.accentGold : palette.inkSecondary
+                    )
+            }
+        }
+        .frame(width: 28, height: 26)
+        .background {
+            RoundedRectangle(cornerRadius: QiankunjieRadius.control)
+                .fill(isSortMenuHovered ? palette.accentSoftPill : palette.elevatedSurface)
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: QiankunjieRadius.control)
+                .strokeBorder(isSortMenuHovered ? palette.accentBorder : palette.hairline)
+        }
+        .contentShape(Rectangle())
+        .onHover { hovering in
+            guard hovering != isSortMenuHovered else { return }
+            isSortMenuHovered = hovering
+        }
+        .animation(.easeOut(duration: 0.16), value: isSortMenuHovered)
     }
 }
 

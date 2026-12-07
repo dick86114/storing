@@ -88,16 +88,6 @@ struct AppearanceThemeSettingsView: View {
                         .labelsHidden()
                 }
 
-                SettingsRowDivider()
-
-                SettingsRow(
-                    title: "AI 金箔星盘暗纹与微光",
-                    subtitle: "在 AI 洞察提要卡上叠加低透明度星盘纹理。"
-                ) {
-                    Toggle("AI 金箔星盘暗纹与微光", isOn: aiFiligreeBinding)
-                        .toggleStyle(QiankunjieSwitchToggleStyle())
-                        .labelsHidden()
-                }
             }
         }
     }
@@ -127,13 +117,6 @@ struct AppearanceThemeSettingsView: View {
         Binding(
             get: { model.showReadingProgressBar },
             set: { model.setShowReadingProgressBar($0) }
-        )
-    }
-
-    private var aiFiligreeBinding: Binding<Bool> {
-        Binding(
-            get: { model.showAIGoldFiligree },
-            set: { model.setShowAIGoldFiligree($0) }
         )
     }
 }

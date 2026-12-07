@@ -16,8 +16,7 @@ struct ReaderDocumentComposerTests {
                 aiStatus: "succeeded",
                 aiTags: ["macOS", "阅读"],
                 deepAnalysisTitle: "查看完整深度解析 →",
-                deepAnalysisURL: ReaderDocumentComposer.deepAnalysisLink,
-                showsWatermark: true
+                deepAnalysisURL: ReaderDocumentComposer.deepAnalysisLink
             )
         )
 
@@ -30,7 +29,7 @@ struct ReaderDocumentComposerTests {
         #expect(html.contains("查看完整深度解析 →"))
         #expect(html.contains("qiankunjie://deep-analysis"))
         #expect(html.contains("storing-ai-card"))
-        #expect(html.contains("storing-ai-watermark"))
+        #expect(!html.contains("storing-ai-watermark"))
         #expect(html.contains("storing-ornament"))
         #expect(!html.contains("未公开"))
         #expect(!html.contains("未归档"))
@@ -38,15 +37,15 @@ struct ReaderDocumentComposerTests {
         #expect(!html.contains("无标签"))
     }
 
-    @Test func 关闭星盘暗纹时不输出水印() {
+    @Test func 提要卡不再输出星盘水印() {
         let html = ReaderDocumentComposer.headerHTML(
             .init(
                 title: "标题",
-                aiSummary: "摘要",
-                showsWatermark: false
+                aiSummary: "摘要"
             )
         )
 
+        #expect(html.contains("storing-ai-card"))
         #expect(!html.contains("storing-ai-watermark"))
     }
 

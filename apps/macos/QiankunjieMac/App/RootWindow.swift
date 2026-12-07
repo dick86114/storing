@@ -402,7 +402,6 @@ struct RootWindow: View {
             networkClient: model.readerAPIClient,
             readingActivity: readingActivity,
             showReadingProgressBar: model.settingsModel.showReadingProgressBar,
-            showAIGoldFiligree: model.settingsModel.showAIGoldFiligree,
             breadcrumbTitle: readerBreadcrumbTitle,
             inboxCount: model.libraryModel.count(for: .inbox) ?? 0,
             isFocusMode: model.isFocusMode,
@@ -593,8 +592,8 @@ struct RootWindow: View {
             },
             CommandPaletteCommand(
                 id: "settings",
-                title: "打开外观设置",
-                subtitle: "外观与主题",
+                title: "打开设置",
+                subtitle: "外观、AI 与通用设置",
                 systemImage: "gearshape",
                 shortcut: "⌘,"
             ) {

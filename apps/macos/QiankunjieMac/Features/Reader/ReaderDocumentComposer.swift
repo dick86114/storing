@@ -18,7 +18,6 @@ enum ReaderDocumentComposer {
         var aiTags: [String] = []
         var deepAnalysisTitle: String?
         var deepAnalysisURL: String?
-        var showsWatermark: Bool = true
     }
 
     static let deepAnalysisLink = "qiankunjie://deep-analysis"
@@ -68,9 +67,6 @@ enum ReaderDocumentComposer {
 
         var lines: [String] = []
         lines.append("<section class=\"storing-ai-card\">")
-        if header.showsWatermark {
-            lines.append(watermarkHTML)
-        }
         lines.append("<div class=\"storing-ai-head\">")
         lines.append("<div class=\"storing-ai-title\">✦ AI 洞察提要</div>")
         if let title = header.deepAnalysisTitle {
@@ -160,19 +156,6 @@ enum ReaderDocumentComposer {
 
     private static let ornamentHTML = """
     <div class="storing-ornament" aria-hidden="true"><span>✦</span></div>
-    """
-
-    /// 8% 不透明度的星盘暗纹，只由“AI 金箔星盘暗纹与微光”开关控制。
-    private static let watermarkHTML = """
-    <svg class="storing-ai-watermark" viewBox="0 0 120 120" aria-hidden="true">
-      <g fill="none" stroke="currentColor" stroke-width="0.7">
-        <circle cx="60" cy="60" r="52"/>
-        <circle cx="60" cy="60" r="40" stroke-dasharray="2 4"/>
-        <circle cx="60" cy="60" r="24"/>
-        <path d="M60 4v112M4 60h112M20 20l80 80M100 20l-80 80"/>
-      </g>
-      <path d="M60 30l5 25 25 5-25 5-5 25-5-25-25-5 25-5z" fill="currentColor"/>
-    </svg>
     """
 
     static func escape(_ text: String) -> String {

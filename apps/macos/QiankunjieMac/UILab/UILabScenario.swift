@@ -261,8 +261,8 @@ struct UILabRootView: View {
                         ),
                         CommandPaletteCommand(
                             id: "settings",
-                            title: "打开外观设置",
-                            subtitle: "外观与主题",
+                            title: "打开设置",
+                            subtitle: "外观、AI 与通用设置",
                             systemImage: "gearshape",
                             shortcut: "⌘,",
                             action: {}
