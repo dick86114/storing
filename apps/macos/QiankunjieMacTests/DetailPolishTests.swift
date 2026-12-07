@@ -27,21 +27,46 @@ struct DetailPolishTests {
         #expect(source.contains("排序与筛选"))
     }
 
-    @Test func 详情区尊重顶栏安全区并关闭滚动口袋() throws {
+    @Test func 详情区顶格铺满并用自绘顶栏取代原生安全区() throws {
         let root = try 源码("App/RootWindow.swift")
         let list = try 源码("Features/Library/CompactArticleListView.swift")
         let thinScroll = try 源码("Features/Library/ThinScrollView.swift")
 
-        // 列表/阅读区不再侵入 52pt 顶栏安全区：否则滚动视图会盖住表头按钮。
-        // 只保留侧栏一处 ignoresSafeArea，详情区必须尊重顶栏安全区。
+        // 侧栏、详情区与两栏外壳都顶格铺满窗口，自绘 47/48pt 顶栏取代
+        // 原生约 52pt 的标题栏安全区，彻底去掉列表与阅读器上方的大留白。
         let ignores = root.components(
             separatedBy: ".ignoresSafeArea(.container, edges: .top)"
         ).count - 1
-        #expect(ignores == 1)
-        #expect(root.contains("尊重窗口 52pt 顶栏安全区"))
+        #expect(ignores >= 4)
+        // 原生侧栏按钮修饰符必须挂在 NavigationSplitView 内部子视图上才生效。
+        #expect(root.contains(".toolbar(removing: .sidebarToggle)"))
+        #expect(root.contains(".toolbarBackgroundVisibility(.hidden, for: .windowToolbar)"))
+        #expect(!root.contains(".toolbar(.hidden, for: .windowToolbar)"))
+        #expect(!root.contains("尊重窗口 52pt 顶栏安全区"))
         #expect(root.contains("MainWindowSizer"))
         #expect(list.contains("ThinScrollView"))
+        #expect(list.contains(".clipped()"))
         #expect(thinScroll.contains(".scrollEdgeEffectHidden(true, for: .top)"))
+    }
+
+    @Test func 交通灯避让随侧栏收展与两栏布局动态恢复() throws {
+        let root = try 源码("App/RootWindow.swift")
+        let sidebar = try 源码("App/SidebarView.swift")
+        let libraryToolbar = try 源码("Features/Library/LibraryToolbar.swift")
+        let readerToolbar = try 源码("Features/Reader/ReaderToolbar.swift")
+
+        #expect(root.contains("listColumnNeedsTrafficLightClearance"))
+        #expect(root.contains("detailColumnNeedsTrafficLightClearance"))
+        #expect(root.contains("isSidebarCollapsed"))
+        #expect(libraryToolbar.contains("showsTrafficLightClearance ? 78"))
+        #expect(readerToolbar.contains("showsTrafficLightClearance ? 78"))
+        // 侧栏顶部为交通灯留出 44pt 呼吸区，品牌行再下移。
+        #expect(sidebar.contains(".frame(height: 44)"))
+        #expect(sidebar.contains(".padding(.top, 10)"))
+        // 阅读器只留中间空白为拖拽区，不再让拖拽层盖住按钮。
+        let dragAreas = readerToolbar.components(separatedBy: "MainWindowDragArea()").count - 1
+        #expect(dragAreas == 1)
+        #expect(readerToolbar.contains(".background(palette.canvasBackground)"))
     }
 
     @Test func 阅读器分段控件紧邻收藏按钮并右对齐() throws {

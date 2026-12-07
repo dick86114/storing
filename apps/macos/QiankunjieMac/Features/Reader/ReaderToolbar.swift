@@ -38,7 +38,7 @@ struct ReaderToolbar: View {
             if let onShowSidebar {
                 Button(action: onShowSidebar) {
                     Image(systemName: "sidebar.left")
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(palette.inkSecondary)
                         .frame(width: 26, height: 26)
                         .contentShape(Rectangle())
@@ -73,7 +73,10 @@ struct ReaderToolbar: View {
                 .layoutPriority(1)
                 .help(breadcrumb)
 
-            Spacer(minLength: 12)
+            // 只有中间空白区可拖动窗口，避免拖拽层盖住收藏、归档与更多菜单的点击。
+            Color.clear
+                .frame(minWidth: 12, maxWidth: .infinity, maxHeight: .infinity)
+                .background(MainWindowDragArea())
 
             if showsReadingControls {
                 segmentedControl
@@ -95,10 +98,7 @@ struct ReaderToolbar: View {
         .padding(.leading, showsTrafficLightClearance ? 78 : 14)
         .padding(.trailing, 14)
         .frame(height: 48)
-        .background {
-            palette.canvasBackground
-            MainWindowDragArea()
-        }
+        .background(palette.canvasBackground)
         .overlay(alignment: .bottom) {
             Rectangle()
                 .fill(palette.hairline)

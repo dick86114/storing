@@ -62,7 +62,7 @@ struct SettingsView: View {
             if let onShowSidebar {
                 Button(action: onShowSidebar) {
                     Image(systemName: "sidebar.left")
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(palette.inkSecondary)
                         .frame(width: 26, height: 26)
                         .contentShape(Rectangle())
@@ -91,7 +91,7 @@ struct SettingsView: View {
         }
         .padding(.leading, showsTrafficLightClearance ? 78 : 22)
         .padding(.trailing, 22)
-        .padding(.top, 18)
+        .padding(.top, 20)
         .padding(.bottom, 12)
         .background(MainWindowDragArea())
     }

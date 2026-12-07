@@ -144,14 +144,24 @@ struct RootWindow: View {
         sidebarVisibility == .detailOnly || model.isFocusMode
     }
 
-    /// 详情与列表内容现在系统地避开 52pt 顶栏安全区，交通灯只落在
-    /// 侧栏品牌头和窗口顶缘的空白区，不需要再额外加横向安全内边距。
+    /// 详情区已顶格铺满窗口，交通灯只可能盖住最左栏：
+    /// 侧栏收起时是列表（或两栏模式下的列表），专注模式与两栏收窄后则是阅读/设置区。
     private var listColumnNeedsTrafficLightClearance: Bool {
-        false
+        if case .listDetail = layout {
+            return !isSidebarCollapsed
+        }
+        return isSidebarCollapsed && !model.isFocusMode
     }
 
     private var detailColumnNeedsTrafficLightClearance: Bool {
-        false
+        switch layout {
+        case .listDetail:
+            return isSidebarCollapsed
+        case .settings:
+            return isSidebarCollapsed
+        case .threeColumns:
+            return model.isFocusMode
+        }
     }
 
     private var sidebarRevealHandler: (() -> Void)? {
@@ -172,6 +182,8 @@ struct RootWindow: View {
             )
             .ignoresSafeArea(.container, edges: .top)
             .navigationSplitViewColumnWidth(min: 196, ideal: 220, max: 260)
+            .toolbar(removing: .sidebarToggle)
+            .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         } detail: {
             Group {
                 if layout == .settings {
@@ -180,11 +192,13 @@ struct RootWindow: View {
                     libraryWorkspace
                 }
             }
-            // 详情区必须尊重窗口 52pt 顶栏安全区：列表的滚动视图一旦伸到
-            // 标题栏下方，就会盖住搜索/筛选等表头控件并吞掉点击。
+            // 顶格铺满窗口：自绘 47/48pt 顶栏取代原生标题栏安全区，
+            // 避免列表与阅读器上方出现约 52pt 的空白带。
+            .ignoresSafeArea(.container, edges: .top)
+            .toolbar(removing: .sidebarToggle)
+            .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         }
         .navigationSplitViewStyle(.automatic)
-        .toolbar(removing: .sidebarToggle)
     }
 
     /// 两栏外壳的详情区，再拆分出资料库列表和阅读栏。
@@ -211,11 +225,16 @@ struct RootWindow: View {
     private var listDetailShell: some View {
         NavigationSplitView(columnVisibility: $sidebarVisibility) {
             listColumn
+                .ignoresSafeArea(.container, edges: .top)
+                .toolbar(removing: .sidebarToggle)
+                .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         } detail: {
             workspaceDetail
+                .ignoresSafeArea(.container, edges: .top)
+                .toolbar(removing: .sidebarToggle)
+                .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         }
         .navigationSplitViewStyle(.automatic)
-        .toolbar(removing: .sidebarToggle)
     }
 
     private func toggleSidebar() {

@@ -201,6 +201,8 @@ struct CompactArticleListView: View {
                 .statusToast(message: $resultToast)
         }
         .background(palette.listBackground)
+        // 顶栏下方自带滚动边缘遮蔽，这里再裁切一次防止滚动内容渗入顶栏。
+        .clipped()
         .onChange(of: model.bulkResult) { _, result in
             guard let result else { return }
             // 成功（含跳过）用弱提醒；有失败/异常时保留结果，交给下面的弹窗。

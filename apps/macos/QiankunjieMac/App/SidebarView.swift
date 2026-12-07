@@ -106,9 +106,9 @@ struct SidebarView: View {
 
             Button(action: onToggleSidebar) {
                 Image(systemName: "sidebar.left")
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(palette.inkMuted)
-                    .frame(width: 24, height: 24)
+                    .frame(width: 26, height: 26)
                     .contentShape(Rectangle())
             }
             .buttonStyle(QiankunjiePlainButtonStyle())
@@ -116,7 +116,7 @@ struct SidebarView: View {
             .accessibilityLabel("隐藏侧栏")
         }
         .padding(.horizontal, 12)
-        .frame(height: 36)
+        .frame(height: 44)
         .background(MainWindowDragArea())
     }
 
@@ -144,8 +144,8 @@ struct SidebarView: View {
             topCollectButton
         }
         .padding(.horizontal, 16)
-        .padding(.top, 2)
-        .padding(.bottom, 10)
+        .padding(.top, 10)
+        .padding(.bottom, 12)
         .background(MainWindowDragArea())
     }
 

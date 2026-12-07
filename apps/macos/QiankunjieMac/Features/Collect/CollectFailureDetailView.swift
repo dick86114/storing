@@ -268,7 +268,7 @@ struct CollectFailureDetailView: View {
             if let onShowSidebar {
                 Button(action: onShowSidebar) {
                     Image(systemName: "sidebar.left")
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(palette.inkSecondary)
                         .frame(width: 26, height: 26)
                         .contentShape(Rectangle())
