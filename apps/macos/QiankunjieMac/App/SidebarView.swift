@@ -18,7 +18,6 @@ struct SidebarView: View {
     @Environment(\.qiankunjiePalette) private var palette
     @Environment(\.colorScheme) private var colorScheme
     @State private var showsAccountMenu = false
-    @State private var showsCollectPopover = false
     @State private var isArchiveCategoriesExpanded = true
 
     var body: some View {
@@ -67,9 +66,6 @@ struct SidebarView: View {
             }
             .ignoresSafeArea()
         }
-        .onReceive(NotificationCenter.default.publisher(for: .qiankunjieOpenCollect)) { _ in
-            showsCollectPopover = true
-        }
     }
 
     private var managementDestinations: [AppDestination] {
@@ -108,7 +104,7 @@ struct SidebarView: View {
     /// 顶部品牌行右侧的轻量采集入口，点击立即弹出，不做人为延迟或脉冲动画。
     private var topCollectButton: some View {
         Button {
-            showsCollectPopover = true
+            NotificationCenter.default.post(name: .qiankunjieOpenCollect, object: nil)
         } label: {
             Image(systemName: "plus")
                 .font(.system(size: 12.5, weight: .semibold))
@@ -133,18 +129,6 @@ struct SidebarView: View {
         .buttonStyle(QiankunjiePlainButtonStyle())
         .help("采集（⌥⌘S）")
         .accessibilityLabel("采集")
-        .popover(isPresented: $showsCollectPopover) {
-            CollectQuickPopoverView(
-                model: model.collectModel,
-                onRequestLogin: {
-                    showsCollectPopover = false
-                    model.presentLogin()
-                },
-                onFinished: {
-                    showsCollectPopover = false
-                }
-            )
-        }
     }
 
     // MARK: - Navigation

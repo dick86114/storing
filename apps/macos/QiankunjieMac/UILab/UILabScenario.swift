@@ -210,33 +210,26 @@ struct UILabRootView: View {
                     showsDeepAnalysisReport: true
                 )
             case .collect:
-                CollectQuickPopoverView(model: UILabFixtures.collectModel)
+                QuickCollectCard(
+                    model: UILabFixtures.collectModel,
+                    authModel: UILabFixtures.authModel,
+                    readsSystemClipboard: false,
+                    initialURL: "https://mp.weixin.qq.com/s/uilab-collect"
+                )
             case .tasks:
                 tasks
             case .settings:
-                SettingsGeneralView(
-                    model: UILabFixtures.appModel.settingsModel,
-                    shortcutSettings: UILabFixtures.appModel.shortcutSettings,
+                SettingsView(
+                    model: UILabFixtures.appModel,
                     menuBarController: nil,
-                    isAuthenticated: true,
                     onLogin: {},
-                    readerArticleCache: UILabFixtures.appModel.readerArticleCache,
-                    readerWebCache: UILabFixtures.appModel.readerWebCache,
-                    updateService: UILabFixtures.updateService,
-                    updateDefaults: UILabFixtures.preferences
+                    updateCheckRequestID: 0
                 )
             case .aiSettings:
                 AiSettingsView(previewModel: UILabFixtures.aiSettingsModel)
             case .update:
-                SettingsGeneralView(
-                    model: UILabFixtures.appModel.settingsModel,
-                    shortcutSettings: UILabFixtures.appModel.shortcutSettings,
-                    menuBarController: nil,
-                    isAuthenticated: true,
-                    onLogin: {},
+                UpdateAndAboutSettingsPanel(
                     updateCheckRequestID: 1,
-                    readerArticleCache: UILabFixtures.appModel.readerArticleCache,
-                    readerWebCache: UILabFixtures.appModel.readerWebCache,
                     updateService: UILabFixtures.updateService,
                     updateDefaults: UILabFixtures.preferences
                 )

@@ -210,9 +210,18 @@ struct AppModelTests {
         #expect(AppDestination.collectHistory.selectedSystemImage(isSelected: true) == "clock.fill")
     }
 
-    @Test func 普通设置按固定顺序提供左右工作台菜单() {
-        #expect(SettingsTool.allCases == [.general, .aiModel, .myMCP, .resetPassword])
-        #expect(SettingsTool.allCases.map(\.title) == ["通用", "AI 模型", "我的 MCP", "重置密码"])
+    @Test func 普通设置按固定顺序提供横排标签页() {
+        #expect(
+            SettingsTool.allCases == [
+                .appearance, .general, .aiModel, .categories, .sync, .update,
+            ]
+        )
+        #expect(
+            SettingsTool.allCases.map(\.title) == [
+                "外观与主题", "通用与快捷键", "AI 模型与整理",
+                "分类管理", "同步与缓存", "更新与关于",
+            ]
+        )
     }
 
     @Test func 管理员设置按固定顺序提供用户与MCP管理() {

@@ -30,6 +30,7 @@ extension QuickCollectPresenting {
 final class QuickCollectPanel: NSPanel, QuickCollectPresenting {
     let model: CollectModel
     let authModel: AuthModel?
+    let settingsModel: SettingsModel?
     let onAuthenticated: @MainActor () -> Void
     private var onOpenMainWindow: @MainActor () -> Void
     private var onInputFocusChange: @MainActor (Bool) -> Void = { _ in }
@@ -48,16 +49,18 @@ final class QuickCollectPanel: NSPanel, QuickCollectPresenting {
     init(
         model: CollectModel,
         authModel: AuthModel? = nil,
+        settingsModel: SettingsModel? = nil,
         onAuthenticated: @escaping @MainActor () -> Void = {},
         onOpenMainWindow: @escaping @MainActor () -> Void
     ) {
         self.model = model
         self.authModel = authModel
+        self.settingsModel = settingsModel
         self.onAuthenticated = onAuthenticated
         self.onOpenMainWindow = onOpenMainWindow
 
         super.init(
-            contentRect: NSRect(x: 0, y: 0, width: 420, height: 420),
+            contentRect: NSRect(x: 0, y: 0, width: 490, height: 356),
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
@@ -73,6 +76,7 @@ final class QuickCollectPanel: NSPanel, QuickCollectPresenting {
         isOpaque = false
         backgroundColor = .clear
         hasShadow = true
+        alphaValue = 1
         self.onInputFocusChange = { [weak self] isFocused in
             self?.handleInputFocusChange(isFocused)
         }
@@ -81,12 +85,16 @@ final class QuickCollectPanel: NSPanel, QuickCollectPresenting {
             onOpenMainWindow()
         }
         contentView = NSHostingController(
-            rootView: QuickCollectView(
+            rootView: QuickCollectPanelContent(
                 model: model,
                 authModel: authModel,
+                settingsModel: settingsModel,
                 onAuthenticated: onAuthenticated,
                 onOpenMainWindow: self.onOpenMainWindow,
-                onInputFocusChange: self.onInputFocusChange
+                onInputFocusChange: self.onInputFocusChange,
+                onFinished: { [weak self] in
+                    self?.dismiss()
+                }
             )
         ).view
     }
@@ -94,6 +102,7 @@ final class QuickCollectPanel: NSPanel, QuickCollectPresenting {
     func present(from statusBarButton: NSStatusBarButton?) {
         statusItemPressStartedVisible = nil
         isInputFocused = false
+        alphaValue = 1
         if let statusBarButton,
             let buttonFrame = statusBarButton.window?.convertToScreen(
                 statusBarButton.convert(statusBarButton.bounds, to: nil)
@@ -104,7 +113,7 @@ final class QuickCollectPanel: NSPanel, QuickCollectPresenting {
                 y: buttonFrame.minY - frame.height
             )
             setFrameOrigin(origin)
-        } else if frame.origin == .zero {
+        } else if frame.origin == .zero || !NSScreen.screens.contains(where: { $0.frame.contains(frame.origin) }) {
             center()
         }
         orderFrontRegardless()
@@ -116,7 +125,16 @@ final class QuickCollectPanel: NSPanel, QuickCollectPresenting {
         isInputFocused = false
         removeOutsideClickMonitor()
         guard isVisible else { return }
-        orderOut(nil)
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.12
+            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            animator().alphaValue = 0
+        } completionHandler: { [weak self] in
+            MainActor.assumeIsolated {
+                self?.orderOut(nil)
+                self?.alphaValue = 1
+            }
+        }
     }
 
     func toggleFromStatusItem(_ statusBarButton: NSStatusBarButton?) {
@@ -280,204 +298,440 @@ final class QuickCollectFormState {
     }
 }
 
-/// 快速采集弹窗内容（菜单栏图标、全局快捷键、主窗口 + 按钮共用）。
-struct QuickCollectView: View {
+/// 面板与弹窗共用的主题容器：菜单栏面板不在主窗口环境里，
+/// 必须显式同步主题与深浅色，否则会和主窗口脱节。
+struct QuickCollectPanelContent: View {
     @Bindable var model: CollectModel
     let authModel: AuthModel?
+    let settingsModel: SettingsModel?
     let onAuthenticated: @MainActor () -> Void
     let onOpenMainWindow: @MainActor () -> Void
     let onInputFocusChange: @MainActor (Bool) -> Void
-    @State private var form = QuickCollectFormState()
-    @State private var isLoginPresented = false
-    @FocusState private var isURLFocused: Bool
-    @Environment(\.colorScheme) private var colorScheme
+    let onFinished: @MainActor () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Text("快速采集")
-                    .qiankunjieFont(.headlineSmall)
-                    .foregroundStyle(QiankunjieColors.onBackground(for: colorScheme))
-                Spacer()
-                Button {
-                    onOpenMainWindow()
-                } label: {
-                    Label("打开主窗口", systemImage: "macwindow")
-                }
-            }
-
-            if model.userID == nil {
-                loginPrompt {
-                    isLoginPresented = true
+        Group {
+            if let settingsModel {
+                QiankunjieTheme(
+                    style: settingsModel.themeStyle,
+                    colorScheme: settingsModel.resolvedColorScheme
+                ) {
+                    card
+                        .preferredColorScheme(settingsModel.resolvedColorScheme)
                 }
             } else {
-                collectForm
-            }
-
-            Divider()
-
-            recentJob
-        }
-        .padding(18)
-        .frame(width: 420, height: 420)
-        .background(QiankunjieColors.background(for: colorScheme))
-        .clipShape(RoundedRectangle(cornerRadius: QiankunjieRadius.card, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: QiankunjieRadius.card, style: .continuous)
-                .strokeBorder(QiankunjieColors.outline(for: colorScheme))
-        }
-        .overlay {
-            if isLoginPresented, let authModel {
-                ZStack {
-                    Rectangle()
-                        .fill(.black.opacity(0.46))
-                        .contentShape(Rectangle())
-                        .onTapGesture { isLoginPresented = false }
-
-                    LoginView(
-                        authModel: authModel,
-                        onAuthenticated: {
-                            if let userID = authModel.user?.id {
-                                model.prepareUser(userID: userID)
-                            }
-                            onAuthenticated()
-                            isLoginPresented = false
-                            Task { await submitSavedURL() }
-                        },
-                        onCancel: { isLoginPresented = false }
-                    )
-                    .onTapGesture {}
-                }
-                .transition(.opacity)
+                card
             }
         }
     }
 
-    private func loginPrompt(onLogin: @escaping () -> Void) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Label("登录后才能采集网页", systemImage: "person.badge.key")
-                .qiankunjieFont(.titleMedium)
-                .foregroundStyle(QiankunjieColors.onBackground(for: colorScheme))
-            Button {
-                onLogin()
-            } label: {
-                Label("登录后继续采集", systemImage: "person.badge.key")
+    private var card: some View {
+        QuickCollectCard(
+            model: model,
+            authModel: authModel,
+            onAuthenticated: onAuthenticated,
+            onOpenMainWindow: onOpenMainWindow,
+            onInputFocusChange: onInputFocusChange,
+            onFinished: onFinished
+        )
+    }
+}
+
+/// 统一快速采集浮窗：主窗口 `+`、菜单栏与全局快捷键共用。
+struct QuickCollectCard: View {
+    @Bindable var model: CollectModel
+    let authModel: AuthModel?
+    var onAuthenticated: @MainActor () -> Void = {}
+    var onRequestLogin: (@MainActor () -> Void)?
+    var onOpenMainWindow: @MainActor () -> Void = {}
+    var onInputFocusChange: @MainActor (Bool) -> Void = { _ in }
+    var onFinished: @MainActor () -> Void = {}
+    /// UI Lab 等固定场景关闭真实剪贴板读取，避免依赖用户数据。
+    var readsSystemClipboard = true
+    var initialURL = ""
+    @State private var form = QuickCollectFormState()
+    @State private var isLoginPresented = false
+    @State private var clipboardLink: String?
+    @State private var didDismissClipboardBanner = false
+    @State private var localErrorMessage: String?
+    @FocusState private var isURLFocused: Bool
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.qiankunjiePalette) private var palette
+
+    var body: some View {
+        ZStack {
+            GlassSurface(role: .chrome, cornerRadius: QiankunjieRadius.sheet) {
+                VStack(alignment: .leading, spacing: 13) {
+                    header
+
+                    if model.userID == nil {
+                        loginPrompt
+                    } else {
+                        collectForm
+                    }
+                }
+                .padding(18)
             }
-            .buttonStyle(.borderedProminent)
-            Text("登录成功后会自动提交当前链接。")
-                .qiankunjieFont(.bodyMedium)
-                .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+
+            if isLoginPresented, let authModel {
+                loginOverlay(authModel: authModel)
+            }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(width: 490)
+        .task {
+            if form.urlDraft.isEmpty, !initialURL.isEmpty {
+                form.editingChanged(initialURL)
+            }
+            refreshClipboardLink()
+        }
+        .onChange(of: model.userID) {
+            refreshClipboardLink()
+        }
+        .onChange(of: isURLFocused) { _, isFocused in
+            onInputFocusChange(isFocused)
+        }
+    }
+
+    private var header: some View {
+        HStack(spacing: 8) {
+            QiankunjieSeal(size: 22)
+
+            Text("乾坤戒 · 收纳入戒")
+                .qiankunjieFont(.listTitle)
+                .foregroundStyle(palette.inkPrimary)
+
+            Spacer(minLength: 8)
+
+            Text("⌥⌘S")
+                .qiankunjieFont(.metaCaption)
+                .monospaced()
+                .foregroundStyle(palette.inkMuted)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(palette.subtleFill, in: Capsule())
+        }
     }
 
     private var collectForm: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            TextField(
-                "粘贴公开网页链接",
-                text: Binding(
-                    get: { form.urlDraft },
-                    set: form.editingChanged
-                )
-            )
-            .textFieldStyle(.roundedBorder)
-            .focused($isURLFocused)
-            .autocorrectionDisabled()
-            .disabled(model.isSubmitting)
-            .accessibilityLabel("网页链接")
-            .onChange(of: isURLFocused) { _, isFocused in
-                onInputFocusChange(isFocused)
+        VStack(alignment: .leading, spacing: 11) {
+            if let clipboardLink, !didDismissClipboardBanner,
+               form.trimmedURL != clipboardLink {
+                clipboardBanner(clipboardLink)
             }
 
-            HStack {
-                if model.isSubmitting {
-                    Button {
-                        model.cancelSubmission()
-                    } label: {
-                        Label("取消提交", systemImage: "xmark.circle")
-                    }
-                } else {
-                    Button {
-                        form.readSystemPasteboard(NSPasteboard.general)
-                    } label: {
-                        Label("读取剪贴板", systemImage: "doc.on.clipboard")
-                    }
-                }
+            urlField
 
-                Spacer()
+            if let previewURL = validatedDraftURL {
+                linkPreview(url: previewURL)
+            }
+
+            errorMessage
+
+            HStack(spacing: 10) {
+                Button {
+                    refreshClipboardLink()
+                    if let clipboardLink {
+                        form.editingChanged(clipboardLink)
+                        isURLFocused = true
+                    }
+                } label: {
+                    Label("剪贴板", systemImage: "doc.on.clipboard")
+                        .qiankunjieFont(.metaCaption)
+                }
+                .buttonStyle(.borderless)
+                .foregroundStyle(palette.inkMuted)
+                .help("读取剪贴板链接")
+
+                Spacer(minLength: 0)
 
                 Button(action: submit) {
                     HStack(spacing: 6) {
                         if model.isSubmitting {
                             ProgressView()
                                 .controlSize(.small)
-                        } else {
-                            Image(systemName: "plus.rectangle.on.rectangle")
+                                .tint(palette.onAccentGold)
                         }
-                        Text(model.isSubmitting ? "正在提交" : "采集")
+                        Text(model.isSubmitting ? "正在提交" : "收纳入戒 ↩")
+                            .qiankunjieFont(.uiBody)
+                            .fontWeight(.semibold)
                     }
+                    .foregroundStyle(palette.onAccentGold)
+                    .padding(.horizontal, 14)
+                    .frame(height: 32)
+                    .background(
+                        canSubmit ? palette.accentGold : palette.accentGold.opacity(0.4),
+                        in: RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
+                    )
+                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.borderedProminent)
-                .disabled(!form.canSubmit || model.isSubmitting)
+                .buttonStyle(QiankunjiePlainButtonStyle())
+                .disabled(!canSubmit)
+                .help("提交采集（回车）")
+            }
+        }
+    }
+
+    private var urlField: some View {
+        HStack(spacing: 9) {
+            Image(systemName: "link")
+                .font(.system(size: 12.5, weight: .medium))
+                .foregroundStyle(isURLFocused ? palette.accentGold : palette.inkMuted)
+                .frame(width: 15)
+
+            TextField(
+                "粘贴公开网页链接",
+                text: Binding(
+                    get: { form.urlDraft },
+                    set: { value in
+                        form.editingChanged(value)
+                        localErrorMessage = nil
+                    }
+                )
+            )
+            .textFieldStyle(.plain)
+            .qiankunjieFont(.uiBody)
+            .focused($isURLFocused)
+            .autocorrectionDisabled()
+            .disabled(model.isSubmitting)
+            .accessibilityLabel("网页链接")
+            .onSubmit(submit)
+
+            if model.isSubmitting {
+                Button("取消", action: model.cancelSubmission)
+                    .buttonStyle(.borderless)
+                    .qiankunjieFont(.metaCaption)
+            } else if !form.urlDraft.isEmpty {
+                Button {
+                    form.editingChanged("")
+                    isURLFocused = true
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(palette.inkMuted)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("清除链接")
+            }
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 42)
+        .background(palette.subtleFill)
+        .clipShape(RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
+                .strokeBorder(
+                    isURLFocused ? palette.accentBorder : palette.hairlineStrong,
+                    lineWidth: isURLFocused ? 1.2 : 1
+                )
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { isURLFocused = true }
+    }
+
+    private func clipboardBanner(_ link: String) -> some View {
+        HStack(spacing: 9) {
+            Image(systemName: "sparkles")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(palette.accentGold)
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text("剪贴板里有可采集的链接")
+                    .qiankunjieFont(.metaCaption)
+                    .foregroundStyle(palette.inkSecondary)
+                Text(displayHost(for: link) ?? link)
+                    .qiankunjieFont(.metaCaption)
+                    .foregroundStyle(palette.inkMuted)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
             }
 
-            errorMessages
+            Spacer(minLength: 8)
+
+            Text("点击填入")
+                .qiankunjieFont(.metaCaption)
+                .foregroundStyle(palette.accentGold)
+
+            Button {
+                didDismissClipboardBanner = true
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(palette.inkMuted)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("忽略剪贴板链接")
+        }
+        .padding(.horizontal, 11)
+        .padding(.vertical, 8)
+        .background(palette.accentSoftPill.opacity(0.7))
+        .clipShape(RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
+                .strokeBorder(palette.accentBorder)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            form.editingChanged(link)
+            isURLFocused = true
+        }
+    }
+
+    private func linkPreview(url: URL) -> some View {
+        HStack(spacing: 10) {
+            ZStack {
+                RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
+                    .fill(palette.aiGlowWash)
+                BrandAssetName.qiankunjieMark.image
+                    .resizable()
+                    .renderingMode(.template)
+                    .aspectRatio(contentMode: .fit)
+                    .padding(9)
+                    .foregroundStyle(palette.accentGold)
+            }
+            .frame(width: 42, height: 42)
+            .overlay {
+                RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
+                    .strokeBorder(palette.accentBorder.opacity(0.6))
+            }
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(displayHost(for: url.absoluteString) ?? url.absoluteString)
+                    .qiankunjieFont(.uiBody)
+                    .foregroundStyle(palette.inkPrimary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+
+                HStack(spacing: 5) {
+                    Circle()
+                        .fill(palette.accentJade)
+                        .frame(width: 5, height: 5)
+                    Text(channelLabel(for: url))
+                        .qiankunjieFont(.metaCaption)
+                        .foregroundStyle(palette.inkMuted)
+                }
+            }
+
+            Spacer(minLength: 0)
+        }
+        .padding(9)
+        .background(palette.elevatedSurface.opacity(0.7))
+        .clipShape(RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
+                .strokeBorder(palette.hairline)
         }
     }
 
     @ViewBuilder
-    private var errorMessages: some View {
-        if let message = model.inputErrorMessage ?? model.submitErrorMessage {
+    private var errorMessage: some View {
+        if let message = localErrorMessage ?? model.inputErrorMessage ?? model.submitErrorMessage {
             Text(message)
-                .qiankunjieFont(.bodyMedium)
-                .foregroundStyle(
-                    colorScheme == .dark
-                        ? QiankunjieColors.darkError
-                        : QiankunjieColors.lightError
-                )
+                .qiankunjieFont(.metaCaption)
+                .foregroundStyle(palette.semanticError)
+                .lineLimit(2)
         }
     }
 
-    private var recentJob: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("最近任务")
-                .qiankunjieFont(.labelMedium)
-                .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+    private var loginPrompt: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label("登录后才能采集网页", systemImage: "person.badge.key")
+                .qiankunjieFont(.uiBody)
+                .foregroundStyle(palette.inkSecondary)
 
-            if let job = model.currentJob {
-                CollectJobRow(job: job, isMutating: false)
-            } else {
-                Text("暂无任务")
-                    .qiankunjieFont(.bodyMedium)
-                    .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+            Button {
+                if authModel != nil {
+                    isLoginPresented = true
+                } else if let onRequestLogin {
+                    onFinished()
+                    onRequestLogin()
+                }
+            } label: {
+                Label("登录后继续采集", systemImage: "person.badge.key")
             }
+            .buttonStyle(.borderedProminent)
+            .tint(palette.accentGold)
+
+            Text("登录成功后会自动提交当前链接。")
+                .qiankunjieFont(.metaCaption)
+                .foregroundStyle(palette.inkMuted)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func loginOverlay(authModel: AuthModel) -> some View {
+        ZStack {
+            Rectangle()
+                .fill(.black.opacity(0.46))
+                .contentShape(Rectangle())
+                .onTapGesture { isLoginPresented = false }
+
+            LoginView(
+                authModel: authModel,
+                onAuthenticated: {
+                    if let userID = authModel.user?.id {
+                        model.prepareUser(userID: userID)
+                    }
+                    onAuthenticated()
+                    isLoginPresented = false
+                    Task { await submitSavedURLIfNeeded() }
+                },
+                onCancel: { isLoginPresented = false }
+            )
+            .onTapGesture {}
+        }
+        .clipShape(RoundedRectangle(cornerRadius: QiankunjieRadius.sheet, style: .continuous))
+        .transition(.opacity)
+    }
+
+    private var validatedDraftURL: URL? {
+        guard let url = try? CollectUrlValidator.validate(form.trimmedURL) else { return nil }
+        return url
+    }
+
+    private var canSubmit: Bool {
+        validatedDraftURL != nil && !model.isSubmitting
     }
 
     private func submit() {
-        guard form.canSubmit, !model.isSubmitting else { return }
-
-        let url = form.confirmedURL
-        Task {
-            await model.submit(url)
-            if model.submitErrorMessage == "登录已失效，请重新登录" {
-                isLoginPresented = true
+        guard let url = validatedDraftURL, !model.isSubmitting else {
+            if !form.trimmedURL.isEmpty {
+                localErrorMessage = "请输入可公开访问的 HTTP(S) 链接"
             }
-            if model.submitErrorMessage == nil {
-                form.urlDraft = ""
-                form.confirmedURL = ""
-            }
+            return
         }
+
+        let value = url.absoluteString
+        form.confirmSubmission()
+        localErrorMessage = nil
+        // 提交本身可能等待后台采集完成；这里不阻塞浮窗，立即让面板淡出。
+        Task { await model.submit(value) }
+        form.editingChanged("")
+        onFinished()
     }
 
-    private func submitSavedURL() async {
-        guard form.canSubmit else { return }
-        let url = form.confirmedURL
-        await model.submit(url)
-        if model.submitErrorMessage == nil {
-            form.urlDraft = ""
-            form.confirmedURL = ""
+    private func submitSavedURLIfNeeded() async {
+        guard let url = validatedDraftURL else { return }
+        let value = url.absoluteString
+        form.editingChanged("")
+        await model.submit(value)
+    }
+
+    private func refreshClipboardLink() {
+        guard readsSystemClipboard, model.userID != nil, !model.isSubmitting else { return }
+        guard let value = NSPasteboard.general.string(forType: .string) else { return }
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard (try? CollectUrlValidator.validate(trimmed)) != nil else { return }
+        clipboardLink = trimmed
+        didDismissClipboardBanner = false
+    }
+
+    private func displayHost(for link: String) -> String? {
+        URL(string: link.trimmingCharacters(in: .whitespacesAndNewlines))?.host
+    }
+
+    private func channelLabel(for url: URL) -> String {
+        if url.host?.lowercased().contains("mp.weixin.qq.com") == true {
+            return "微信专用正文通道"
         }
+        return "SingleFile 完整镜像"
     }
 }

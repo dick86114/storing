@@ -99,37 +99,45 @@ enum AppDestination: String, CaseIterable, Hashable, Sendable {
 }
 
 enum SettingsTool: String, CaseIterable, Hashable, Identifiable, Sendable {
+    case appearance
     case general
     case aiModel
-    case myMCP
-    case resetPassword
+    case categories
+    case sync
+    case update
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .general: "通用"
-        case .aiModel: "AI 模型"
-        case .myMCP: "我的 MCP"
-        case .resetPassword: "重置密码"
+        case .appearance: "外观与主题"
+        case .general: "通用与快捷键"
+        case .aiModel: "AI 模型与整理"
+        case .categories: "分类管理"
+        case .sync: "同步与缓存"
+        case .update: "更新与关于"
         }
     }
 
     var systemImage: String {
         switch self {
-        case .general: "switch.2"
+        case .appearance: "paintpalette"
+        case .general: "keyboard"
         case .aiModel: "sparkles"
-        case .myMCP: "point.3.connected.trianglepath.dotted"
-        case .resetPassword: "lock.rotation"
+        case .categories: "square.grid.2x2"
+        case .sync: "arrow.triangle.2.circlepath.icloud"
+        case .update: "arrow.down.circle"
         }
     }
 
     var subtitle: String {
         switch self {
-        case .general: "偏好、更新与账号"
-        case .aiModel: "模型配置与生成任务"
-        case .myMCP: "连接、密钥与调用"
-        case .resetPassword: "账号密码安全"
+        case .appearance: "双主题、明暗与质感"
+        case .general: "快捷键、采集与账号"
+        case .aiModel: "模型、整理与 MCP"
+        case .categories: "归档分类与规则"
+        case .sync: "缓存、设备与安全"
+        case .update: "版本、更新与关于"
         }
     }
 }
@@ -617,8 +625,10 @@ final class AppModel {
     }
 
     private func refreshInboxAfterArticleImport() {
-        guard destination == .inbox else { return }
+        guard isAuthenticated else { return }
 
+        // 采集可能从菜单栏浮窗发起，此时主窗口未必停在收件箱；
+        // 仍要刷新资料库，确保侧栏收件箱计数与新文章一起更新。
         Task {
             await libraryModel.load(reset: true)
         }

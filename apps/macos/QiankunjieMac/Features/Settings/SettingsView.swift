@@ -8,7 +8,7 @@ struct SettingsView: View {
     let menuBarController: MenuBarController?
     let onLogin: () -> Void
     let updateCheckRequestID: Int
-    @State private var selectedTool: SettingsTool = .general
+    @State private var selectedTool: SettingsTool = .appearance
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.qiankunjiePalette) private var palette
 
@@ -27,109 +27,167 @@ struct SettingsView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
+            tabBar
             Divider()
 
-            HStack(spacing: 0) {
-                WorkspaceSidebar(
-                    sectionTitle: "设置项",
-                    items: SettingsTool.allCases.map { tool in
-                        WorkspaceSidebarItem(
-                            id: tool,
-                            title: tool.title,
-                            systemImage: tool.systemImage,
-                            subtitle: tool.subtitle
-                        )
-                    },
-                    selection: $selectedTool
-                )
-
-                Divider()
-
-                selectedPanel
-            }
+            selectedPanel
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(minWidth: 880, minHeight: 620)
-        .background(QiankunjieColors.background(for: colorScheme))
+        .background(palette.canvasBackground)
     }
 
     private var header: some View {
-        HStack(alignment: .top, spacing: 18) {
-            VStack(alignment: .leading, spacing: 5) {
-                Text("设置")
-                    .font(.title2.weight(.semibold))
-                    .foregroundStyle(palette.accentGold)
-                Text("集中管理应用偏好、AI 能力、账号连接和安全设置。")
-                    .font(.callout)
-                    .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+        HStack(alignment: .center, spacing: 18) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 7) {
+                    Image(systemName: "gearshape")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(palette.accentGold)
+                    Text("设置")
+                        .qiankunjieFont(.sectionTitle)
+                        .foregroundStyle(palette.inkPrimary)
+                }
+
+                Text("集中管理外观、AI 能力、分类、缓存与更新。")
+                    .qiankunjieFont(.metaCaption)
+                    .foregroundStyle(palette.inkMuted)
             }
 
             Spacer(minLength: 0)
         }
-        .padding(20)
+        .padding(.horizontal, 22)
+        .padding(.top, 18)
+        .padding(.bottom, 12)
+    }
+
+    private var tabBar: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 6) {
+                ForEach(SettingsTool.allCases) { tool in
+                    tabButton(tool)
+                }
+            }
+            .padding(.horizontal, 22)
+            .padding(.bottom, 12)
+        }
+        .scrollIndicators(.hidden)
+    }
+
+    private func tabButton(_ tool: SettingsTool) -> some View {
+        let isSelected = selectedTool == tool
+
+        return Button {
+            withAnimation(.easeOut(duration: 0.16)) {
+                selectedTool = tool
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: tool.systemImage)
+                    .font(.system(size: 11.5, weight: .medium))
+                Text(tool == .appearance ? "✦ \(tool.title)" : tool.title)
+                    .qiankunjieFont(.metaCaption)
+                    .lineLimit(1)
+            }
+            .foregroundStyle(isSelected ? palette.accentGold : palette.inkSecondary)
+            .padding(.horizontal, 11)
+            .frame(height: 30)
+            .background(
+                isSelected ? palette.accentSoftPill : palette.subtleFill,
+                in: RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
+            )
+            .overlay {
+                RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
+                    .strokeBorder(
+                        isSelected ? palette.accentBorder : Color.clear,
+                        lineWidth: 1
+                    )
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(QiankunjiePlainButtonStyle())
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .help(tool.subtitle)
     }
 
     @ViewBuilder
     private var selectedPanel: some View {
-        Group {
-            switch selectedTool {
-            case .general:
-                SettingsGeneralView(
-                    model: model.settingsModel,
-                    shortcutSettings: model.shortcutSettings,
-                    menuBarController: menuBarController,
-                    isAuthenticated: model.isAuthenticated,
-                    onLogin: onLogin,
-                    updateCheckRequestID: updateCheckRequestID,
-                    readerArticleCache: model.readerArticleCache,
-                    readerWebCache: model.readerWebCache
+        switch selectedTool {
+        case .appearance:
+            AppearanceThemeSettingsView(model: model.settingsModel)
+                .frame(maxWidth: 780)
+                .frame(maxWidth: .infinity)
+
+        case .general:
+            GeneralSettingsPanel(
+                model: model.settingsModel,
+                shortcutSettings: model.shortcutSettings,
+                menuBarController: menuBarController,
+                isAuthenticated: model.isAuthenticated,
+                onLogin: onLogin
+            )
+            .frame(maxWidth: 780)
+            .frame(maxWidth: .infinity)
+
+        case .aiModel:
+            AiAndIntegrationSettingsPanel(
+                repository: model.authModel.repository,
+                isAuthenticated: model.isAuthenticated,
+                onLogin: onLogin
+            )
+
+        case .categories:
+            if model.isAuthenticated {
+                CategoryManagementView(catalog: model.categoryCatalog)
+            } else {
+                SettingsLoginRequiredView(
+                    title: "分类管理",
+                    message: "登录后可以管理归档分类、合并规则与排序。",
+                    onLogin: onLogin
                 )
-            case .aiModel:
-                if model.isAuthenticated {
-                    AiSettingsView(repository: model.authModel.repository)
-                } else {
-                    SettingsLoginRequiredView(title: "AI 模型", message: "登录后可以按账号配置模型与自动生成策略。", onLogin: onLogin)
-                }
-            case .myMCP:
-                if model.isAuthenticated {
-                    MCPManagementView(
-                        scope: .personal,
-                        client: ManagementAPIClient(repository: model.authModel.repository),
-                        presentation: .embedded
-                    )
-                } else {
-                    SettingsLoginRequiredView(title: "我的 MCP", message: "登录后可以创建和管理你的 MCP 连接。", onLogin: onLogin)
-                }
-            case .resetPassword:
-                if model.isAuthenticated {
-                    ResetPasswordView(client: ManagementAPIClient(repository: model.authModel.repository))
-                } else {
-                    SettingsLoginRequiredView(title: "重置密码", message: "登录后可以更换账号密码。", onLogin: onLogin)
-                }
             }
+
+        case .sync:
+            SyncAndCacheSettingsPanel(
+                model: model.settingsModel,
+                repository: model.authModel.repository,
+                isAuthenticated: model.isAuthenticated,
+                onLogin: onLogin,
+                readerArticleCache: model.readerArticleCache,
+                readerWebCache: model.readerWebCache
+            )
+            .frame(maxWidth: 780)
+            .frame(maxWidth: .infinity)
+
+        case .update:
+            UpdateAndAboutSettingsPanel(
+                updateCheckRequestID: updateCheckRequestID,
+                updateDefaults: .standard
+            )
+            .frame(maxWidth: 780)
+            .frame(maxWidth: .infinity)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(QiankunjieColors.background(for: colorScheme))
     }
 }
 
-private struct SettingsLoginRequiredView: View {
+struct SettingsLoginRequiredView: View {
     let title: String
     let message: String
     let onLogin: () -> Void
-    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.qiankunjiePalette) private var palette
 
     var body: some View {
         VStack(spacing: 14) {
             Image(systemName: "lock.rotation")
                 .font(.system(size: 30))
-                .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                .foregroundStyle(palette.inkMuted)
             VStack(spacing: 6) {
                 Text("登录后使用\(title)")
-                    .font(.headline)
+                    .qiankunjieFont(.sectionTitle)
+                    .foregroundStyle(palette.inkPrimary)
                 Text(message)
-                    .font(.callout)
-                    .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                    .qiankunjieFont(.uiBody)
+                    .foregroundStyle(palette.inkMuted)
                     .multilineTextAlignment(.center)
             }
             Button("登录乾坤戒", action: onLogin)
@@ -138,10 +196,13 @@ private struct SettingsLoginRequiredView: View {
         }
         .padding(28)
         .frame(maxWidth: 460)
-        .background(QiankunjieColors.surface(for: colorScheme), in: RoundedRectangle(cornerRadius: QiankunjieRadius.card))
+        .background(
+            palette.elevatedSurface,
+            in: RoundedRectangle(cornerRadius: QiankunjieRadius.card, style: .continuous)
+        )
         .overlay {
-            RoundedRectangle(cornerRadius: QiankunjieRadius.card)
-                .strokeBorder(QiankunjieColors.outline(for: colorScheme))
+            RoundedRectangle(cornerRadius: QiankunjieRadius.card, style: .continuous)
+                .strokeBorder(palette.hairline)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

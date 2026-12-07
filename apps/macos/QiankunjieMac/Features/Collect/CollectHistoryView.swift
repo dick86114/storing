@@ -13,7 +13,6 @@ struct CollectHistoryView: View {
     var onRequestLogin: () -> Void = {}
     @Environment(\.colorScheme) private var colorScheme
     @State private var isRefreshHovered = false
-    @State private var showsCollectPopover = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -55,7 +54,7 @@ struct CollectHistoryView: View {
             Spacer(minLength: 12)
 
             Button {
-                showsCollectPopover = true
+                NotificationCenter.default.post(name: .qiankunjieOpenCollect, object: nil)
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "plus.rectangle.on.rectangle")
@@ -78,18 +77,6 @@ struct CollectHistoryView: View {
             }
             .buttonStyle(QiankunjiePlainButtonStyle())
             .help("粘贴公开网页链接开始采集")
-            .popover(isPresented: $showsCollectPopover, arrowEdge: .bottom) {
-                CollectQuickPopoverView(
-                    model: model,
-                    onRequestLogin: {
-                        showsCollectPopover = false
-                        onRequestLogin()
-                    },
-                    onFinished: {
-                        showsCollectPopover = false
-                    }
-                )
-            }
 
             refreshButton
             clearFinishedButton

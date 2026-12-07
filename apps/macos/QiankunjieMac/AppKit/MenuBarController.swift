@@ -125,6 +125,7 @@ public final class MenuBarController: NSObject {
         let panel = QuickCollectPanel(
             model: appModel.collectModel,
             authModel: appModel.authModel,
+            settingsModel: appModel.settingsModel,
             onAuthenticated: { [weak appModel] in
                 appModel?.didAuthenticate()
             },

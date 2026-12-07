@@ -4,6 +4,7 @@ import QiankunjieCollect
 import QiankunjieCore
 import QiankunjieLibrary
 import AppKit
+import Combine
 import SwiftUI
 
 struct RootWindow: View {
@@ -75,6 +76,10 @@ struct RootWindow: View {
             }
             .onAppear {
                 installMenuBarIfNeeded()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .qiankunjieOpenCollect)) { _ in
+                installMenuBarIfNeeded()
+                menuBarController?.presentCollectPanel()
             }
             .onChange(of: model.user?.id, initial: true) { _, userID in
                 readingActivity.prepareUser(userID)
