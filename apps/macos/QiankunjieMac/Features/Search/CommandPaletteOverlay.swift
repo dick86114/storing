@@ -423,6 +423,11 @@ struct CommandPaletteOverlay: View {
         guard keyMonitor == nil else { return }
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             let handled = MainActor.assumeIsolated { () -> Bool in
+                // 中文输入法组词时的回车/方向键属于候选词操作，不能触发命令。
+                if let editor = NSApp.keyWindow?.firstResponder as? NSTextView,
+                   editor.hasMarkedText() {
+                    return false
+                }
                 switch event.keyCode {
                 case 125:
                     moveSelection(1)
