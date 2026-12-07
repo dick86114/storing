@@ -7,7 +7,7 @@ struct Phase3VisualFoundationTests {
     @Test func 命令浮窗为580pt单行搜索结果并带金色高光() throws {
         let source = try 源码("Features/Search/CommandPaletteOverlay.swift")
 
-        #expect(source.contains(".frame(width: 580)"))
+        #expect(source.contains(".frame(width: 580, height: cardHeight)"))
         #expect(source.contains("prefix(5)"))
         #expect(source.contains(".lineLimit(1)"))
         #expect(source.contains("palette.accentGold"))

@@ -60,7 +60,7 @@ final class QuickCollectPanel: NSPanel, QuickCollectPresenting {
         self.onOpenMainWindow = onOpenMainWindow
 
         super.init(
-            contentRect: NSRect(x: 0, y: 0, width: 490, height: 340),
+            contentRect: NSRect(x: 0, y: 0, width: 490, height: 310),
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
@@ -380,7 +380,7 @@ struct QuickCollectCard: View {
                 loginOverlay(authModel: authModel)
             }
         }
-        .frame(width: 490, height: 340)
+        .frame(width: 490, height: 310)
         .task {
             if form.urlDraft.isEmpty, !initialURL.isEmpty {
                 form.editingChanged(initialURL)

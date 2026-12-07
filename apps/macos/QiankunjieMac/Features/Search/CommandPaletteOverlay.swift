@@ -53,14 +53,24 @@ struct CommandPaletteOverlay: View {
 
     private var visibleCommands: [CommandPaletteCommand] {
         guard !trimmedQuery.isEmpty else { return commands }
-        return commands.filter {
+        let matched = commands.filter {
             $0.title.localizedCaseInsensitiveContains(trimmedQuery)
                 || ($0.subtitle?.localizedCaseInsensitiveContains(trimmedQuery) ?? false)
         }
+        // 搜索文章时仍保留快捷指令区，避免浮窗只剩空白。
+        return matched.isEmpty ? commands : matched
     }
 
     private var itemCount: Int {
         articles.count + visibleCommands.count
+    }
+
+    private var cardHeight: CGFloat {
+        let articleSection = trimmedQuery.isEmpty
+            ? 0
+            : CGFloat(articles.count) * 36 + 30
+        let commandSection = CGFloat(visibleCommands.count) * 34 + 30
+        return min(520, 130 + articleSection + commandSection)
     }
 
     var body: some View {
@@ -72,7 +82,7 @@ struct CommandPaletteOverlay: View {
                 .onTapGesture(perform: close)
 
             card
-                .frame(width: 580)
+                .frame(width: 580, height: cardHeight)
                 .transition(.opacity.combined(with: .scale(scale: 0.985, anchor: .center)))
         }
         .onExitCommand(perform: close)

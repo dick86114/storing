@@ -56,11 +56,11 @@ struct AppearanceThemeSettingsView: View {
             WorkspacePanel(
                 title: "排版与质感点缀",
                 subtitle: "只调整文章与列表字号体系，不改变工具栏控件高度。",
-                systemImage: "textformat.size"
+                systemImage: "slider.horizontal.3"
             ) {
                 SettingsRow(title: "界面字号标尺") {
                     Picker("界面字号标尺", selection: appFontSelection) {
-                        ForEach(AppFontPreference.allCases) { preference in
+                        ForEach(fontOptions) { preference in
                             Text(preference.displayName)
                                 .tag(preference)
                         }
@@ -102,6 +102,13 @@ struct AppearanceThemeSettingsView: View {
                         .labelsHidden()
                 }
             }
+        }
+    }
+
+    /// 默认只提供计划中的三档；历史上选过「特大」的账号仍会看到第四档以便改回。
+    private var fontOptions: [AppFontPreference] {
+        AppFontPreference.allCases.filter {
+            $0 != .extraLarge || model.appFont == .extraLarge
         }
     }
 

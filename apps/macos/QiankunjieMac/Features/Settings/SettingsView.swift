@@ -85,7 +85,7 @@ struct SettingsView: View {
             HStack(spacing: 6) {
                 Image(systemName: tool.systemImage)
                     .font(.system(size: 11.5, weight: .medium))
-                Text(tool == .appearance ? "✦ \(tool.title)" : tool.title)
+                Text(tool.title)
                     .qiankunjieFont(.metaCaption)
                     .lineLimit(1)
             }

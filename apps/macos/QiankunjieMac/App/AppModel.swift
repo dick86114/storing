@@ -121,7 +121,7 @@ enum SettingsTool: String, CaseIterable, Hashable, Identifiable, Sendable {
 
     var systemImage: String {
         switch self {
-        case .appearance: "paintpalette"
+        case .appearance: "sparkles"
         case .general: "keyboard"
         case .aiModel: "sparkles"
         case .categories: "square.grid.2x2"
@@ -361,16 +361,15 @@ final class AppModel {
         }
     }
 
+    /// ⌘K 是叠加在现有工作区上的 Spotlight 浮窗，不销毁当前阅读上下文。
     func openSearch() {
         isSearchPresented = true
         isCommandPalettePresented = true
-        selectArticle(nil)
     }
 
     func closeSearch() {
         isSearchPresented = false
         isCommandPalettePresented = false
-        selectArticle(nil)
     }
 
     /// 选择搜索结果后只关闭浮窗，保留刚选中的阅读器。

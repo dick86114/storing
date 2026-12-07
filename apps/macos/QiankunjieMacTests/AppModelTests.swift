@@ -264,7 +264,7 @@ struct AppModelTests {
         #expect(regularModel.destination == .published)
     }
 
-    @Test func 打开搜索进入双栏搜索态并清理旧文章选择() {
+    @Test func 命令浮窗叠加打开并保留当前阅读上下文() {
         let model = AppModel.fixture(
             user: .fixture(id: 9),
             destination: .archive,
@@ -274,14 +274,16 @@ struct AppModelTests {
         model.openSearch()
 
         #expect(model.isSearchPresented)
+        #expect(model.isCommandPalettePresented)
         #expect(model.destination == .archive)
-        #expect(model.selectedArticleID == nil)
-        #expect(model.selectedReaderSelection == nil)
+        #expect(model.selectedArticleID == 42)
 
         model.closeSearch()
 
         #expect(!model.isSearchPresented)
+        #expect(!model.isCommandPalettePresented)
         #expect(model.destination == .archive)
+        #expect(model.selectedArticleID == 42)
     }
 
     @Test func 搜索结果选择后加载右侧阅读器() {
