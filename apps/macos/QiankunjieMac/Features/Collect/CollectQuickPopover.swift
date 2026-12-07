@@ -17,7 +17,9 @@ struct CollectQuickPopoverView: View {
             model: model,
             authModel: nil,
             onRequestLogin: onRequestLogin,
-            onFinished: onFinished
+            onFinished: onFinished,
+            showsBorder: false,
+            onClose: onFinished
         )
         .background(palette.popoverSurface)
     }

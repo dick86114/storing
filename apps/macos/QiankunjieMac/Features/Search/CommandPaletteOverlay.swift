@@ -74,27 +74,14 @@ struct CommandPaletteOverlay: View {
     }
 
     var body: some View {
-        ZStack {
-            // 毛玻璃背景：材质负责模糊同一窗口内的内容，叠一层暗色保证浮窗层级。
-            Rectangle()
-                .fill(.ultraThinMaterial)
-                .ignoresSafeArea()
-                .contentShape(Rectangle())
-                .onTapGesture(perform: close)
-
-            Rectangle()
-                .fill(Color.black.opacity(colorScheme == .dark ? 0.32 : 0.14))
-                .ignoresSafeArea()
-                .contentShape(Rectangle())
-                .onTapGesture(perform: close)
-
+        ModalOverlayContainer(onDismiss: close) {
             card
                 .frame(width: 580, height: cardHeight)
                 .transition(.opacity.combined(with: .scale(scale: 0.985, anchor: .center)))
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onExitCommand(perform: close)
+        // 与 focusable 成对出现，彻底去掉整窗系统焦点黄边。
         .focusable()
+        .focusEffectDisabled()
         .onKeyPress(.downArrow) {
             moveSelection(1)
             return .handled
@@ -164,13 +151,7 @@ struct CommandPaletteOverlay: View {
                     .controlSize(.small)
             }
 
-            Text("esc")
-                .qiankunjieFont(.metaCaption)
-                .monospaced()
-                .foregroundStyle(palette.inkMuted)
-                .padding(.horizontal, 6)
-                .padding(.vertical, 2)
-                .background(palette.subtleFill, in: Capsule())
+            ModalCloseButton(action: close)
         }
         .padding(.horizontal, 18)
         .frame(height: 58)

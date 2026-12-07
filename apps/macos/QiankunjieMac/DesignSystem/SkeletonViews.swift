@@ -121,6 +121,22 @@ struct ReaderArticleSkeletonView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
+                // 与「封面图置顶」后的真实版式一一对应：16:7 圆角封面骨架。
+                RoundedRectangle(
+                    cornerRadius: QiankunjieRadius.card,
+                    style: .continuous
+                )
+                .fill(palette.subtleFill)
+                .overlay {
+                    RoundedRectangle(
+                        cornerRadius: QiankunjieRadius.card,
+                        style: .continuous
+                    )
+                    .strokeBorder(palette.hairline)
+                }
+                .aspectRatio(2.35, contentMode: .fit)
+                .frame(maxWidth: .infinity)
+
                 SkeletonBlock(width: 96, height: 11)
 
                 VStack(alignment: .leading, spacing: 10) {

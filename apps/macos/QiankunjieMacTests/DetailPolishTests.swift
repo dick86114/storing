@@ -103,14 +103,30 @@ struct DetailPolishTests {
         #expect(source.contains("activeCategories"))
     }
 
-    @Test func 命令浮窗使用毛玻璃背景居中且去掉描边() throws {
+    @Test func 命令浮窗使用统一毛玻璃底座并带关闭按钮() throws {
         let source = try 源码("Features/Search/CommandPaletteOverlay.swift")
+        let container = try 源码("DesignSystem/ModalOverlayContainer.swift")
+        let root = try 源码("App/RootWindow.swift")
 
-        #expect(source.contains(".ultraThinMaterial"))
+        #expect(source.contains("ModalOverlayContainer("))
+        #expect(source.contains("ModalCloseButton("))
+        #expect(source.contains("focusEffectDisabled()"))
         #expect(source.contains("showsBorder: false"))
-        #expect(source.contains(".frame(maxWidth: .infinity, maxHeight: .infinity)"))
         #expect(source.contains("palette.goldShimmer"))
         #expect(source.contains(".frame(width: 580, height: cardHeight)"))
+
+        // 通透毛玻璃与轻暗幕、去焦点黄边都收敛在统一底座里。
+        #expect(container.contains(".ultraThinMaterial"))
+        #expect(container.contains(".frame(maxWidth: .infinity, maxHeight: .infinity)"))
+        #expect(container.contains(".focusEffectDisabled()"))
+        #expect(container.contains("onExitCommand"))
+        #expect(container.contains("colorScheme == .dark ? 0.18 : 0.08"))
+
+        // 主窗口内触发的快速采集走同一套蒙层，窗口不在前台时才回退 NSPanel。
+        #expect(root.contains("isQuickCollectPresented"))
+        #expect(root.contains("ModalOverlayContainer(onDismiss: dismissQuickCollect)"))
+        #expect(root.contains("QuickCollectCard("))
+        #expect(root.contains("presentCollectPanel()"))
     }
 
     @Test func 快速采集浮窗在可见屏幕内居中() throws {
@@ -155,8 +171,26 @@ struct DetailPolishTests {
         #expect(skeleton.contains("ReaderArticleSkeletonView"))
         #expect(skeleton.contains("accessibilityReduceMotion"))
         #expect(skeleton.contains("TimelineView(.animation"))
+        #expect(skeleton.contains("aspectRatio(2.35"))
         #expect(list.contains("ArticleListSkeletonView()"))
         #expect(reader.contains("ReaderArticleSkeletonView()"))
+        // 切换文章立即展示鱼骨，不再等待 250ms 或回退旧文章。
+        #expect(reader.contains("loadingReader"))
+        #expect(!reader.contains("showsArticleLoadingPlaceholder"))
+        #expect(reader.contains("onContentReady: markWebContentReady"))
+    }
+
+    @Test func 封面图置顶且摘要与正文分割收紧() throws {
+        let readerWeb = try 源码("Features/Reader/ReaderWebView.swift")
+        let composer = try 源码("Features/Reader/ReaderDocumentComposer.swift")
+
+        #expect(readerWeb.contains(".storing-cover + .storing-reader-header"))
+        #expect(readerWeb.contains("padding-top: 4px !important"))
+        #expect(readerWeb.contains("margin: 6px 0 0 !important"))
+        #expect(readerWeb.contains("margin: 6px 0 10px !important"))
+        #expect(readerWeb.contains("margin: 20px 0 18px !important"))
+        #expect(readerWeb.contains(#"hasPrefix("<figure class=\"storing-cover\"")"#))
+        #expect(!composer.contains("storing-ai-watermark"))
     }
 
     @Test func 快捷键总开关接入设置与菜单注册() throws {

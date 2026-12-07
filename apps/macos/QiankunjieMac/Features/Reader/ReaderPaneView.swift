@@ -46,7 +46,8 @@ struct ReaderPaneView: View {
     @State private var isDeepAnalysisPresented = false
     @State private var isDeepAnalysisConfirming = false
     @State private var isDeleteDeepAnalysisConfirming = false
-    @State private var showsArticleLoadingPlaceholder = false
+    @State private var isWebContentReady = false
+    @State private var webReadyFallbackTask: Task<Void, Never>?
     @State private var readingProgress: Double = 0
     @State private var lastPersistedProgress: Double = -1
     @State private var deepAnalysisObsidianDraft: ObsidianExportDraft?
@@ -137,13 +138,9 @@ struct ReaderPaneView: View {
                     reader(article)
                 } else if let errorMessage = model.errorMessage {
                     errorView(errorMessage)
-                } else if let article = model.article {
-                    reader(article)
-                        .allowsHitTesting(false)
-                } else if showsArticleLoadingPlaceholder, model.isLoading {
-                    ReaderArticleSkeletonView()
                 } else {
-                    Color.clear
+                    // 切换文章时立即展示鱼骨动画，绝不再回退显示上一篇旧文。
+                    loadingReader
                 }
             } else {
                 ReaderWelcomeView(
@@ -187,28 +184,16 @@ struct ReaderPaneView: View {
             isDeepAnalysisPresented = false
         }
         .onChange(of: selection) { _, _ in
-            showsArticleLoadingPlaceholder = false
             isDeepAnalysisPresented = false
             readingProgress = 0
             lastPersistedProgress = -1
+            markWebContentLoading()
         }
-        .onChange(of: model.isLoading) { _, isLoading in
-            let expectedArticleID = selection?.articleID
-            guard isLoading else {
-                showsArticleLoadingPlaceholder = false
-                return
-            }
-            Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(250))
-                guard
-                    !Task.isCancelled,
-                    model.isLoading,
-                    model.articleID == expectedArticleID
-                else {
-                    return
-                }
-                showsArticleLoadingPlaceholder = true
-            }
+        .onChange(of: model.contentToken) { _, _ in
+            markWebContentLoading()
+        }
+        .onDisappear {
+            webReadyFallbackTask?.cancel()
         }
         .overlay {
             if let selectedImageURL {
@@ -257,6 +242,37 @@ struct ReaderPaneView: View {
 
     private func displayTitle(for article: ReaderArticle) -> String {
         (model.titleOverride ?? article.decodedTitle)?.decodingHTMLEntities ?? "未命名文章"
+    }
+
+    /// 顶部 48pt 工具栏保持就位，仅下方画布播放鱼骨动画。
+    private var loadingReader: some View {
+        VStack(spacing: 0) {
+            ReaderLoadingToolbar(
+                breadcrumb: breadcrumbTitle,
+                isFocusMode: isFocusMode,
+                showsTrafficLightClearance: showsTrafficLightClearance,
+                onShowSidebar: onShowSidebar,
+                onToggleFocus: onToggleFocus
+            )
+            ReaderArticleSkeletonView()
+        }
+    }
+
+    private func markWebContentLoading() {
+        webReadyFallbackTask?.cancel()
+        isWebContentReady = false
+        // WKWebView 首帧兜底：极端情况下 didFinish 未回调也不能永远停在骨架。
+        webReadyFallbackTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(3))
+            guard !Task.isCancelled else { return }
+            isWebContentReady = true
+        }
+    }
+
+    private func markWebContentReady() {
+        webReadyFallbackTask?.cancel()
+        webReadyFallbackTask = nil
+        isWebContentReady = true
     }
 
     private func reader(_ article: ReaderArticle) -> some View {
@@ -531,6 +547,7 @@ struct ReaderPaneView: View {
                 onDeepAnalysisRequest: {
                     openDeepAnalysisFromDocument()
                 },
+                onContentReady: markWebContentReady,
                 onReadingStateChange: { state, contentToken in
                     model.updateReadingState(state, contentToken: contentToken)
                 },
@@ -541,6 +558,15 @@ struct ReaderPaneView: View {
             .frame(minHeight: 0)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .clipped()
+            // WKWebView 首帧就绪前覆盖鱼骨动画，150ms 柔和淡出消除空白闪烁。
+            .overlay {
+                if !isWebContentReady {
+                    ReaderArticleSkeletonView()
+                        .transition(.opacity)
+                        .allowsHitTesting(false)
+                }
+            }
+            .animation(.easeOut(duration: 0.15), value: isWebContentReady)
         }
         .sheet(item: $categorySheetMode) { mode in
             ReaderCategoryPickerContainer(
@@ -940,6 +966,68 @@ struct ReaderPaneView: View {
         let isActive = newStatus == "queued" || newStatus == "running"
         if oldStatus != nil, wasActive || isActive {
             onLibraryDidChange()
+        }
+    }
+}
+
+/// 加载态的 48pt 顶栏：保持与正式工具栏一致的高度和交通灯避让，
+/// 只把正文区域交给鱼骨动画，避免切换文章时顶部整条跳动。
+private struct ReaderLoadingToolbar: View {
+    let breadcrumb: String
+    let isFocusMode: Bool
+    let showsTrafficLightClearance: Bool
+    let onShowSidebar: (() -> Void)?
+    let onToggleFocus: () -> Void
+    @Environment(\.qiankunjiePalette) private var palette
+
+    var body: some View {
+        HStack(spacing: 10) {
+            if let onShowSidebar {
+                Button(action: onShowSidebar) {
+                    Image(systemName: "sidebar.left")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(palette.inkSecondary)
+                        .frame(width: 26, height: 26)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(QiankunjiePlainButtonStyle())
+                .help("显示侧栏")
+                .accessibilityLabel("显示侧栏")
+            }
+
+            Button(action: onToggleFocus) {
+                Image(systemName: isFocusMode
+                    ? "arrow.down.right.and.arrow.up.left"
+                    : "arrow.up.left.and.arrow.down.right")
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(palette.inkSecondary)
+                    .frame(width: 26, height: 26)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(QiankunjiePlainButtonStyle())
+            .help(isFocusMode ? "退出专注模式（⌘\\）" : "专注模式（⌘\\）")
+            .accessibilityLabel(isFocusMode ? "退出专注模式" : "进入专注模式")
+
+            Text(breadcrumb)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(palette.inkMuted)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .layoutPriority(1)
+
+            Spacer(minLength: 12)
+
+            ProgressView()
+                .controlSize(.small)
+        }
+        .padding(.leading, showsTrafficLightClearance ? 78 : 14)
+        .padding(.trailing, 14)
+        .frame(height: 48)
+        .background(palette.canvasBackground)
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(palette.hairline)
+                .frame(height: 1)
         }
     }
 }

@@ -1033,7 +1033,66 @@ enum ReaderHTMLDocument {
         }
 
         let insertionIndex = html.index(after: bodyTagEnd)
+        // 正文开头已经有同一张封面图时不再重复插入，避免出现两张相同图片。
+        if
+            let firstImage = firstImageSource(in: html, from: insertionIndex),
+            normalizedImageSource(firstImage) == normalizedImageSource(coverImage)
+        {
+            return html
+        }
         return html[..<insertionIndex] + "\n" + cover + html[insertionIndex...]
+    }
+
+    /// 取正文里第一张 `<img>` 的 src，用于封面去重。
+    private static func firstImageSource(
+        in html: String,
+        from index: String.Index
+    ) -> String? {
+        guard
+            index < html.endIndex,
+            let imgRange = html.range(
+                of: "<img",
+                options: .caseInsensitive,
+                range: index..<html.endIndex
+            ),
+            let tagEnd = html[imgRange.upperBound...].firstIndex(of: ">")
+        else {
+            return nil
+        }
+
+        let tag = html[imgRange.lowerBound...tagEnd]
+        guard
+            let srcRange = tag.range(of: "src=", options: .caseInsensitive)
+        else {
+            return nil
+        }
+
+        var rest = tag[srcRange.upperBound...]
+        guard let quote = rest.first else { return nil }
+        if quote == "\"" || quote == "'" {
+            rest = rest.dropFirst()
+            guard let end = rest.firstIndex(of: quote) else { return nil }
+            return String(rest[..<end])
+        }
+        return String(rest.prefix { !$0.isWhitespace && $0 != ">" })
+    }
+
+    /// 标准化图片地址：补齐协议、去掉查询参数与片段，再忽略大小写比较。
+    private static func normalizedImageSource(_ value: String) -> String {
+        var trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.hasPrefix("//") {
+            trimmed = "https:" + trimmed
+        }
+        guard var components = URLComponents(string: trimmed) else {
+            return trimmed.lowercased()
+        }
+        components.query = nil
+        components.fragment = nil
+        var normalized = components.string ?? trimmed
+        if normalized.lowercased().hasPrefix("http://") {
+            normalized = "https://" + normalized.dropFirst("http://".count)
+        }
+        return normalized.lowercased()
     }
 
     private static func fallbackDocument(

@@ -16,6 +16,7 @@ struct RootWindow: View {
     @State private var isOpeningMainWindow = false
     @State private var contentColumnWidthOverride: CGFloat?
     @State private var readingActivity = ReadingActivityStore()
+    @State private var isQuickCollectPresented = false
     @State private var localKeyMonitor: Any?
     private let layoutPolicy = AppShellLayoutPolicy()
 
@@ -74,6 +75,30 @@ struct RootWindow: View {
                         .transition(.opacity)
                     }
                 }
+                .overlay {
+                    if isQuickCollectPresented {
+                        ModalOverlayContainer(onDismiss: dismissQuickCollect) {
+                            QuickCollectCard(
+                                model: model.collectModel,
+                                authModel: model.authModel,
+                                onAuthenticated: model.didAuthenticate,
+                                onRequestLogin: {
+                                    dismissQuickCollect()
+                                    model.presentLogin()
+                                },
+                                onFinished: dismissQuickCollect,
+                                showsBorder: false,
+                                onClose: dismissQuickCollect
+                            )
+                            .transition(
+                                .opacity.combined(
+                                    with: .scale(scale: 0.985, anchor: .center)
+                                )
+                            )
+                        }
+                        .transition(.opacity)
+                    }
+                }
         }
     }
 
@@ -103,8 +128,7 @@ struct RootWindow: View {
                 removeLocalKeyMonitor()
             }
             .onReceive(NotificationCenter.default.publisher(for: .qiankunjieOpenCollect)) { _ in
-                installMenuBarIfNeeded()
-                menuBarController?.presentCollectPanel()
+                presentQuickCollect()
             }
             .onChange(of: model.user?.id, initial: true) { _, userID in
                 readingActivity.prepareUser(userID)
@@ -442,6 +466,30 @@ struct RootWindow: View {
         return model.destination.title
     }
 
+    /// 主窗口在前台时用与搜索一致的居中毛玻璃蒙层；
+    /// 窗口关闭或应用在后台时回退到独立 NSPanel，保证全局采集不中断。
+    private func presentQuickCollect() {
+        installMenuBarIfNeeded()
+        guard
+            let window = NSApp.keyWindow,
+            !(window is NSPanel),
+            window.isVisible
+        else {
+            menuBarController?.presentCollectPanel()
+            return
+        }
+        model.dismissCommandPalette()
+        withAnimation(.easeOut(duration: 0.16)) {
+            isQuickCollectPresented = true
+        }
+    }
+
+    private func dismissQuickCollect() {
+        withAnimation(.easeOut(duration: 0.16)) {
+            isQuickCollectPresented = false
+        }
+    }
+
     private func installMenuBarIfNeeded() {
         guard menuBarController == nil else { return }
 
@@ -560,8 +608,7 @@ struct RootWindow: View {
                 systemImage: "plus.rectangle.on.rectangle",
                 shortcut: "⌥⌘S"
             ) {
-                installMenuBarIfNeeded()
-                menuBarController?.presentCollectPanel()
+                presentQuickCollect()
             },
             CommandPaletteCommand(
                 id: "theme",

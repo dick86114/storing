@@ -15,6 +15,7 @@ struct ReaderWebView: NSViewRepresentable {
     var headerHTML: String = ""
     var onProgressChange: @MainActor (Double) -> Void = { _ in }
     var onDeepAnalysisRequest: @MainActor () -> Void = {}
+    var onContentReady: @MainActor () -> Void = {}
     let onReadingStateChange: @MainActor (Data, String) -> Void
     let onImageSelected: @MainActor (URL) -> Void
 
@@ -121,7 +122,8 @@ struct ReaderWebView: NSViewRepresentable {
             onReadingStateChange: onReadingStateChange,
             onImageSelected: onImageSelected,
             onProgressChange: onProgressChange,
-            onDeepAnalysisRequest: onDeepAnalysisRequest
+            onDeepAnalysisRequest: onDeepAnalysisRequest,
+            onContentReady: onContentReady
         )
     }
 
@@ -272,8 +274,12 @@ struct ReaderContentStyle {
           .storing-reader-header {
             display: flex !important;
             flex-direction: column !important;
-            gap: 10px !important;
-            padding: 34px 0 0 !important;
+            gap: 6px !important;
+            padding: 28px 0 0 !important;
+          }
+          /* 封面图置顶时，标题头紧随其后，只留极小间距。 */
+          .storing-cover + .storing-reader-header {
+            padding-top: 4px !important;
           }
           .storing-reader-eyebrow {
             font-size: 11px !important;
@@ -306,7 +312,7 @@ struct ReaderContentStyle {
             display: flex !important;
             flex-direction: column !important;
             gap: 9px !important;
-            margin: 8px 0 2px !important;
+            margin: 6px 0 0 !important;
             padding: 16px 18px !important;
             border-radius: 11px !important;
             border: 1px solid var(--reader-gold-border) !important;
@@ -380,10 +386,11 @@ struct ReaderContentStyle {
             display: flex !important;
             align-items: center !important;
             gap: 12px !important;
-            margin: 22px 0 26px !important;
+            margin: 6px 0 10px !important;
             color: var(--reader-gold) !important;
             opacity: 0.55 !important;
             font-size: 10px !important;
+            line-height: 1 !important;
           }
           .storing-ornament::before,
           .storing-ornament::after {
@@ -393,7 +400,7 @@ struct ReaderContentStyle {
             background: var(--reader-hairline);
           }
           .storing-cover {
-            margin: 0 0 24px !important;
+            margin: 20px 0 18px !important;
           }
           .storing-cover img {
             display: block !important;
@@ -869,7 +876,31 @@ struct ReaderContentStyle {
         else {
             return html
         }
-        let insertionIndex = html.index(after: openEnd)
+        let bodyInsertionIndex = html.index(after: openEnd)
+
+        // 封面图由 `ReaderModel` 注入在 <body> 之后；标题头必须排在封面之后，
+        // 才能保证文章详情页最上方是封面图，而不是把封面挤到摘要与分割线之下。
+        var insertionIndex = bodyInsertionIndex
+        let afterBody = html[bodyInsertionIndex...]
+        let leadingWhitespace = afterBody.prefix { $0.isWhitespace }
+        let candidateStart = afterBody.index(
+            afterBody.startIndex,
+            offsetBy: leadingWhitespace.count
+        )
+        if
+            candidateStart < html.endIndex,
+            html[candidateStart...]
+                .lowercased()
+                .hasPrefix("<figure class=\"storing-cover\""),
+            let figureEnd = html.range(
+                of: "</figure>",
+                options: .caseInsensitive,
+                range: candidateStart..<html.endIndex
+            )
+        {
+            insertionIndex = figureEnd.upperBound
+        }
+
         return String(html[..<insertionIndex])
             + headerHTML
             + String(html[insertionIndex...])
@@ -887,18 +918,21 @@ final class ReaderWebViewCoordinator: NSObject, WKNavigationDelegate {
     private let onImageSelected: @MainActor (URL) -> Void
     private let onProgressChange: @MainActor (Double) -> Void
     private let onDeepAnalysisRequest: @MainActor () -> Void
+    private let onContentReady: @MainActor () -> Void
     weak var webView: ReaderWKWebView?
 
     init(
         onReadingStateChange: @escaping @MainActor (Data, String) -> Void,
         onImageSelected: @escaping @MainActor (URL) -> Void,
         onProgressChange: @escaping @MainActor (Double) -> Void = { _ in },
-        onDeepAnalysisRequest: @escaping @MainActor () -> Void = {}
+        onDeepAnalysisRequest: @escaping @MainActor () -> Void = {},
+        onContentReady: @escaping @MainActor () -> Void = {}
     ) {
         self.onReadingStateChange = onReadingStateChange
         self.onImageSelected = onImageSelected
         self.onProgressChange = onProgressChange
         self.onDeepAnalysisRequest = onDeepAnalysisRequest
+        self.onContentReady = onContentReady
     }
 
     func handleReadingState(_ state: Data, token: String) {
@@ -1005,6 +1039,7 @@ final class ReaderWebViewCoordinator: NSObject, WKNavigationDelegate {
         }
         readerWebView.applyPendingDisplayStyle()
         readerWebView.restoreReadingState()
+        onContentReady()
     }
 }
 

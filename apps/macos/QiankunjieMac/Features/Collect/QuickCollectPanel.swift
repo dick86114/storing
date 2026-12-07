@@ -330,7 +330,9 @@ struct QuickCollectPanelContent: View {
             onAuthenticated: onAuthenticated,
             onOpenMainWindow: onOpenMainWindow,
             onInputFocusChange: onInputFocusChange,
-            onFinished: onFinished
+            onFinished: onFinished,
+            showsBorder: false,
+            onClose: onFinished
         )
     }
 }
@@ -347,6 +349,10 @@ struct QuickCollectCard: View {
     /// UI Lab 等固定场景关闭真实剪贴板读取，避免依赖用户数据。
     var readsSystemClipboard = true
     var initialURL = ""
+    /// 主窗口蒙层与独立面板共用同一张卡片；蒙层与面板都关闭外边框。
+    var showsBorder = true
+    /// 传入时在右上角显示统一关闭按钮，并支持 Esc 关闭。
+    var onClose: (@MainActor () -> Void)?
     @State private var form = QuickCollectFormState()
     @State private var isLoginPresented = false
     @State private var clipboardLink: String?
@@ -358,7 +364,11 @@ struct QuickCollectCard: View {
 
     var body: some View {
         ZStack {
-            GlassSurface(role: .chrome, cornerRadius: QiankunjieRadius.sheet) {
+            GlassSurface(
+                role: .chrome,
+                cornerRadius: QiankunjieRadius.sheet,
+                showsBorder: showsBorder
+            ) {
                 VStack(alignment: .leading, spacing: 13) {
                     header
 
@@ -379,6 +389,10 @@ struct QuickCollectCard: View {
             }
         }
         .frame(width: 490, height: 310)
+        .focusEffectDisabled()
+        .onExitCommand {
+            onClose?()
+        }
         .task {
             if form.urlDraft.isEmpty, !initialURL.isEmpty {
                 form.editingChanged(initialURL)
@@ -414,6 +428,10 @@ struct QuickCollectCard: View {
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)
                 .background(palette.subtleFill, in: Capsule())
+
+            if let onClose {
+                ModalCloseButton(action: onClose)
+            }
         }
     }
 
