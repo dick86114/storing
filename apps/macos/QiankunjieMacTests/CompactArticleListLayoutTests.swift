@@ -172,7 +172,7 @@ struct CompactArticleListLayoutTests {
         #expect(!source.contains("for window in NSApp.windows"))
     }
 
-    @Test func 标签完整展示且不截断() {
+    @Test func 标签最多展示两个精选项() {
         let metrics = CompactArticleListLayoutMetrics()
         let longTag = String(repeating: "长", count: 80)
 
@@ -183,9 +183,9 @@ struct CompactArticleListLayoutTests {
             "第四个也完整展示",
         ])
 
-        #expect(visibleTags.count == 4)
+        #expect(visibleTags.count == 2)
         #expect(visibleTags.first?.text == longTag)
-        #expect(visibleTags.last?.text == "第四个也完整展示")
+        #expect(visibleTags.last?.text == "Swift")
     }
 
     @Test func 相同截断前缀的不同标签保持独立身份() {
@@ -199,8 +199,24 @@ struct CompactArticleListLayoutTests {
             "离线",
         ])
 
-        #expect(visibleTags.map(\.id) == [firstTag, secondTag, "离线"])
-        #expect(visibleTags.map(\.text) == [firstTag, secondTag, "离线"])
+        #expect(visibleTags.map(\.id) == [firstTag, secondTag])
+        #expect(visibleTags.map(\.text) == [firstTag, secondTag])
+    }
+
+    @Test func 收件箱列表不再渲染暂无摘要占位() throws {
+        let source = try String(
+            contentsOf: URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .appendingPathComponent(
+                    "QiankunjieMac/Features/Library/CompactArticleListView.swift"
+                ),
+            encoding: .utf8
+        )
+
+        #expect(!source.contains("暂无摘要"))
+        #expect(!source.contains("HorizontalTagScrollView"))
+        #expect(source.contains("tags.map(\\.text).joined(separator: \" · \")"))
     }
 
     @Test func 微信转发与公众号文章都使用微信来源图标() {

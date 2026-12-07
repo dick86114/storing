@@ -5,6 +5,7 @@ struct ResetPasswordView: View {
     let client: ManagementAPIClient
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.qiankunjiePalette) private var palette
     @State private var currentPassword = ""
     @State private var newPassword = ""
     @State private var confirmation = ""
@@ -67,7 +68,7 @@ struct ResetPasswordView: View {
                         Task { await submit() }
                     }
                     .buttonStyle(.borderedProminent)
-                    .tint(WorkspacePalette.primary(for: colorScheme))
+                    .tint(palette.accentGold)
                     .keyboardShortcut(.defaultAction)
                     .disabled(didSave ? false : !canSubmit)
                 }
@@ -175,7 +176,7 @@ struct ResetPasswordView: View {
                 }
             }
             .buttonStyle(.borderedProminent)
-            .tint(WorkspacePalette.primary(for: colorScheme))
+            .tint(palette.accentGold)
             .keyboardShortcut(.defaultAction)
             .disabled(didSave ? false : !canSubmit)
         }

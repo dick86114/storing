@@ -10,6 +10,7 @@ struct SettingsView: View {
     let updateCheckRequestID: Int
     @State private var selectedTool: SettingsTool = .general
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.qiankunjiePalette) private var palette
 
     init(
         model: AppModel,
@@ -56,7 +57,7 @@ struct SettingsView: View {
             VStack(alignment: .leading, spacing: 5) {
                 Text("设置")
                     .font(.title2.weight(.semibold))
-                    .foregroundStyle(WorkspacePalette.primary(for: colorScheme))
+                    .foregroundStyle(palette.accentGold)
                 Text("集中管理应用偏好、AI 能力、账号连接和安全设置。")
                     .font(.callout)
                     .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
@@ -116,6 +117,7 @@ private struct SettingsLoginRequiredView: View {
     let message: String
     let onLogin: () -> Void
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.qiankunjiePalette) private var palette
 
     var body: some View {
         VStack(spacing: 14) {
@@ -132,7 +134,7 @@ private struct SettingsLoginRequiredView: View {
             }
             Button("登录乾坤戒", action: onLogin)
                 .buttonStyle(.borderedProminent)
-                .tint(WorkspacePalette.primary(for: colorScheme))
+                .tint(palette.accentGold)
         }
         .padding(28)
         .frame(maxWidth: 460)

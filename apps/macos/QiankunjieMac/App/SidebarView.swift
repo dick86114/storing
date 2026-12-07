@@ -8,14 +8,8 @@ struct SidebarView: View {
     let destinationSelection: Binding<AppDestination>
     /// 账号菜单里「关于」的动作。
     var onShowAbout: () -> Void = {}
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.qiankunjiePalette) private var palette
     @State private var showsAccountMenu = false
-    @State private var isCollectButtonHovered = false
-    @State private var isCollectActive = false
-    @State private var showsCollectPulse = false
-    /// 侧栏脉冲提示的任务句柄，视图消失时取消。
-    @State private var collectPulseTask: Task<Void, Never>?
-    @State private var collectIconRotation: Double = 0
     @State private var showsCollectPopover = false
     @State private var isArchiveCategoriesExpanded = true
     @FocusState private var isSidebarFocused: Bool
@@ -48,7 +42,7 @@ struct SidebarView: View {
         }
         .listStyle(.sidebar)
         .focused($isSidebarFocused)
-        .background(QiankunjieColors.surfaceVariant(for: colorScheme))
+        .background(palette.sidebarTint)
         .safeAreaInset(edge: .top) {
             topControls
         }
@@ -78,7 +72,7 @@ struct SidebarView: View {
                 .tag(destination)
         } else {
             sidebarRowContent(destination, isSelected: isSelected)
-                .foregroundStyle(QiankunjieColors.onSurface(for: colorScheme))
+                .foregroundStyle(palette.inkPrimary)
                 .tag(destination)
         }
     }
@@ -101,7 +95,7 @@ struct SidebarView: View {
                 Text("\(count)")
                     .font(.caption)
                     .monospacedDigit()
-                    .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                    .foregroundStyle(palette.inkMuted)
             }
         }
         .frame(maxWidth: .infinity, alignment: .center)
@@ -115,108 +109,78 @@ struct SidebarView: View {
     }
 
     private var topControls: some View {
-        searchField
-            .padding(.horizontal, 12)
-            .padding(.top, 12)
-            .padding(.bottom, 10)
-            .background(QiankunjieColors.surfaceVariant(for: colorScheme))
+        VStack(spacing: 10) {
+            HStack(spacing: 8) {
+                BrandAssetName.qiankunjieMark.image
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(width: 16, height: 16)
+                    .accessibilityHidden(true)
+
+                Text("乾坤戒")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(palette.inkPrimary)
+
+                Spacer(minLength: 8)
+
+                topCollectButton
+            }
+
+            searchField
+        }
+        .padding(.horizontal, 12)
+        .padding(.top, 12)
+        .padding(.bottom, 10)
+        .background(.clear)
     }
 
     private var bottomControls: some View {
-        HStack(spacing: 8) {
-            accountButton
-
-            sidebarCollectButton
-        }
-        .popover(isPresented: $showsAccountMenu, arrowEdge: .bottom) {
-            AccountMenuView(
-                user: model.user,
-                colorScheme: colorScheme,
-                onLogin: {
-                    showsAccountMenu = false
-                    model.presentLogin()
-                },
-                onAbout: {
-                    showsAccountMenu = false
-                    onShowAbout()
-                }
-            )
-        }
-        .padding(.horizontal, 12)
-        .padding(.bottom, 12)
-        .onAppear {
-            startCollectPulse()
-        }
-        .onDisappear {
-            collectPulseTask?.cancel()
-            collectPulseTask = nil
-        }
-    }
-
-    /// 采集按钮的呼吸提示只播放两轮后静止。
-    /// 常驻无限动画会持续驱动 SwiftUI 显示周期，窗口最小化或应用隐藏时也不会暂停，
-    /// 实测空闲 CPU 占用可达 6%～10%，因此改为有限次数动画。
-    private func startCollectPulse() {
-        collectPulseTask?.cancel()
-        collectPulseTask = Task { @MainActor in
-            for _ in 0..<2 {
-                withAnimation(.easeInOut(duration: 1.8)) { showsCollectPulse = true }
-                try? await Task.sleep(for: .seconds(1.8))
-                guard !Task.isCancelled else { return }
-                withAnimation(.easeInOut(duration: 1.8)) { showsCollectPulse = false }
-                try? await Task.sleep(for: .seconds(1.8))
-                guard !Task.isCancelled else { return }
+        accountButton
+            .popover(isPresented: $showsAccountMenu, arrowEdge: .bottom) {
+                AccountMenuView(
+                    user: model.user,
+                    onLogin: {
+                        showsAccountMenu = false
+                        model.presentLogin()
+                    },
+                    onAbout: {
+                        showsAccountMenu = false
+                        onShowAbout()
+                    }
+                )
             }
-        }
+            .padding(.horizontal, 12)
+            .padding(.bottom, 12)
     }
 
-    private var sidebarCollectButton: some View {
-        let accent = QiankunjieColors.accent(for: colorScheme)
-
-        return Button {
-            triggerCollect()
+    /// 顶部品牌行右侧的轻量采集入口，点击立即弹出，不做人为延迟或脉冲动画。
+    private var topCollectButton: some View {
+        Button {
+            showsCollectPopover = true
         } label: {
-            collectButtonIcon
-                .rotationEffect(.degrees(collectIconRotation))
+            Image(systemName: "plus")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(palette.accentGold)
+                .frame(width: 24, height: 24)
+                .background(
+                    palette.accentSoftPill,
+                    in: RoundedRectangle(
+                        cornerRadius: QiankunjieRadius.control,
+                        style: .continuous
+                    )
+                )
+                .overlay {
+                    RoundedRectangle(
+                        cornerRadius: QiankunjieRadius.control,
+                        style: .continuous
+                    )
+                    .strokeBorder(palette.accentBorder, lineWidth: 1)
+                }
+                .contentShape(Rectangle())
         }
         .buttonStyle(QiankunjiePlainButtonStyle())
-        .background {
-            ZStack {
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(
-                        LinearGradient(
-                            colors: [
-                                accent.opacity(isCollectButtonHovered ? 1 : 0.92),
-                                accent.opacity(0.72),
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-            }
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(
-                    accent.opacity(showsCollectPulse ? 0.38 : 0.06),
-                    lineWidth: showsCollectPulse ? 2 : 1
-                )
-                .scaleEffect(showsCollectPulse ? 1.08 : 0.96)
-                .allowsHitTesting(false)
-        }
-        .scaleEffect(isCollectActive ? 0.94 : isCollectButtonHovered ? 1.06 : 1)
-        .onHover { hovering in
-            withAnimation(.spring(response: 0.28, dampingFraction: 0.72)) {
-                isCollectButtonHovered = hovering
-            }
-        }
-        .animation(.spring(response: 0.28, dampingFraction: 0.72), value: isCollectActive)
-        .animation(.spring(response: 0.28, dampingFraction: 0.72), value: model.destination)
-        .help("采集")
+        .help("采集（⌥⌘S）")
         .accessibilityLabel("采集")
-        .accessibilityAddTraits(.isButton)
-        .frame(width: 38, height: 38)
-        .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .popover(isPresented: $showsCollectPopover) {
             CollectQuickPopoverView(
                 model: model.collectModel,
@@ -231,27 +195,6 @@ struct SidebarView: View {
         }
     }
 
-    private func triggerCollect() {
-        isCollectActive = true
-        withAnimation(.spring(response: 0.34, dampingFraction: 0.62)) {
-            collectIconRotation += 180
-        }
-
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(260))
-            isCollectActive = false
-            showsCollectPopover = true
-        }
-    }
-
-    private var collectButtonIcon: some View {
-        Image(systemName: "plus")
-            .font(.system(size: 16, weight: .bold))
-            .foregroundStyle(.white)
-            .frame(width: 30, height: 30)
-            .contentShape(Rectangle())
-    }
-
     private var accountButton: some View {
         Button {
             showsAccountMenu = true
@@ -262,13 +205,13 @@ struct SidebarView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(model.user?.username ?? "未登录")
                         .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(QiankunjieColors.onSurface(for: colorScheme))
+                        .foregroundStyle(palette.inkPrimary)
                         .lineLimit(1)
                         .truncationMode(.middle)
 
                     Text(model.user == nil ? "登录以同步资料" : "乾坤戒账号")
                         .font(.system(size: 11))
-                        .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                        .foregroundStyle(palette.inkMuted)
                         .lineLimit(1)
                 }
 
@@ -276,7 +219,7 @@ struct SidebarView: View {
 
                 Image(systemName: "chevron.up")
                     .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                    .foregroundStyle(palette.inkMuted)
             }
             .padding(7)
             .frame(
@@ -284,12 +227,18 @@ struct SidebarView: View {
                 alignment: .leading
             )
             .background {
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(QiankunjieColors.surface(for: colorScheme))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 18, style: .continuous)
-                            .strokeBorder(QiankunjieColors.outline(for: colorScheme))
-                    }
+                RoundedRectangle(
+                    cornerRadius: QiankunjieRadius.card,
+                    style: .continuous
+                )
+                .fill(palette.elevatedSurface.opacity(0.72))
+                .overlay {
+                    RoundedRectangle(
+                        cornerRadius: QiankunjieRadius.card,
+                        style: .continuous
+                    )
+                    .strokeBorder(palette.hairline)
+                }
             }
             .contentShape(Rectangle())
         }
@@ -300,17 +249,17 @@ struct SidebarView: View {
 
     private var accountAvatar: some View {
         Circle()
-            .fill(QiankunjieColors.accent(for: colorScheme).opacity(0.12))
+            .fill(palette.accentSoftPill)
             .frame(width: 26, height: 26)
             .overlay {
                 if let user = model.user {
                     Text(String(user.username.prefix(1)).uppercased())
                         .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(QiankunjieColors.accent(for: colorScheme))
+                        .foregroundStyle(palette.accentGold)
                 } else {
                     Image(systemName: "person.crop.circle")
                         .font(.system(size: 15))
-                        .foregroundStyle(QiankunjieColors.accent(for: colorScheme))
+                        .foregroundStyle(palette.accentGold)
                 }
             }
     }
@@ -318,7 +267,7 @@ struct SidebarView: View {
     private var searchField: some View {
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass")
-                .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                .foregroundStyle(palette.inkMuted)
 
             TextField("搜索文章", text: searchBinding)
                 .textFieldStyle(.plain)
@@ -330,7 +279,7 @@ struct SidebarView: View {
                     clearSearch()
                 } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                        .foregroundStyle(palette.inkMuted)
                 }
                 .buttonStyle(QiankunjiePlainButtonStyle())
                 .help("清除搜索")
@@ -338,11 +287,11 @@ struct SidebarView: View {
         }
         .padding(.horizontal, 9)
         .frame(height: 32)
-        .background(QiankunjieColors.surface(for: colorScheme))
+        .background(palette.elevatedSurface.opacity(0.72))
         .clipShape(RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
-                .strokeBorder(QiankunjieColors.outline(for: colorScheme))
+                .strokeBorder(palette.hairline)
         }
         .help("搜索文章")
     }
@@ -373,37 +322,37 @@ struct SidebarView: View {
 
 private struct AccountMenuView: View {
     let user: AuthenticatedUser?
-    let colorScheme: ColorScheme
     let onLogin: () -> Void
     let onAbout: () -> Void
+    @Environment(\.qiankunjiePalette) private var palette
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 10) {
                 Circle()
-                    .fill(QiankunjieColors.accent(for: colorScheme).opacity(0.12))
+                    .fill(palette.accentSoftPill)
                     .frame(width: 34, height: 34)
                     .overlay {
                         if let user {
                             Text(String(user.username.prefix(1)).uppercased())
                                 .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(QiankunjieColors.accent(for: colorScheme))
+                                .foregroundStyle(palette.accentGold)
                         } else {
                             Image(systemName: "person.crop.circle")
                                 .font(.system(size: 19))
-                                .foregroundStyle(QiankunjieColors.accent(for: colorScheme))
+                                .foregroundStyle(palette.accentGold)
                         }
                     }
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(user?.username ?? "未登录")
                         .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(QiankunjieColors.onSurface(for: colorScheme))
+                        .foregroundStyle(palette.inkPrimary)
                         .lineLimit(1)
 
                     Text(user == nil ? "登录后可同步文章" : "乾坤戒账号")
                         .font(.system(size: 11))
-                        .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                        .foregroundStyle(palette.inkMuted)
                 }
             }
             .padding(.horizontal, 10)
@@ -420,7 +369,7 @@ private struct AccountMenuView: View {
         }
         .padding(6)
         .frame(width: 216)
-        .background(QiankunjieColors.surface(for: colorScheme))
+        .background(palette.popoverSurface)
     }
 
     private func menuButton(
@@ -439,14 +388,14 @@ private struct AccountMenuView: View {
 
                 Spacer(minLength: 0)
             }
-            .foregroundStyle(QiankunjieColors.onSurface(for: colorScheme))
+            .foregroundStyle(palette.inkPrimary)
             .padding(.horizontal, 8)
             .padding(.vertical, 7)
             .contentShape(Rectangle())
         }
         .buttonStyle(QiankunjiePlainButtonStyle())
         .background {
-            RoundedRectangle(cornerRadius: 6)
+            RoundedRectangle(cornerRadius: QiankunjieRadius.control)
                 .fill(Color.clear)
         }
     }

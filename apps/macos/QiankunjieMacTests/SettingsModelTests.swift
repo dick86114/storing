@@ -2,6 +2,7 @@ import Foundation
 import AppKit
 import QiankunjieAuth
 import QiankunjieCore
+import QiankunjieDesignSystem
 import Testing
 @testable import QiankunjieMac
 
@@ -92,10 +93,56 @@ struct SettingsModelTests {
         #expect(AppFontPreference.large.dynamicTypeSize == .large)
         #expect(AppFontPreference.extraLarge.dynamicTypeSize == .xLarge)
 
-        #expect(AppFontPreference.small.uiScale == 0.8)
-        #expect(AppFontPreference.standard.uiScale == 0.9)
-        #expect(AppFontPreference.large.uiScale == 1)
+        #expect(AppFontPreference.small.uiScale == UIScalePreset.compact.scale)
+        #expect(AppFontPreference.standard.uiScale == UIScalePreset.standard.scale)
+        #expect(AppFontPreference.large.uiScale == UIScalePreset.large.scale)
         #expect(AppFontPreference.extraLarge.uiScale == 1.18)
+        #expect(AppFontPreference.standard.uiScale == 1.0)
+    }
+
+    @Test func 双主题与阅读质感开关持久化并在重新加载时保留() throws {
+        let (defaults, suiteName) = try 临时偏好存储()
+        defer {
+            defaults.removePersistentDomain(forName: suiteName)
+            QiankunjieColors.activeThemeStyle = .classicJade
+        }
+
+        let first = SettingsModel(
+            authModel: 空认证模型(),
+            sessionService: 模拟会话服务(),
+            appearanceDefaults: defaults
+        )
+
+        #expect(first.themeStyle == .classicJade)
+        #expect(first.appearanceMode == .system)
+        #expect(first.showMomentumRing)
+        #expect(first.showReadingProgressBar)
+        #expect(first.showAIGoldFiligree)
+        #expect(first.readerMeasure == .comfortable)
+
+        first.setThemeStyle(.obsidianGold)
+        first.setShowMomentumRing(false)
+        first.setShowReadingProgressBar(false)
+        first.setShowAIGoldFiligree(false)
+        first.setReaderMeasure(.relaxed)
+
+        #expect(defaults.string(forKey: SettingsModel.themeStyleStorageKey) == AppThemeStyle.obsidianGold.rawValue)
+        #expect(defaults.object(forKey: SettingsModel.showMomentumRingStorageKey) as? Bool == false)
+        #expect(defaults.object(forKey: SettingsModel.showReadingProgressBarStorageKey) as? Bool == false)
+        #expect(defaults.object(forKey: SettingsModel.showAIGoldFiligreeStorageKey) as? Bool == false)
+        #expect(defaults.string(forKey: SettingsModel.readerMeasureStorageKey) == ReaderMeasurePreference.relaxed.rawValue)
+
+        let second = SettingsModel(
+            authModel: 空认证模型(),
+            sessionService: 模拟会话服务(),
+            appearanceDefaults: defaults
+        )
+
+        #expect(second.themeStyle == .obsidianGold)
+        #expect(!second.showMomentumRing)
+        #expect(!second.showReadingProgressBar)
+        #expect(!second.showAIGoldFiligree)
+        #expect(second.readerMeasure == .relaxed)
     }
 
     @Test func 会话列表加载服务返回的macOS会话() async throws {

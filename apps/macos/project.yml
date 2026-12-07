@@ -46,6 +46,7 @@ targets:
         ENABLE_HARDENED_RUNTIME: NO
         GENERATE_INFOPLIST_FILE: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         INFOPLIST_KEY_CFBundleDisplayName: storing
         # 应用菜单标题取自 CFBundleName；界面统一显示「乾坤戒」。
         INFOPLIST_KEY_CFBundleName: 乾坤戒

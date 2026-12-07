@@ -11,6 +11,7 @@ struct CategoryManagementView: View {
     @State private var rowFrames: [Int: CGRect] = [:]
     @FocusState private var focusedReorderHandle: Int?
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.qiankunjiePalette) private var palette
 
     init(catalog: CategoryCatalogModel) {
         _model = State(initialValue: CategoryManagementModel(catalog: catalog))
@@ -71,7 +72,7 @@ struct CategoryManagementView: View {
             VStack(alignment: .leading, spacing: 5) {
                 Text("分类管理")
                     .font(.title2.weight(.semibold))
-                    .foregroundStyle(WorkspacePalette.primary(for: colorScheme))
+                    .foregroundStyle(palette.accentGold)
                 Text("分类只用于组织已归档文章。搜索、排序或调整规则，不会改变文章的归档状态。")
                     .font(.callout)
                     .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
@@ -341,7 +342,7 @@ struct CategoryManagementView: View {
                                 .lineLimit(1)
 
                             if category.isSystem {
-                                statusBadge("系统", color: WorkspacePalette.primary(for: colorScheme))
+                                statusBadge("系统", color: palette.accentGold)
                             }
                         }
 
@@ -372,7 +373,7 @@ struct CategoryManagementView: View {
         .padding(.vertical, 8)
         .background(
             isSelected
-                ? WorkspacePalette.primary(for: colorScheme).opacity(0.13)
+                ? palette.accentSoftPill
                 : QiankunjieColors.surface(for: colorScheme),
             in: RoundedRectangle(cornerRadius: 9)
         )
@@ -380,7 +381,7 @@ struct CategoryManagementView: View {
             RoundedRectangle(cornerRadius: 9)
                 .strokeBorder(
                     isSelected
-                        ? WorkspacePalette.primary(for: colorScheme).opacity(0.42)
+                        ? palette.accentBorder
                         : QiankunjieColors.outline(for: colorScheme)
                 )
         }
@@ -513,7 +514,7 @@ struct CategoryManagementView: View {
                                 .font(.title2.weight(.semibold))
                                 .lineLimit(2)
                             if category.isSystem {
-                                statusBadge("系统分类", color: WorkspacePalette.primary(for: colorScheme))
+                                statusBadge("系统分类", color: palette.accentGold)
                             }
                             if !category.isActive {
                                 statusBadge("已停用", color: .orange)

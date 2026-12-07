@@ -20,6 +20,7 @@ struct SettingsGeneralView: View {
     private let updateDefaults: UserDefaults
     @State private var shortcutRegistrationMessage: String?
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.qiankunjiePalette) private var palette
 
     init(
         model: SettingsModel,
@@ -173,7 +174,7 @@ struct SettingsGeneralView: View {
                 }
             }
         }
-        .tint(WorkspacePalette.primary(for: colorScheme))
+        .tint(palette.accentGold)
     }
 
     private var appFontSelection: Binding<AppFontPreference> {

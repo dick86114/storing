@@ -36,7 +36,7 @@ struct LoginView: View {
             .padding(28)
             .frame(width: 420, alignment: .top)
             .background {
-                RoundedRectangle(cornerRadius: QiankunjieRadius.panel, style: .continuous)
+                RoundedRectangle(cornerRadius: QiankunjieRadius.card, style: .continuous)
                     .fill(QiankunjieColors.surface(for: colorScheme))
                     .shadow(color: .black.opacity(0.24), radius: 28, y: 12)
             }

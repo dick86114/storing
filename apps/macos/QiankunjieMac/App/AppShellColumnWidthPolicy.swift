@@ -4,27 +4,33 @@ import CoreGraphics
 struct AppShellColumnWidthPolicy: Sendable {
     let defaultContentWidth: CGFloat
     let minimumContentWidth: CGFloat
+    let maximumContentWidth: CGFloat
     let minimumReaderWidth: CGFloat
 
     init(
-        defaultContentWidth: CGFloat = 620,
-        minimumContentWidth: CGFloat = 340,
-        minimumReaderWidth: CGFloat = 320
+        defaultContentWidth: CGFloat = 360,
+        minimumContentWidth: CGFloat = 300,
+        maximumContentWidth: CGFloat = 460,
+        minimumReaderWidth: CGFloat = 520
     ) {
         self.defaultContentWidth = defaultContentWidth
         self.minimumContentWidth = minimumContentWidth
+        self.maximumContentWidth = maximumContentWidth
         self.minimumReaderWidth = minimumReaderWidth
     }
 
     /// 用户拖动后的宽度必须独立于阅读器内容，避免切换文章时由布局系统重新分配。
+    ///
+    /// 1440×900 桌面下目标是 220 / 360 / 约 850：侧栏 15%、列表 25%、阅读器 60%。
     func contentColumnWidth(
         workspaceWidth: CGFloat,
         overrideWidth: CGFloat? = nil
     ) -> (minimum: CGFloat, width: CGFloat, maximum: CGFloat) {
-        let maximumWidth = max(
+        let widthAvailableToContent = max(
             minimumContentWidth,
             workspaceWidth - minimumReaderWidth
         )
+        let maximumWidth = min(maximumContentWidth, widthAvailableToContent)
         let requestedWidth = overrideWidth ?? defaultContentWidth
 
         return (

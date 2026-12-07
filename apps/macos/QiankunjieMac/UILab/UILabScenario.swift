@@ -35,6 +35,30 @@ enum UILabAppearance: String, Sendable {
     }
 }
 
+/// UI Lab 专用的主题选择参数，便于分别截图两套主题。
+enum UILabTheme: String, Sendable {
+    case classicJade = "classic-jade"
+    case obsidianGold = "obsidian-gold"
+
+    var style: AppThemeStyle {
+        switch self {
+        case .classicJade: .classicJade
+        case .obsidianGold: .obsidianGold
+        }
+    }
+
+    static func commandLineStyle(arguments: [String] = CommandLine.arguments) -> AppThemeStyle {
+        guard
+            let index = arguments.firstIndex(of: "--ui-lab-theme"),
+            arguments.indices.contains(index + 1),
+            let theme = UILabTheme(rawValue: arguments[index + 1])
+        else {
+            return .classicJade
+        }
+        return theme.style
+    }
+}
+
 /// UI Lab 仅服务 Debug 视觉验收；Release 构建不包含这些类型和入口。
 enum UILabScenario: String, CaseIterable, Hashable, Identifiable, Sendable {
     case login
@@ -110,13 +134,24 @@ enum UILabScenario: String, CaseIterable, Hashable, Identifiable, Sendable {
 @MainActor
 struct UILabRootView: View {
     let scenario: UILabScenario
+    private let themeStyle: AppThemeStyle
     @State private var stateLibraryModel: LibraryModel?
     @State private var presentationMode: ArticleListPresentationMode = .compactList
     @State private var selectedCollectJobID: Int?
     @Environment(\.colorScheme) private var colorScheme
 
+    init(scenario: UILabScenario) {
+        self.scenario = scenario
+        self.themeStyle = UILabTheme.commandLineStyle()
+    }
+
     var body: some View {
-        Group {
+        let resolvedColorScheme = UILabAppearance.commandLineColorScheme() ?? colorScheme
+        let palette = ResolvedThemePalette.resolve(
+            style: themeStyle,
+            colorScheme: resolvedColorScheme
+        )
+        let content = Group {
             switch scenario {
             case .login:
                 LoginView(
@@ -209,11 +244,15 @@ struct UILabRootView: View {
                 CategoryManagementView(catalog: UILabFixtures.categoryCreateCancelCatalog)
             }
         }
-        .frame(minWidth: 960, minHeight: 620)
-        .background(QiankunjieColors.background(for: colorScheme))
-        .foregroundStyle(QiankunjieColors.onBackground(for: colorScheme))
-        .preferredColorScheme(UILabAppearance.commandLineColorScheme())
-        .navigationTitle("UI Lab · \(scenario.displayName)")
+
+        QiankunjieTheme(style: themeStyle, colorScheme: resolvedColorScheme) {
+            content
+                .frame(minWidth: 960, minHeight: 620)
+                .background(palette.canvasBackground)
+                .foregroundStyle(palette.inkPrimary)
+                .preferredColorScheme(UILabAppearance.commandLineColorScheme())
+                .navigationTitle("UI Lab · \(scenario.displayName)")
+        }
     }
 
     private var tasks: some View {
@@ -246,7 +285,7 @@ struct UILabRootView: View {
                     set: { UILabFixtures.appModel.selectDestination($0) }
                 )
             )
-            .navigationSplitViewColumnWidth(min: 180, ideal: 220, max: 280)
+            .navigationSplitViewColumnWidth(min: 196, ideal: 220, max: 260)
         } content: {
             CompactArticleListView(
                 model: UILabFixtures.appModel.libraryModel,
@@ -259,7 +298,7 @@ struct UILabRootView: View {
             .task {
                 await UILabFixtures.libraryModel.load(reset: true)
             }
-            .navigationSplitViewColumnWidth(min: 280, ideal: 390, max: .infinity)
+            .navigationSplitViewColumnWidth(min: 300, ideal: 360, max: 460)
         } detail: {
             reader
         }

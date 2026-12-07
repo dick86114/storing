@@ -31,55 +31,98 @@ public struct LiquidGlassTokens: Equatable, Sendable {
 
 public extension LiquidGlassRole {
     func tokens(for colorScheme: ColorScheme) -> LiquidGlassTokens {
-        guard colorScheme == .light else {
-            return LiquidGlassTokens(
-                surfaceOpacity: 1,
-                borderOpacity: 0.4,
-                highlightOpacity: 0,
-                shadowOpacity: 0,
-                shadowRadius: 0
-            )
+        switch colorScheme {
+        case .light:
+            return lightTokens
+        case .dark:
+            return darkTokens
+        @unknown default:
+            return lightTokens
         }
+    }
 
-        return switch self {
+    private var lightTokens: LiquidGlassTokens {
+        switch self {
         case .panel:
             LiquidGlassTokens(
-                surfaceOpacity: 0.82,
-                borderOpacity: 0.72,
-                highlightOpacity: 0.92,
+                surfaceOpacity: 0.52,
+                borderOpacity: 0.90,
+                highlightOpacity: 0.85,
                 shadowOpacity: 0.12,
-                shadowRadius: 0
+                shadowRadius: 14
             )
         case .chrome:
             LiquidGlassTokens(
-                surfaceOpacity: 0.88,
-                borderOpacity: 0.80,
-                highlightOpacity: 0.96,
+                surfaceOpacity: 0.60,
+                borderOpacity: 0.90,
+                highlightOpacity: 0.90,
                 shadowOpacity: 0.16,
-                shadowRadius: 16
+                shadowRadius: 18
             )
         case .control:
             LiquidGlassTokens(
-                surfaceOpacity: 0.68,
-                borderOpacity: 0.74,
-                highlightOpacity: 0.92,
+                surfaceOpacity: 0.40,
+                borderOpacity: 0.85,
+                highlightOpacity: 0.75,
                 shadowOpacity: 0.10,
-                shadowRadius: 4
+                shadowRadius: 6
             )
         case .accent:
             LiquidGlassTokens(
-                surfaceOpacity: 0.84,
-                borderOpacity: 0.66,
-                highlightOpacity: 0.96,
-                shadowOpacity: 0.18,
+                surfaceOpacity: 0.50,
+                borderOpacity: 0.90,
+                highlightOpacity: 0.90,
+                shadowOpacity: 0.16,
                 shadowRadius: 12
+            )
+        }
+    }
+
+    private var darkTokens: LiquidGlassTokens {
+        switch self {
+        case .panel:
+            LiquidGlassTokens(
+                surfaceOpacity: 0.72,
+                borderOpacity: 0.90,
+                highlightOpacity: 0.35,
+                shadowOpacity: 0.30,
+                shadowRadius: 18
+            )
+        case .chrome:
+            LiquidGlassTokens(
+                surfaceOpacity: 0.78,
+                borderOpacity: 0.95,
+                highlightOpacity: 0.40,
+                shadowOpacity: 0.34,
+                shadowRadius: 22
+            )
+        case .control:
+            LiquidGlassTokens(
+                surfaceOpacity: 0.60,
+                borderOpacity: 0.85,
+                highlightOpacity: 0.25,
+                shadowOpacity: 0.18,
+                shadowRadius: 8
+            )
+        case .accent:
+            LiquidGlassTokens(
+                surfaceOpacity: 0.70,
+                borderOpacity: 0.90,
+                highlightOpacity: 0.35,
+                shadowOpacity: 0.32,
+                shadowRadius: 14
             )
         }
     }
 }
 
+/// 统一的半透毛玻璃表面。
+///
+/// 浅色下降低白色盖层，让材质保持通透；深色下不再退化为 `opacity: 1`
+/// 的纯色方盒，而是半透暗色底 + 柔和投影 + 顶缘 1pt 渐隐高光。
 public struct GlassSurface<Content: View>: View {
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.qiankunjiePalette) private var palette
 
     private let role: LiquidGlassRole
     private let cornerRadius: CGFloat
@@ -88,7 +131,7 @@ public struct GlassSurface<Content: View>: View {
 
     public init(
         role: LiquidGlassRole = .panel,
-        cornerRadius: CGFloat = QiankunjieRadius.panel,
+        cornerRadius: CGFloat = QiankunjieRadius.card,
         tint: Color? = nil,
         @ViewBuilder content: () -> Content
     ) {
@@ -101,19 +144,26 @@ public struct GlassSurface<Content: View>: View {
     public var body: some View {
         let tokens = role.tokens(for: colorScheme)
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        let surface = tint ?? QiankunjieColors.surface(for: colorScheme)
-        let border = colorScheme == .dark
-            ? QiankunjieColors.outline(for: colorScheme).opacity(tokens.borderOpacity)
-            : Color.white.opacity(tokens.borderOpacity)
+        let surface = tint ?? surfaceColor
+        let border = palette.hairlineStrong.opacity(tokens.borderOpacity)
+        let highlight = highlightColor.opacity(tokens.highlightOpacity)
 
         content
             .background {
-                if colorScheme == .dark {
-                    shape.fill(surface.opacity(tokens.surfaceOpacity))
-                } else {
-                    shape.fill(.thinMaterial)
+                ZStack {
+                    shape.fill(materialStyle)
                     shape.fill(surface.opacity(tokens.surfaceOpacity))
                 }
+            }
+            .overlay(alignment: .top) {
+                LinearGradient(
+                    colors: [.clear, highlight, .clear],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
+                .frame(height: 1)
+                .padding(.horizontal, max(2, cornerRadius * 0.6))
+                .allowsHitTesting(false)
             }
             .overlay {
                 shape.strokeBorder(border, lineWidth: 0.8)
@@ -126,7 +176,29 @@ public struct GlassSurface<Content: View>: View {
             )
     }
 
+    private var materialStyle: AnyShapeStyle {
+        switch role {
+        case .panel, .chrome, .accent:
+            AnyShapeStyle(.regularMaterial)
+        case .control:
+            AnyShapeStyle(.thinMaterial)
+        }
+    }
+
+    private var surfaceColor: Color {
+        switch role {
+        case .panel, .chrome:
+            palette.popoverSurface
+        case .control, .accent:
+            palette.elevatedSurface
+        }
+    }
+
+    private var highlightColor: Color {
+        colorScheme == .dark ? palette.goldShimmer : .white
+    }
+
     private var shadowColor: Color {
-        colorScheme == .dark ? .black : Color(hex: 0x173B2B)
+        colorScheme == .dark ? .black : palette.inkPrimary
     }
 }

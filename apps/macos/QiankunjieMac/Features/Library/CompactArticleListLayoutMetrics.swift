@@ -35,8 +35,9 @@ struct CompactArticleListLayoutMetrics: Equatable, Sendable {
         self.cardCoverAspectRatio = 2.35
     }
 
+    /// 列表与卡片最多展示 2 个精选标签，避免胶囊与描边堆砌。
     func visibleTags(_ tags: [String]) -> [CompactArticleTagDisplay] {
-        tags.map { tag in
+        tags.prefix(2).map { tag in
             CompactArticleTagDisplay(
                 id: tag,
                 text: tag

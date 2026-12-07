@@ -10,7 +10,6 @@ struct RootWindow: View {
     @Bindable var model: AppModel
     @Binding var menuBarController: MenuBarController?
     @Environment(\.openWindow) private var openWindow
-    @Environment(\.colorScheme) private var colorScheme
     @State private var sidebarVisibility: NavigationSplitViewVisibility = .all
     @State private var availableWidth: CGFloat = 1200
     @State private var isOpeningMainWindow = false
@@ -18,19 +17,38 @@ struct RootWindow: View {
     private let layoutPolicy = AppShellLayoutPolicy()
 
     var body: some View {
-        mainInterface
-            .preferredColorScheme(model.settingsModel.resolvedColorScheme)
-            .background(MainWindowSizer())
-            .overlay {
-                if model.isLoginPresented {
-                    LoginOverlay(
-                        authModel: model.authModel,
-                        onAuthenticated: model.didAuthenticate,
-                        onCancel: model.dismissLogin
-                    )
-                    .transition(.opacity)
+        QiankunjieTheme(
+            style: model.settingsModel.themeStyle,
+            colorScheme: model.settingsModel.resolvedColorScheme
+        ) {
+            mainInterface
+                .preferredColorScheme(model.settingsModel.resolvedColorScheme)
+                .background(MainWindowSizer())
+                .overlay {
+                    if model.isLoginPresented {
+                        LoginOverlay(
+                            authModel: model.authModel,
+                            onAuthenticated: model.didAuthenticate,
+                            onCancel: model.dismissLogin
+                        )
+                        .transition(.opacity)
+                    }
                 }
-            }
+                // 旧静态色板是全局桥接，主题切换时强制重建整棵视图树以刷新颜色。
+                .id(model.settingsModel.themeStyle)
+                .transition(.opacity)
+                .animation(
+                    .easeOut(duration: 0.18),
+                    value: model.settingsModel.themeStyle
+                )
+        }
+    }
+
+    private var palette: ResolvedThemePalette {
+        ResolvedThemePalette.resolve(
+            style: model.settingsModel.themeStyle,
+            colorScheme: model.settingsModel.resolvedColorScheme
+        )
     }
 
     private var mainInterface: some View {
@@ -48,8 +66,8 @@ struct RootWindow: View {
             }
             .dynamicTypeSize(model.settingsModel.appFont.dynamicTypeSize)
             .qiankunjieAppFontScale(model.settingsModel.appFont.uiScale)
-            .background(QiankunjieColors.background(for: colorScheme))
-            .environment(\.font, QiankunjieTypography.font(.bodyMedium, scale: model.settingsModel.appFont.uiScale))
+            .background(palette.canvasBackground)
+            .tint(palette.accentGold)
             .toolbar {
                 rootToolbar
             }
@@ -79,7 +97,7 @@ struct RootWindow: View {
                 listDetailShell
             }
         }
-        .background(QiankunjieColors.background(for: colorScheme))
+        .background(palette.canvasBackground)
     }
 
     private var workspaceShell: some View {
@@ -89,7 +107,7 @@ struct RootWindow: View {
                 destinationSelection: destinationSelection,
                 onShowAbout: showAboutPanel
             )
-                .navigationSplitViewColumnWidth(min: 180, ideal: 220, max: 280)
+                .navigationSplitViewColumnWidth(min: 196, ideal: 220, max: 260)
         } detail: {
             if layout == .settings {
                 settingsContent
@@ -159,7 +177,6 @@ struct RootWindow: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .tint(WorkspacePalette.primary(for: colorScheme))
         .toolbar {
             contentColumnTitleToolbarItem
         }
@@ -180,7 +197,7 @@ struct RootWindow: View {
             readerPane
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .background(QiankunjieColors.background(for: colorScheme))
+        .background(palette.canvasBackground)
     }
 
     private var searchResultWidth: CGFloat {
@@ -604,7 +621,7 @@ private struct SearchResultRow: View {
     let article: ArticleCard
     let isSelected: Bool
     let onSelect: () -> Void
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.qiankunjiePalette) private var palette
 
     var body: some View {
         Button(action: onSelect) {
@@ -613,16 +630,22 @@ private struct SearchResultRow: View {
 
                 VStack(alignment: .leading, spacing: 6) {
                     Text(article.title ?? "未命名文章")
-                        .qiankunjieFont(.titleMedium)
-                        .foregroundStyle(QiankunjieColors.onSurface(for: colorScheme))
+                        .qiankunjieFont(.listTitle)
+                        .foregroundStyle(palette.inkPrimary)
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
 
-                    Text(article.aiSummary ?? article.originalURL ?? "暂无摘要")
-                        .qiankunjieFont(.bodyMedium)
-                        .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
+                    if
+                        let summary = article.aiSummary?
+                            .trimmingCharacters(in: .whitespacesAndNewlines),
+                        !summary.isEmpty
+                    {
+                        Text(summary)
+                            .qiankunjieFont(.excerpt)
+                            .foregroundStyle(palette.inkSecondary)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                    }
 
                     HStack(spacing: 8) {
                         Label(article.source ?? "未知来源", systemImage: "doc.text")
@@ -630,8 +653,8 @@ private struct SearchResultRow: View {
                             Label(date.formatted(.relative(presentation: .named)), systemImage: "clock")
                         }
                     }
-                    .qiankunjieFont(.labelMedium)
-                    .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                    .qiankunjieFont(.metaCaption)
+                    .foregroundStyle(palette.inkMuted)
                     .lineLimit(1)
                 }
 
@@ -644,12 +667,12 @@ private struct SearchResultRow: View {
         .buttonStyle(QiankunjiePlainButtonStyle())
         .background {
             RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
-                .fill(isSelected ? QiankunjieColors.accent(for: colorScheme).opacity(0.12) : QiankunjieColors.surface(for: colorScheme))
+                .fill(isSelected ? palette.accentSoftPill : palette.elevatedSurface)
         }
         .overlay {
             RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
                 .strokeBorder(
-                    isSelected ? QiankunjieColors.accent(for: colorScheme) : QiankunjieColors.outline(for: colorScheme)
+                    isSelected ? palette.accentBorder : palette.hairline
                 )
         }
     }

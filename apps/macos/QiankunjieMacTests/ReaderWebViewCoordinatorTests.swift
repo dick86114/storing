@@ -1,3 +1,4 @@
+import QiankunjieDesignSystem
 import QiankunjieReader
 import Testing
 import WebKit
@@ -44,8 +45,22 @@ struct ReaderWebViewCoordinatorTests {
         #expect(output.contains("setAttribute('data-storing-reader-theme', 'dark')"))
         #expect(output.contains("color-scheme: dark"))
         #expect(output.contains("html[data-storing-reader-theme=\"dark\"] body"))
-        #expect(output.contains("--reader-dark-background: #071A12"))
+        #expect(output.contains("--reader-dark-background: #0B1211"))
         #expect(output.contains("__storingReaderTheme"))
+    }
+
+    @Test func 星曜鎏金深色正文注入对应主题色板() {
+        let output = ReaderContentStyle.applying(
+            to: "<html><head><title>文章</title></head><body>正文</body></html>",
+            font: .standard,
+            contentWidth: .normal,
+            colorScheme: .dark,
+            themeStyle: .obsidianGold
+        )
+
+        #expect(output.contains("--reader-dark-background: #0C0F15"))
+        #expect(output.contains("--reader-dark-text: #F2F4F8"))
+        #expect(output.contains("--reader-dark-accent: #F5C469"))
     }
 
     @Test func 浅色外观不写入暗色主题属性() {

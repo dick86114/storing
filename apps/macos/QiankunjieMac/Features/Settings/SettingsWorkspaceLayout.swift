@@ -25,13 +25,14 @@ struct WorkspaceSidebar<ID: Hashable>: View {
     @Binding var selection: ID
     var width: CGFloat = 236
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.qiankunjiePalette) private var palette
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
                 Text(sectionTitle)
                     .font(.caption.weight(.medium))
-                    .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                    .foregroundStyle(palette.inkMuted)
                     .padding(.leading, 2)
 
                 ForEach(items) { item in
@@ -41,7 +42,7 @@ struct WorkspaceSidebar<ID: Hashable>: View {
             .padding(16)
         }
         .frame(width: width)
-        .background(QiankunjieColors.background(for: colorScheme))
+        .background(palette.canvasBackground)
     }
 
     private func itemButton(_ item: WorkspaceSidebarItem<ID>) -> some View {
@@ -56,14 +57,14 @@ struct WorkspaceSidebar<ID: Hashable>: View {
                     .frame(width: 26, height: 26)
                     .background(
                         (isSelected
-                            ? WorkspacePalette.primary(for: colorScheme)
-                            : QiankunjieColors.surfaceVariant(for: colorScheme)).opacity(isSelected ? 0.18 : 0.6),
-                        in: RoundedRectangle(cornerRadius: 8)
+                            ? palette.accentGold
+                            : palette.subtleFill).opacity(isSelected ? 0.18 : 0.6),
+                        in: RoundedRectangle(cornerRadius: QiankunjieRadius.control)
                     )
                     .foregroundStyle(
                         isSelected
-                            ? WorkspacePalette.primary(for: colorScheme)
-                            : QiankunjieColors.onSurfaceVariant(for: colorScheme)
+                            ? palette.accentGold
+                            : palette.inkMuted
                     )
 
                 VStack(alignment: .leading, spacing: 2) {
@@ -74,7 +75,7 @@ struct WorkspaceSidebar<ID: Hashable>: View {
                     if let subtitle = item.subtitle {
                         Text(subtitle)
                             .font(.caption)
-                            .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                            .foregroundStyle(palette.inkMuted)
                             .lineLimit(1)
                     }
                 }
@@ -85,16 +86,16 @@ struct WorkspaceSidebar<ID: Hashable>: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
                 isSelected
-                    ? WorkspacePalette.primary(for: colorScheme).opacity(0.12)
-                    : QiankunjieColors.surface(for: colorScheme),
-                in: RoundedRectangle(cornerRadius: 12)
+                    ? palette.accentSoftPill
+                    : palette.elevatedSurface,
+                in: RoundedRectangle(cornerRadius: QiankunjieRadius.card)
             )
             .overlay {
-                RoundedRectangle(cornerRadius: 12)
+                RoundedRectangle(cornerRadius: QiankunjieRadius.card)
                     .strokeBorder(
                         isSelected
-                            ? WorkspacePalette.primary(for: colorScheme).opacity(0.45)
-                            : QiankunjieColors.outline(for: colorScheme)
+                            ? palette.accentBorder
+                            : palette.hairline
                     )
             }
             .contentShape(Rectangle())
@@ -112,6 +113,7 @@ struct WorkspacePanel<Content: View, HeaderAccessory: View>: View {
     @ViewBuilder let headerAccessory: () -> HeaderAccessory
     @ViewBuilder let content: () -> Content
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.qiankunjiePalette) private var palette
 
     init(
         title: String,
@@ -133,19 +135,19 @@ struct WorkspacePanel<Content: View, HeaderAccessory: View>: View {
                 if let systemImage {
                     Image(systemName: systemImage)
                         .font(.system(size: 15, weight: .medium))
-                        .foregroundStyle(QiankunjieColors.accent(for: colorScheme))
+                        .foregroundStyle(palette.accentGold)
                         .frame(width: 24)
                 }
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text(title)
                         .font(.headline)
-                        .foregroundStyle(QiankunjieColors.onSurface(for: colorScheme))
+                        .foregroundStyle(palette.inkPrimary)
 
                     if let subtitle {
                         Text(subtitle)
                             .font(.callout)
-                            .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                            .foregroundStyle(palette.inkMuted)
                     }
                 }
 
@@ -158,10 +160,13 @@ struct WorkspacePanel<Content: View, HeaderAccessory: View>: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(QiankunjieColors.surface(for: colorScheme), in: RoundedRectangle(cornerRadius: 12))
+        .background(
+            palette.elevatedSurface,
+            in: RoundedRectangle(cornerRadius: QiankunjieRadius.card)
+        )
         .overlay {
-            RoundedRectangle(cornerRadius: 12)
-                .strokeBorder(QiankunjieColors.outline(for: colorScheme))
+            RoundedRectangle(cornerRadius: QiankunjieRadius.card)
+                .strokeBorder(palette.hairline)
         }
     }
 }
@@ -186,7 +191,7 @@ extension WorkspacePanel where HeaderAccessory == EmptyView {
 /// 设置类页面统一的内容容器：整页滚动 + 卡片间距 + 页面留白。
 struct SettingsPage<Content: View>: View {
     @ViewBuilder let content: () -> Content
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.qiankunjiePalette) private var palette
 
     var body: some View {
         ScrollView {
@@ -196,7 +201,7 @@ struct SettingsPage<Content: View>: View {
             .padding(20)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .background(QiankunjieColors.background(for: colorScheme))
+        .background(palette.canvasBackground)
     }
 }
 
@@ -207,7 +212,7 @@ struct SettingsRow<Content: View>: View {
     /// 右侧控件宽度，四个页面统一取值，保证列对齐。
     var controlWidth: CGFloat = 360
     @ViewBuilder let content: () -> Content
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.qiankunjiePalette) private var palette
 
     init(
         title: String,
@@ -225,13 +230,13 @@ struct SettingsRow<Content: View>: View {
         HStack(alignment: .center, spacing: 18) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
-                    .qiankunjieFont(.bodyMedium)
-                    .foregroundStyle(QiankunjieColors.onSurface(for: colorScheme))
+                    .qiankunjieFont(.uiBody)
+                    .foregroundStyle(palette.inkPrimary)
 
                 if let subtitle {
                     Text(subtitle)
-                        .qiankunjieFont(.labelMedium)
-                        .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                        .qiankunjieFont(.metaCaption)
+                        .foregroundStyle(palette.inkMuted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -249,7 +254,7 @@ struct SettingsBlockRow<Content: View>: View {
     let title: String
     var subtitle: String?
     @ViewBuilder let content: () -> Content
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.qiankunjiePalette) private var palette
 
     init(
         title: String,
@@ -265,13 +270,13 @@ struct SettingsBlockRow<Content: View>: View {
         VStack(alignment: .leading, spacing: 8) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
-                    .qiankunjieFont(.bodyMedium)
-                    .foregroundStyle(QiankunjieColors.onSurface(for: colorScheme))
+                    .qiankunjieFont(.uiBody)
+                    .foregroundStyle(palette.inkPrimary)
 
                 if let subtitle {
                     Text(subtitle)
-                        .qiankunjieFont(.labelMedium)
-                        .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                        .qiankunjieFont(.metaCaption)
+                        .foregroundStyle(palette.inkMuted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }

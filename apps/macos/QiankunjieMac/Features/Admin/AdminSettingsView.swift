@@ -145,6 +145,7 @@ struct AdminSettingsView: View {
     let repository: AuthRepository
     @State private var selectedTab = AdminSettingsTab.users
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.qiankunjiePalette) private var palette
 
     var body: some View {
         VStack(spacing: 0) {
@@ -179,7 +180,7 @@ struct AdminSettingsView: View {
             VStack(alignment: .leading, spacing: 5) {
                 Text("管理员设置")
                     .font(.title2.weight(.semibold))
-                    .foregroundStyle(WorkspacePalette.primary(for: colorScheme))
+                    .foregroundStyle(palette.accentGold)
                 Text("统一管理系统账号、MCP 连接和平台策略。")
                     .font(.callout)
                     .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))

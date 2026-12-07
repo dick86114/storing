@@ -595,10 +595,10 @@ struct DeepAnalysisReportView: View {
         .padding(14)
         .background(
             QiankunjieColors.surface(for: colorScheme),
-            in: RoundedRectangle(cornerRadius: QiankunjieRadius.panel, style: .continuous)
+            in: RoundedRectangle(cornerRadius: QiankunjieRadius.card, style: .continuous)
         )
         .overlay {
-            RoundedRectangle(cornerRadius: QiankunjieRadius.panel, style: .continuous)
+            RoundedRectangle(cornerRadius: QiankunjieRadius.card, style: .continuous)
                 .strokeBorder(QiankunjieColors.outline(for: colorScheme))
         }
     }
@@ -623,10 +623,10 @@ struct DeepAnalysisReportView: View {
         .padding(16)
         .background(
             QiankunjieColors.surface(for: colorScheme),
-            in: RoundedRectangle(cornerRadius: QiankunjieRadius.panel, style: .continuous)
+            in: RoundedRectangle(cornerRadius: QiankunjieRadius.card, style: .continuous)
         )
         .overlay {
-            RoundedRectangle(cornerRadius: QiankunjieRadius.panel, style: .continuous)
+            RoundedRectangle(cornerRadius: QiankunjieRadius.card, style: .continuous)
                 .strokeBorder(QiankunjieColors.outline(for: colorScheme))
         }
     }
@@ -880,10 +880,10 @@ struct DeepAnalysisReportView: View {
         .padding(18)
         .background(
             QiankunjieColors.surface(for: colorScheme),
-            in: RoundedRectangle(cornerRadius: QiankunjieRadius.panel, style: .continuous)
+            in: RoundedRectangle(cornerRadius: QiankunjieRadius.card, style: .continuous)
         )
         .overlay {
-            RoundedRectangle(cornerRadius: QiankunjieRadius.panel, style: .continuous)
+            RoundedRectangle(cornerRadius: QiankunjieRadius.card, style: .continuous)
                 .strokeBorder(QiankunjieColors.outline(for: colorScheme))
         }
     }
@@ -942,10 +942,10 @@ struct DeepAnalysisReportView: View {
         .padding(16)
         .background(
             QiankunjieColors.surface(for: colorScheme),
-            in: RoundedRectangle(cornerRadius: QiankunjieRadius.panel, style: .continuous)
+            in: RoundedRectangle(cornerRadius: QiankunjieRadius.card, style: .continuous)
         )
         .overlay {
-            RoundedRectangle(cornerRadius: QiankunjieRadius.panel, style: .continuous)
+            RoundedRectangle(cornerRadius: QiankunjieRadius.card, style: .continuous)
                 .strokeBorder(QiankunjieColors.outline(for: colorScheme))
         }
     }

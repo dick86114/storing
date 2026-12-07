@@ -1,4 +1,5 @@
 import AppKit
+import QiankunjieDesignSystem
 import QiankunjieReader
 import SwiftUI
 import WebKit
@@ -124,24 +125,31 @@ struct ReaderContentStyle {
     let font: AppFontPreference
     let contentWidth: ReaderContentWidthPreference
     let colorScheme: ColorScheme
+    let themeStyle: AppThemeStyle
 
     init(
         font: AppFontPreference,
         contentWidth: ReaderContentWidthPreference,
-        colorScheme: ColorScheme = .light
+        colorScheme: ColorScheme = .light,
+        themeStyle: AppThemeStyle = .classicJade
     ) {
         self.font = font
         self.contentWidth = contentWidth
         self.colorScheme = colorScheme
+        self.themeStyle = themeStyle
     }
 
     var token: String {
-        "\(font.rawValue)-\(contentWidth.rawValue)-\(themeName)"
+        "\(font.rawValue)-\(contentWidth.rawValue)-\(themeName)-\(themeStyle.rawValue)"
     }
 
     /// 主题名写进 HTML 属性，光标样式和正文脚本都以它为唯一来源。
     var themeName: String {
         colorScheme == .dark ? "dark" : "light"
+    }
+
+    private var palette: ResolvedThemePalette {
+        ResolvedThemePalette.resolve(style: themeStyle, colorScheme: colorScheme)
     }
 
     private var css: String {
@@ -150,9 +158,9 @@ struct ReaderContentStyle {
           :root {
             --reader-font-size: \(Int(font.pointSize))px;
             --reader-content-width: \(contentWidth.cssWidth);
-            --reader-dark-background: #071A12;
-            --reader-dark-text: #E8E4DC;
-            --reader-dark-accent: #C9A84C;
+            --reader-dark-background: \(Self.hexString(palette.canvasBackground));
+            --reader-dark-text: \(Self.hexString(palette.inkPrimary));
+            --reader-dark-accent: \(Self.hexString(palette.accentGold));
             color-scheme: \(themeName);
           }
           body {
@@ -217,13 +225,38 @@ struct ReaderContentStyle {
             border-radius: 4px;
           }
           html[data-storing-reader-theme="dark"] ::-webkit-scrollbar-thumb {
-            background-color: rgba(232, 228, 220, 0.26);
+            background-color: \(Self.rgbaString(palette.inkPrimary, alpha: 0.26));
           }
           html[data-storing-reader-theme="dark"] ::selection {
-            background-color: rgba(201, 168, 76, 0.35);
+            background-color: \(Self.rgbaString(palette.accentGold, alpha: 0.35));
           }
         </style>
         """
+    }
+
+    private static func hexString(_ color: Color) -> String {
+        guard let resolved = NSColor(color).usingColorSpace(.sRGB) else {
+            return "#000000"
+        }
+        return String(
+            format: "#%02X%02X%02X",
+            Int((resolved.redComponent * 255).rounded()),
+            Int((resolved.greenComponent * 255).rounded()),
+            Int((resolved.blueComponent * 255).rounded())
+        )
+    }
+
+    private static func rgbaString(_ color: Color, alpha: Double) -> String {
+        guard let resolved = NSColor(color).usingColorSpace(.sRGB) else {
+            return "rgba(0, 0, 0, \(alpha))"
+        }
+        return String(
+            format: "rgba(%d, %d, %d, %.2f)",
+            Int((resolved.redComponent * 255).rounded()),
+            Int((resolved.greenComponent * 255).rounded()),
+            Int((resolved.blueComponent * 255).rounded()),
+            alpha
+        )
     }
 
     /// 抓到站点的正文样式仍以浅色为主，深色下需要把内联背景和文字统一压到暗色体系。
@@ -541,9 +574,15 @@ struct ReaderContentStyle {
         to html: String,
         font: AppFontPreference,
         contentWidth: ReaderContentWidthPreference,
-        colorScheme: ColorScheme = .light
+        colorScheme: ColorScheme = .light,
+        themeStyle: AppThemeStyle = .classicJade
     ) -> String {
-        Self(font: font, contentWidth: contentWidth, colorScheme: colorScheme).applying(to: html)
+        Self(
+            font: font,
+            contentWidth: contentWidth,
+            colorScheme: colorScheme,
+            themeStyle: themeStyle
+        ).applying(to: html)
     }
 
     func applying(to html: String) -> String {

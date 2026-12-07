@@ -41,6 +41,7 @@ struct CompactArticleListView: View {
     let onSelectCategory: (Int?) -> Void
     @Binding var selection: Int?
     @Binding var presentationMode: ArticleListPresentationMode
+    @Environment(\.qiankunjiePalette) private var palette
     @Environment(\.colorScheme) private var colorScheme
     @State private var contextBulkAction: ContextBulkActionRequest?
     @State private var contextBulkCategoryRequest: BulkCategoryRequest?
@@ -64,12 +65,12 @@ struct CompactArticleListView: View {
                 }
             )
             Rectangle()
-                .fill(QiankunjieColors.outline(for: colorScheme))
+                .fill(palette.hairline)
                 .frame(height: 1)
             content
                 .statusToast(message: $resultToast)
         }
-        .background(QiankunjieColors.background(for: colorScheme))
+        .background(palette.listBackground)
         .onChange(of: model.bulkResult) { _, result in
             guard let result else { return }
             // 成功（含跳过）用弱提醒；有失败/异常时保留结果，交给下面的弹窗。
@@ -337,8 +338,8 @@ struct CompactArticleListView: View {
                             .controlSize(.small)
                         Text("正在加载更多")
                     }
-                    .qiankunjieFont(.labelMedium)
-                    .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                    .qiankunjieFont(.metaCaption)
+                    .foregroundStyle(palette.inkMuted)
                     .padding(.vertical, 8)
                 }
             }
@@ -372,14 +373,20 @@ struct CompactArticleListView: View {
 
                 VStack(alignment: .leading, spacing: 5) {
                     Text(article.title ?? "未命名文章")
-                        .qiankunjieFont(.titleMedium)
-                        .foregroundStyle(QiankunjieColors.onSurface(for: colorScheme))
+                        .qiankunjieFont(.listTitle)
+                        .foregroundStyle(palette.inkPrimary)
                         .lineLimit(2)
 
-                    Text(article.aiSummary ?? "暂无摘要")
-                        .qiankunjieFont(.bodyMedium)
-                        .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
-                        .lineLimit(2)
+                    if
+                        let summary = article.aiSummary?
+                            .trimmingCharacters(in: .whitespacesAndNewlines),
+                        !summary.isEmpty
+                    {
+                        Text(summary)
+                            .qiankunjieFont(.excerpt)
+                            .foregroundStyle(palette.inkSecondary)
+                            .lineLimit(2)
+                    }
 
                     HStack(spacing: 8) {
                         if model.isSearching {
@@ -400,8 +407,8 @@ struct CompactArticleListView: View {
                         DeepAnalysisStatusMark(summary: article.deepAnalysis)
 
                     }
-                    .qiankunjieFont(.labelMedium)
-                    .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                    .qiankunjieFont(.metaCaption)
+                    .foregroundStyle(palette.inkMuted)
                     .lineLimit(1)
 
                     tags(article)
@@ -423,7 +430,7 @@ struct CompactArticleListView: View {
             if isSelected {
                 RoundedRectangle(cornerRadius: QiankunjieRadius.control)
                     .strokeBorder(
-                        QiankunjieColors.accent(for: colorScheme),
+                        palette.accentGold,
                         lineWidth: 1.5
                     )
             }
@@ -465,20 +472,20 @@ struct CompactArticleListView: View {
 
                         DeepAnalysisStatusMark(summary: article.deepAnalysis)
                     }
-                    .qiankunjieFont(.labelMedium)
-                    .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                    .qiankunjieFont(.metaCaption)
+                    .foregroundStyle(palette.inkMuted)
                     .lineLimit(1)
 
                     Text(article.title ?? "未命名文章")
-                        .font(.headline)
-                        .foregroundStyle(QiankunjieColors.onSurface(for: colorScheme))
+                        .qiankunjieFont(.listTitle)
+                        .foregroundStyle(palette.inkPrimary)
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
 
                     if let summary = article.aiSummary, !summary.isEmpty {
                         Text(summary)
-                            .qiankunjieFont(.bodyMedium)
-                            .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                            .qiankunjieFont(.excerpt)
+                            .foregroundStyle(palette.inkSecondary)
                             .lineLimit(2)
                             .multilineTextAlignment(.leading)
                     }
@@ -492,15 +499,15 @@ struct CompactArticleListView: View {
         }
         .buttonStyle(QiankunjiePlainButtonStyle())
         .background {
-            GlassSurface(role: .control, cornerRadius: QiankunjieRadius.panel) {
+            GlassSurface(role: .control, cornerRadius: QiankunjieRadius.card) {
                 Color.clear
             }
         }
         .overlay {
             if isSelected {
-                RoundedRectangle(cornerRadius: QiankunjieRadius.panel, style: .continuous)
+                RoundedRectangle(cornerRadius: QiankunjieRadius.card, style: .continuous)
                     .strokeBorder(
-                        QiankunjieColors.accent(for: colorScheme),
+                        palette.accentGold,
                         lineWidth: 1.5
                     )
             }
@@ -519,8 +526,8 @@ struct CompactArticleListView: View {
             .font(.system(size: 20, weight: .medium))
             .foregroundStyle(
                 isSelected
-                    ? QiankunjieColors.accent(for: colorScheme)
-                    : QiankunjieColors.onSurfaceVariant(for: colorScheme)
+                    ? palette.accentGold
+                    : palette.inkMuted
             )
     }
 
@@ -530,7 +537,7 @@ struct CompactArticleListView: View {
                 width: layoutMetrics.rowCoverSize,
                 height: layoutMetrics.rowCoverSize
             )
-            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous))
             .accessibilityLabel("文章封面")
     }
 
@@ -561,10 +568,10 @@ struct CompactArticleListView: View {
             .clipShape(
                 // 卡片上方两个角要和下方的面板圆角保持一致，否则封面会把圆角盖成直角。
                 UnevenRoundedRectangle(
-                    topLeadingRadius: QiankunjieRadius.panel,
+                    topLeadingRadius: QiankunjieRadius.card,
                     bottomLeadingRadius: 0,
                     bottomTrailingRadius: 0,
-                    topTrailingRadius: QiankunjieRadius.panel,
+                    topTrailingRadius: QiankunjieRadius.card,
                     style: .continuous
                 )
             )
@@ -696,7 +703,7 @@ private struct ArticleCoverImageView<Fallback: View>: View {
         let palette = ArticleCoverFallback.forArticle(article.id)
 
         return ZStack {
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
+            RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
                 .fill(palette.gradient)
             BrandAssetName.qiankunjieMark.image
                 .resizable()
@@ -706,35 +713,24 @@ private struct ArticleCoverImageView<Fallback: View>: View {
         }
     }
 
+    @ViewBuilder
     private func tags(_ article: ArticleCard) -> some View {
-        HorizontalTagScrollView {
-            ForEach(layoutMetrics.visibleTags(article.aiTags)) { tag in
-                tagCapsule(tag.text)
-            }
-        }
-    }
+        let tags = layoutMetrics.visibleTags(article.aiTags)
 
-    private func tagCapsule(_ text: String) -> some View {
-        Text(text)
-            .qiankunjieFont(.labelMedium)
-            .lineLimit(1)
-            .fixedSize(horizontal: true, vertical: false)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
-            .background(QiankunjieColors.surface(for: colorScheme))
-            .clipShape(Capsule())
-            .overlay {
-                Capsule()
-                    .strokeBorder(QiankunjieColors.outline(for: colorScheme))
-            }
+        if !tags.isEmpty {
+            Text(tags.map(\.text).joined(separator: " · "))
+                .qiankunjieFont(.metaCaption)
+                .foregroundStyle(palette.inkMuted)
+                .lineLimit(1)
+        }
     }
 
     private var loadingView: some View {
         VStack(spacing: 10) {
             ProgressView()
             Text("正在加载文章")
-                .qiankunjieFont(.bodyMedium)
-                .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                .qiankunjieFont(.uiBody)
+                .foregroundStyle(palette.inkMuted)
         }
     }
 
@@ -749,12 +745,12 @@ private struct ArticleCoverImageView<Fallback: View>: View {
                 .aspectRatio(contentMode: .fit)
                 .frame(width: 96, height: 96)
             Text(model.view == .archive ? "归档资料库为空" : "资料库为空")
-                .qiankunjieFont(.titleMedium)
-                .foregroundStyle(QiankunjieColors.onSurface(for: colorScheme))
+                .qiankunjieFont(.listTitle)
+                .foregroundStyle(palette.inkPrimary)
             if model.view == .archive, model.appliedSearchText.isEmpty {
                 Text("归档后的文章会被整理到这里，并可按分类浏览；随时可以移回收件箱。")
-                    .qiankunjieFont(.bodyMedium)
-                    .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                    .qiankunjieFont(.uiBody)
+                    .foregroundStyle(palette.inkSecondary)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 360)
             }
@@ -765,14 +761,10 @@ private struct ArticleCoverImageView<Fallback: View>: View {
         VStack(spacing: 12) {
             Image(systemName: "exclamationmark.triangle")
                 .font(.title2)
-                .foregroundStyle(
-                    colorScheme == .dark
-                        ? QiankunjieColors.darkError
-                        : QiankunjieColors.lightError
-                )
+                .foregroundStyle(palette.semanticError)
             Text(model.errorMessage ?? "加载资料库失败")
-                .qiankunjieFont(.bodyMedium)
-                .foregroundStyle(QiankunjieColors.onSurface(for: colorScheme))
+                .qiankunjieFont(.uiBody)
+                .foregroundStyle(palette.inkPrimary)
                 .multilineTextAlignment(.center)
             Button {
                 Task {
@@ -811,61 +803,6 @@ private struct ArticleCoverImageView<Fallback: View>: View {
     private func displayTime(_ article: ArticleCard) -> String? {
         article.publishTime?.formatted(.relative(presentation: .named))
             ?? article.createdAt?.formatted(.relative(presentation: .named))
-    }
-
-    private struct HorizontalTagScrollView<Content: View>: View {
-        @ViewBuilder let content: Content
-        @State private var dragOffset: CGFloat = 0
-        @State private var availableWidth: CGFloat = 0
-        @State private var contentWidth: CGFloat = 0
-
-        init(@ViewBuilder content: () -> Content) {
-            self.content = content()
-        }
-
-        var body: some View {
-            GeometryReader { proxy in
-                HStack(spacing: 5) {
-                    content
-                }
-                .fixedSize(horizontal: true, vertical: false)
-                .padding(.vertical, 1)
-                .background {
-                    GeometryReader { contentProxy in
-                        Color.clear
-                            .onAppear { contentWidth = contentProxy.size.width }
-                            .onChange(of: contentProxy.size.width) { _, width in
-                                contentWidth = width
-                            }
-                    }
-                }
-                .offset(x: self.clampedOffset(0, availableWidth: proxy.size.width))
-                .gesture(
-                    DragGesture(minimumDistance: 1)
-                        .onChanged { value in
-                        dragOffset = self.clampedOffset(
-                                dragOffset + value.translation.width,
-                                availableWidth: proxy.size.width
-                            )
-                        }
-                )
-                .onAppear { availableWidth = proxy.size.width }
-                .onChange(of: proxy.size.width) { _, width in
-                    availableWidth = width
-                dragOffset = self.clampedOffset(dragOffset, availableWidth: width)
-                }
-            }
-            .frame(height: 30)
-            .clipped()
-        }
-
-        private func clampedOffset(
-            _ offset: CGFloat,
-            availableWidth: CGFloat
-        ) -> CGFloat {
-            let overflow = max(0, contentWidth - availableWidth)
-            return min(0, max(-overflow, offset))
-        }
     }
 
     static func sourceSystemImage(_ source: String?) -> String {

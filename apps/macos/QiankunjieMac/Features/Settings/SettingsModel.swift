@@ -4,6 +4,7 @@ import CoreGraphics
 import Observation
 import QiankunjieAuth
 import QiankunjieCore
+import QiankunjieDesignSystem
 import QiankunjieNetworking
 import SwiftUI
 
@@ -35,9 +36,9 @@ public enum AppFontPreference: String, CaseIterable, Codable, Identifiable, Send
 
     public var uiScale: CGFloat {
         switch self {
-        case .small: 0.8
-        case .standard: 0.9
-        case .large: 1
+        case .small: UIScalePreset.compact.scale
+        case .standard: UIScalePreset.standard.scale
+        case .large: UIScalePreset.large.scale
         case .extraLarge: 1.18
         }
     }
@@ -67,6 +68,28 @@ public enum ReaderContentWidthPreference: String, CaseIterable, Codable, Identif
 
     public var cssWidth: String {
         self == .wide ? "95%" : "720px"
+    }
+}
+
+/// 阅读区理想列宽偏好。Phase 1 先落库，Phase 2 的阅读器重构直接消费。
+public enum ReaderMeasurePreference: String, CaseIterable, Codable, Identifiable, Sendable {
+    case comfortable
+    case relaxed
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .comfortable: "舒适"
+        case .relaxed: "宽松"
+        }
+    }
+
+    public var cssMaxWidth: String {
+        switch self {
+        case .comfortable: "62ch"
+        case .relaxed: "72ch"
+        }
     }
 }
 
@@ -215,6 +238,11 @@ final class SettingsModel {
     static let appearanceStorageKey = "appearance.preference"
     static let appFontStorageKey = "reader.font.preference"
     static let readerContentWidthStorageKey = "reader.contentWidth.preference"
+    static let themeStyleStorageKey = "appearance.themeStyle"
+    static let showMomentumRingStorageKey = "appearance.showMomentumRing"
+    static let showReadingProgressBarStorageKey = "appearance.showReadingProgressBar"
+    static let showAIGoldFiligreeStorageKey = "appearance.showAIGoldFiligree"
+    static let readerMeasureStorageKey = "reader.measure.preference"
 
     let authState: AuthModel
     let serviceAddress = APIClient.defaultBaseURL.absoluteString
@@ -225,6 +253,11 @@ final class SettingsModel {
     private(set) var systemColorScheme: ColorScheme
     private(set) var appFont = AppFontPreference.standard
     private(set) var readerContentWidth = ReaderContentWidthPreference.normal
+    private(set) var themeStyle = AppThemeStyle.classicJade
+    private(set) var showMomentumRing = true
+    private(set) var showReadingProgressBar = true
+    private(set) var showAIGoldFiligree = true
+    private(set) var readerMeasure = ReaderMeasurePreference.comfortable
     private(set) var sessions: [DeviceSession] = []
     private(set) var currentSessionID: String?
     private(set) var isLoadingSessions = false
@@ -276,6 +309,33 @@ final class SettingsModel {
             readerContentWidth = preference
         }
 
+        if
+            let storedValue = appearanceDefaults.string(forKey: Self.themeStyleStorageKey),
+            let style = AppThemeStyle(rawValue: storedValue)
+        {
+            themeStyle = style
+        }
+
+        showMomentumRing = appearanceDefaults.object(
+            forKey: Self.showMomentumRingStorageKey
+        ) as? Bool ?? true
+        showReadingProgressBar = appearanceDefaults.object(
+            forKey: Self.showReadingProgressBarStorageKey
+        ) as? Bool ?? true
+        showAIGoldFiligree = appearanceDefaults.object(
+            forKey: Self.showAIGoldFiligreeStorageKey
+        ) as? Bool ?? true
+
+        if
+            let storedValue = appearanceDefaults.string(forKey: Self.readerMeasureStorageKey),
+            let preference = ReaderMeasurePreference(rawValue: storedValue)
+        {
+            readerMeasure = preference
+        }
+
+        // 旧静态色板在根级主题容器挂载前也要拿到正确主题，避免首帧闪回经典主题。
+        QiankunjieColors.activeThemeStyle = themeStyle
+
         // 启动就应用一次外观，保证从菜单栏等不经过主窗口的入口进入时也是正确外观。
         AppearanceApplier.apply(appearance)
         installSystemAppearanceObserverIfNeeded()
@@ -285,12 +345,53 @@ final class SettingsModel {
         appearance.resolvedColorScheme(system: systemColorScheme)
     }
 
+    /// 明暗外观模式的语义别名，与 `appearance` 共用同一份持久化数据。
+    var appearanceMode: AppearancePreference {
+        appearance
+    }
+
     func setAppearance(_ preference: AppearancePreference) {
         guard preference != appearance else { return }
 
         appearance = preference
         appearanceDefaults.set(preference.rawValue, forKey: Self.appearanceStorageKey)
         AppearanceApplier.apply(preference)
+    }
+
+    func setThemeStyle(_ style: AppThemeStyle) {
+        guard style != themeStyle else { return }
+
+        themeStyle = style
+        appearanceDefaults.set(style.rawValue, forKey: Self.themeStyleStorageKey)
+        QiankunjieColors.activeThemeStyle = style
+    }
+
+    func setShowMomentumRing(_ isVisible: Bool) {
+        guard isVisible != showMomentumRing else { return }
+
+        showMomentumRing = isVisible
+        appearanceDefaults.set(isVisible, forKey: Self.showMomentumRingStorageKey)
+    }
+
+    func setShowReadingProgressBar(_ isVisible: Bool) {
+        guard isVisible != showReadingProgressBar else { return }
+
+        showReadingProgressBar = isVisible
+        appearanceDefaults.set(isVisible, forKey: Self.showReadingProgressBarStorageKey)
+    }
+
+    func setShowAIGoldFiligree(_ isVisible: Bool) {
+        guard isVisible != showAIGoldFiligree else { return }
+
+        showAIGoldFiligree = isVisible
+        appearanceDefaults.set(isVisible, forKey: Self.showAIGoldFiligreeStorageKey)
+    }
+
+    func setReaderMeasure(_ preference: ReaderMeasurePreference) {
+        guard preference != readerMeasure else { return }
+
+        readerMeasure = preference
+        appearanceDefaults.set(preference.rawValue, forKey: Self.readerMeasureStorageKey)
     }
 
     func setAppFont(_ preference: AppFontPreference) {

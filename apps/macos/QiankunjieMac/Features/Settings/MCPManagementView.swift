@@ -861,6 +861,7 @@ private struct MCPGuideView: View {
     @State private var transport: MCPGuideTransport = .remote
     @State private var copiedItem: String?
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.qiankunjiePalette) private var palette
 
     var body: some View {
         HStack(alignment: .top, spacing: 20) {
@@ -921,7 +922,7 @@ private struct MCPGuideView: View {
                             .font(.caption2.weight(.semibold))
                             .padding(.horizontal, 5)
                             .padding(.vertical, 1)
-                            .background(WorkspacePalette.primary(for: colorScheme).opacity(0.12), in: Capsule())
+                            .background(palette.accentSoftPill, in: Capsule())
                     }
                 }
                 Text(option.detail)
@@ -931,13 +932,13 @@ private struct MCPGuideView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(12)
             .background(
-                selected ? WorkspacePalette.primary(for: colorScheme).opacity(0.09) : QiankunjieColors.surface(for: colorScheme),
-                in: RoundedRectangle(cornerRadius: 10)
+                selected ? palette.accentSoftPill : palette.elevatedSurface,
+                in: RoundedRectangle(cornerRadius: QiankunjieRadius.card)
             )
             .overlay {
-                RoundedRectangle(cornerRadius: 10)
+                RoundedRectangle(cornerRadius: QiankunjieRadius.card)
                     .strokeBorder(
-                        selected ? WorkspacePalette.primary(for: colorScheme).opacity(0.5) : QiankunjieColors.outline(for: colorScheme)
+                        selected ? palette.accentBorder : palette.hairline
                     )
             }
         }
@@ -1021,9 +1022,12 @@ private struct MCPGuideView: View {
         HStack(alignment: .top, spacing: 12) {
             Text(number)
                 .font(.caption.weight(.bold))
-                .foregroundStyle(WorkspacePalette.primary(for: colorScheme))
+                .foregroundStyle(palette.accentGold)
                 .frame(width: 30, height: 30)
-                .background(WorkspacePalette.primary(for: colorScheme).opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
+                .background(
+                    palette.accentSoftPill,
+                    in: RoundedRectangle(cornerRadius: QiankunjieRadius.control)
+                )
 
             VStack(alignment: .leading, spacing: 8) {
                 Text(title)
@@ -1044,7 +1048,7 @@ private struct MCPGuideView: View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: icon)
                 .font(.title3)
-                .foregroundStyle(WorkspacePalette.primary(for: colorScheme))
+                .foregroundStyle(palette.accentGold)
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(.headline)
                 Text(text)
@@ -1053,13 +1057,16 @@ private struct MCPGuideView: View {
             }
         }
         .padding(14)
-        .background(WorkspacePalette.primary(for: colorScheme).opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
+        .background(
+            palette.accentSoftPill,
+            in: RoundedRectangle(cornerRadius: QiankunjieRadius.card)
+        )
     }
 
     private func noteCard(icon: String, title: String, text: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Image(systemName: icon)
-                .foregroundStyle(WorkspacePalette.primary(for: colorScheme))
+                .foregroundStyle(palette.accentGold)
             Text(title).font(.headline)
             Text(text)
                 .font(.callout)
@@ -1077,7 +1084,7 @@ private struct MCPGuideView: View {
     private func toolRow(name: String, detail: String) -> some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: "wrench.and.screwdriver")
-                .foregroundStyle(WorkspacePalette.primary(for: colorScheme))
+                .foregroundStyle(palette.accentGold)
             VStack(alignment: .leading, spacing: 2) {
                 Text(name).font(.system(.callout, design: .monospaced).weight(.semibold))
                 Text(detail)

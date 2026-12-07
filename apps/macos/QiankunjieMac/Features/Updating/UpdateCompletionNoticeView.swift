@@ -203,7 +203,7 @@ struct UpdateCompletionNoticeView: View {
     var body: some View {
         GlassSurface(
             role: .chrome,
-            cornerRadius: QiankunjieRadius.modal,
+            cornerRadius: QiankunjieRadius.sheet,
             tint: QiankunjieColors.surface(for: colorScheme)
         ) {
             VStack(spacing: 0) {
@@ -222,7 +222,7 @@ struct UpdateCompletionNoticeView: View {
         }
         .frame(width: UpdateNoticeMetrics.size.width, height: UpdateNoticeMetrics.size.height)
         .overlay {
-            RoundedRectangle(cornerRadius: QiankunjieRadius.modal, style: .continuous)
+            RoundedRectangle(cornerRadius: QiankunjieRadius.sheet, style: .continuous)
                 .strokeBorder(
                     outerBorderColor,
                     lineWidth: colorScheme == .dark ? 1 : 1.2
@@ -360,11 +360,11 @@ struct UpdateCompletionNoticeView: View {
         .padding(16)
         .frame(height: UpdateNoticeMetrics.notesHeight, alignment: .topLeading)
         .background {
-            RoundedRectangle(cornerRadius: QiankunjieRadius.panel, style: .continuous)
+            RoundedRectangle(cornerRadius: QiankunjieRadius.card, style: .continuous)
                 .fill(QiankunjieColors.surfaceVariant(for: colorScheme).opacity(colorScheme == .dark ? 0.72 : 0.58))
         }
         .overlay {
-            RoundedRectangle(cornerRadius: QiankunjieRadius.panel, style: .continuous)
+            RoundedRectangle(cornerRadius: QiankunjieRadius.card, style: .continuous)
                 .strokeBorder(QiankunjieColors.outline(for: colorScheme).opacity(0.9))
         }
     }

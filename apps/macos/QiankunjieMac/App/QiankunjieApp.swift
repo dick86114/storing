@@ -14,7 +14,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        AppInteractionCoordinator.shared.start()
         NotificationCenter.default.addObserver(
             self,
             selector: #selector(windowWillClose(_:)),
@@ -24,7 +23,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        AppInteractionCoordinator.shared.stop()
         NotificationCenter.default.removeObserver(self)
     }
 
@@ -85,6 +83,10 @@ struct QiankunjieMacApp: App {
             mainContent
                 // 标题由根视图内容列的工具栏项提供，这里不再设置 navigationTitle。
         }
+        .defaultSize(
+            width: MainWindowMetrics.defaultSize.width,
+            height: MainWindowMetrics.defaultSize.height
+        )
 
         Window("关于 \(QiankunjieMacMetadata.displayName)", id: "about") {
             AboutView()

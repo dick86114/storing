@@ -35,6 +35,7 @@ struct ReaderPaneView: View {
     @State private var isDeepAnalysisConfirming = false
     @State private var showsArticleLoadingPlaceholder = false
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.qiankunjieThemeStyle) private var themeStyle
 
     init(
         selection: ReaderSelection?,
@@ -270,7 +271,8 @@ struct ReaderPaneView: View {
                 displayStyle: ReaderContentStyle(
                     font: appFont,
                     contentWidth: readerContentWidth,
-                    colorScheme: colorScheme
+                    colorScheme: colorScheme,
+                    themeStyle: themeStyle
                 )
             ) { state, contentToken in
                 model.updateReadingState(state, contentToken: contentToken)
@@ -1231,10 +1233,14 @@ private struct ImageZoomOverlay: View {
                 onClose()
             } label: {
                 Image(systemName: "xmark")
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(colorScheme == .dark ? .white : .black)
-                    .frame(width: 30, height: 30)
-                    .background(.white.opacity(0.9), in: Circle())
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 32, height: 32)
+                    .background(Color.black.opacity(0.65), in: Circle())
+                    .overlay {
+                        Circle()
+                            .strokeBorder(.white.opacity(0.22), lineWidth: 1)
+                    }
             }
             .buttonStyle(QiankunjiePlainButtonStyle())
             .keyboardShortcut(.cancelAction)

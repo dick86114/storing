@@ -2,10 +2,10 @@
 set -euo pipefail
 
 usage() {
-  echo "用法：$0 <login|library|empty|loading|offline|reader|deep-analysis-confirmation|deep-analysis-report|deep-analysis-inline|collect|tasks|settings|update|update-notice|current-version|category-picker|category-management|reader-category-unavailable|category-create-cancel> [light|dark]"
+  echo "用法：$0 <login|library|empty|loading|offline|reader|deep-analysis-confirmation|deep-analysis-report|deep-analysis-inline|collect|tasks|settings|update|update-notice|current-version|category-picker|category-management|reader-category-unavailable|category-create-cancel> [light|dark] [classic-jade|obsidian-gold]"
 }
 
-if [[ "${1:-}" == "-h" || "${1:-}" == "--help" || $# -lt 1 || $# -gt 2 ]]; then
+if [[ "${1:-}" == "-h" || "${1:-}" == "--help" || $# -lt 1 || $# -gt 3 ]]; then
   usage
   exit 1
 fi
@@ -27,12 +27,21 @@ if [[ -n "$appearance" && "$appearance" != "light" && "$appearance" != "dark" ]]
   exit 1
 fi
 
+theme="${3:-}"
+if [[ -n "$theme" && "$theme" != "classic-jade" && "$theme" != "obsidian-gold" ]]; then
+  echo "错误：主题必须是 classic-jade 或 obsidian-gold。"
+  exit 1
+fi
+
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 macos_dir="$(cd "${script_dir}/.." && pwd)"
 repo_dir="$(cd "${macos_dir}/../.." && pwd)"
 derived_data="${MACOS_DERIVED_DATA:-${macos_dir}/.derivedData}"
 screenshot_dir="${repo_dir}/artifacts/macos-ui-lab/${scenario}"
 screenshot_label="${appearance:-system}"
+if [[ -n "$theme" ]]; then
+  screenshot_label="${theme}-${screenshot_label}"
+fi
 screenshot_path="${screenshot_dir}/${screenshot_label}.png"
 
 xcodegen_bin="$("${script_dir}/verify-xcode.sh" --print-xcodegen-bin)"
@@ -52,7 +61,10 @@ app_path="${derived_data}/Build/Products/Debug/storing.app"
 mkdir -p "${screenshot_dir}"
 appearance_args=()
 if [[ -n "$appearance" ]]; then
-  appearance_args=(--ui-lab-appearance "$appearance")
+  appearance_args+=(--ui-lab-appearance "$appearance")
+fi
+if [[ -n "$theme" ]]; then
+  appearance_args+=(--ui-lab-theme "$theme")
 fi
 open -n "${app_path}" --args --ui-lab "${scenario}" "${appearance_args[@]}"
 

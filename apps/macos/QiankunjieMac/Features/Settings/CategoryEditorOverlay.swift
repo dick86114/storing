@@ -8,6 +8,7 @@ struct CategoryEditorOverlay: View {
     let category: ArticleCategory?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.qiankunjiePalette) private var palette
     @State private var draft: CategoryDraft
 
     init(model: CategoryManagementModel, category: ArticleCategory?) {
@@ -127,7 +128,7 @@ struct CategoryEditorOverlay: View {
             VStack(alignment: .leading, spacing: 7) {
                 Text(category == nil ? "建立归档边界" : "调整归档规则")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(WorkspacePalette.primary(for: colorScheme))
+                    .foregroundStyle(palette.accentGold)
                 Text(category == nil ? "新增分类" : "编辑分类")
                     .font(.title.weight(.semibold))
             }
@@ -232,7 +233,7 @@ struct CategoryEditorOverlay: View {
 
     private func colorSwatch(_ hex: String, isSelected: Bool) -> some View {
         let fillColor = color(fromHex: hex) ?? QiankunjieColors.accent(for: colorScheme)
-        let selectedColor = WorkspacePalette.primary(for: colorScheme)
+        let selectedColor = palette.accentGold
 
         return ZStack {
             Circle()
