@@ -127,6 +127,40 @@ struct CollectFailureDiagnosticsTests {
         #expect(withExtraLog.additionalLogText == "HTTP 502\n堆栈：TimeoutError")
     }
 
+    @Test func 失败详情把阶段耗时解析为时间线步骤() throws {
+        let diagnostics = CollectFailureDiagnostics(job: try makeJob(
+            error: "微信公众号正文抓取失败",
+            summary: "微信公众号正文抓取失败",
+            details: [
+                "微信结构化数据（14 ms）：HTTP 503",
+                "微信页面元数据（412 ms）：超时",
+                "HTML 正文抓取（15200 ms）：缺少微信正文结构",
+                "Markdown 正文抓取：内容不可用",
+            ]
+        ))
+
+        let steps = diagnostics.steps
+        #expect(steps.count == 4)
+        #expect(steps[0].name == "微信结构化数据")
+        #expect(steps[0].durationText == "14ms")
+        #expect(steps[0].status == .failure)
+        #expect(steps[2].durationText == "15.2s")
+        #expect(steps[3].name == "抓取记录")
+        #expect(steps[3].durationText == nil)
+        #expect(steps[3].status == .failure)
+        #expect(steps.allSatisfy { $0.status == .failure })
+    }
+
+    @Test func 成功阶段显示对勾并按秒格式化耗时() {
+        let step = CollectFailureDiagnostics.step(
+            from: "Reader HTML（1260 ms）：HTTP 200；已取得候选正文",
+            id: 3
+        )
+        #expect(step.name == "Reader HTML")
+        #expect(step.durationText == "1.3s")
+        #expect(step.status == .success)
+    }
+
     @Test func 缺少标题时详情和历史行使用脱敏链接() throws {
         let job = try makeJob(url: "https://example.com/article?token=private-token&next=private-destination")
         let diagnostics = CollectFailureDiagnostics(job: job)

@@ -366,9 +366,9 @@ private struct AdminUserManagementView: View {
             .padding(.horizontal, 9)
             .frame(height: 30)
             .frame(width: 240)
-            .background(.background, in: RoundedRectangle(cornerRadius: 8))
+            .background(.background, in: RoundedRectangle(cornerRadius: QiankunjieRadius.control))
             .overlay {
-                RoundedRectangle(cornerRadius: 8)
+                RoundedRectangle(cornerRadius: QiankunjieRadius.control)
                     .strokeBorder(.separator)
             }
 

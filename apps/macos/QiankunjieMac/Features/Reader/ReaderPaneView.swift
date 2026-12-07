@@ -24,6 +24,7 @@ struct ReaderPaneView: View {
     let breadcrumbTitle: String
     let inboxCount: Int
     let isFocusMode: Bool
+    let isCollectHistoryContext: Bool
     let onToggleFocus: () -> Void
     let onOpenLastRead: (Int) -> Void
     let onCollect: () -> Void
@@ -71,6 +72,7 @@ struct ReaderPaneView: View {
         breadcrumbTitle: String = "收件箱",
         inboxCount: Int = 0,
         isFocusMode: Bool = false,
+        isCollectHistoryContext: Bool = false,
         onToggleFocus: @escaping () -> Void = {},
         onOpenLastRead: @escaping (Int) -> Void = { _ in },
         onCollect: @escaping () -> Void = {},
@@ -100,6 +102,7 @@ struct ReaderPaneView: View {
         self.breadcrumbTitle = breadcrumbTitle
         self.inboxCount = inboxCount
         self.isFocusMode = isFocusMode
+        self.isCollectHistoryContext = isCollectHistoryContext
         self.onToggleFocus = onToggleFocus
         self.onOpenLastRead = onOpenLastRead
         self.onCollect = onCollect
@@ -223,6 +226,7 @@ struct ReaderPaneView: View {
                     || model.deepAnalysis?.summary?.hasDeepAnalysis == true,
                 isDeepAnalysisRunning: isDeepAnalysisRunning,
                 isFocusMode: isFocusMode,
+                showsReadingControls: !isCollectHistoryContext,
                 onToggleFocus: onToggleFocus,
                 onShowArticle: {
                     isDeepAnalysisPresented = false
@@ -627,11 +631,11 @@ struct ReaderPaneView: View {
                 .padding(8)
                 .frame(height: 110)
                 .background(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
                         .fill(QiankunjieColors.surface(for: colorScheme))
                 )
                 .overlay {
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
                         .strokeBorder(QiankunjieColors.outline(for: colorScheme))
                 }
             HStack {
@@ -657,12 +661,12 @@ struct ReaderPaneView: View {
         .padding(20)
         .frame(width: 480)
         .background {
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
+            RoundedRectangle(cornerRadius: QiankunjieRadius.sheet, style: .continuous)
                 .fill(QiankunjieColors.surface(for: colorScheme))
                 .shadow(color: .black.opacity(0.25), radius: 24)
         }
         .overlay {
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
+            RoundedRectangle(cornerRadius: QiankunjieRadius.sheet, style: .continuous)
                 .strokeBorder(QiankunjieColors.outline(for: colorScheme))
         }
         .padding(40)
@@ -1082,7 +1086,7 @@ private struct ImageZoomOverlay: View {
                     .foregroundStyle(.white)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
-                    .background(.black.opacity(0.72), in: RoundedRectangle(cornerRadius: 8))
+                    .background(.black.opacity(0.72), in: RoundedRectangle(cornerRadius: QiankunjieRadius.control))
                     .padding(.bottom, 68)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                     .allowsHitTesting(false)
@@ -1157,9 +1161,9 @@ private struct ImageZoomOverlay: View {
             .disabled(isDownloading)
         }
         .padding(6)
-        .background(.black.opacity(0.62), in: RoundedRectangle(cornerRadius: 12))
+        .background(.black.opacity(0.62), in: RoundedRectangle(cornerRadius: QiankunjieRadius.card))
         .overlay {
-            RoundedRectangle(cornerRadius: 12)
+            RoundedRectangle(cornerRadius: QiankunjieRadius.card)
                 .strokeBorder(.white.opacity(0.16))
         }
         .padding(.top, 18)
@@ -1184,7 +1188,7 @@ private struct ImageZoomOverlay: View {
         .buttonStyle(QiankunjiePlainButtonStyle())
         .foregroundStyle(.white)
         .frame(width: 28, height: 28)
-        .background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 7))
+        .background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: QiankunjieRadius.control))
         .help(help)
         .accessibilityLabel(help)
     }

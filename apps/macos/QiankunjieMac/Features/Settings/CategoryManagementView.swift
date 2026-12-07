@@ -282,9 +282,9 @@ struct CategoryManagementView: View {
         }
         .padding(.horizontal, 10)
         .frame(height: 34)
-        .background(QiankunjieColors.surface(for: colorScheme), in: RoundedRectangle(cornerRadius: 8))
+        .background(QiankunjieColors.surface(for: colorScheme), in: RoundedRectangle(cornerRadius: QiankunjieRadius.control))
         .overlay {
-            RoundedRectangle(cornerRadius: 8)
+            RoundedRectangle(cornerRadius: QiankunjieRadius.control)
                 .strokeBorder(QiankunjieColors.outline(for: colorScheme))
         }
     }
@@ -375,17 +375,17 @@ struct CategoryManagementView: View {
             isSelected
                 ? palette.accentSoftPill
                 : QiankunjieColors.surface(for: colorScheme),
-            in: RoundedRectangle(cornerRadius: 9)
+            in: RoundedRectangle(cornerRadius: QiankunjieRadius.control)
         )
         .overlay {
-            RoundedRectangle(cornerRadius: 9)
+            RoundedRectangle(cornerRadius: QiankunjieRadius.control)
                 .strokeBorder(
                     isSelected
                         ? palette.accentBorder
                         : QiankunjieColors.outline(for: colorScheme)
                 )
         }
-        .contentShape(RoundedRectangle(cornerRadius: 9))
+        .contentShape(RoundedRectangle(cornerRadius: QiankunjieRadius.control))
         .recordCategoryRowFrame(
             categoryID: category.id,
             in: CategoryManagementDragLayout.coordinateSpaceName
@@ -562,7 +562,7 @@ struct CategoryManagementView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(
                             QiankunjieColors.surfaceVariant(for: colorScheme),
-                            in: RoundedRectangle(cornerRadius: 9)
+                            in: RoundedRectangle(cornerRadius: QiankunjieRadius.control)
                         )
                 }
 
@@ -677,9 +677,9 @@ struct CategoryManagementView: View {
         }
         .padding(13)
         .frame(maxWidth: .infinity, minHeight: 110, alignment: .topLeading)
-        .background(QiankunjieColors.surface(for: colorScheme), in: RoundedRectangle(cornerRadius: 10))
+        .background(QiankunjieColors.surface(for: colorScheme), in: RoundedRectangle(cornerRadius: QiankunjieRadius.card))
         .overlay {
-            RoundedRectangle(cornerRadius: 10)
+            RoundedRectangle(cornerRadius: QiankunjieRadius.card)
                 .strokeBorder(QiankunjieColors.outline(for: colorScheme))
         }
     }
@@ -704,7 +704,7 @@ struct CategoryManagementView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
-        .background(tint.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+        .background(tint.opacity(0.08), in: RoundedRectangle(cornerRadius: QiankunjieRadius.control))
     }
 
     private func refreshableNotice(_ message: String) -> some View {
@@ -730,7 +730,7 @@ struct CategoryManagementView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
-        .background(Color.green.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+        .background(Color.green.opacity(0.08), in: RoundedRectangle(cornerRadius: QiankunjieRadius.control))
     }
 
     private func statusBadge(_ text: String, color: Color) -> some View {

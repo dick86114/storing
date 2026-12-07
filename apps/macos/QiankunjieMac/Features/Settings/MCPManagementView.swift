@@ -1037,9 +1037,9 @@ private struct MCPGuideView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(16)
-        .background(QiankunjieColors.surface(for: colorScheme), in: RoundedRectangle(cornerRadius: 12))
+        .background(QiankunjieColors.surface(for: colorScheme), in: RoundedRectangle(cornerRadius: QiankunjieRadius.card))
         .overlay {
-            RoundedRectangle(cornerRadius: 12)
+            RoundedRectangle(cornerRadius: QiankunjieRadius.card)
                 .strokeBorder(QiankunjieColors.outline(for: colorScheme))
         }
     }
@@ -1074,9 +1074,9 @@ private struct MCPGuideView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
-        .background(QiankunjieColors.surface(for: colorScheme), in: RoundedRectangle(cornerRadius: 12))
+        .background(QiankunjieColors.surface(for: colorScheme), in: RoundedRectangle(cornerRadius: QiankunjieRadius.card))
         .overlay {
-            RoundedRectangle(cornerRadius: 12)
+            RoundedRectangle(cornerRadius: QiankunjieRadius.card)
                 .strokeBorder(QiankunjieColors.outline(for: colorScheme))
         }
     }
@@ -1094,7 +1094,7 @@ private struct MCPGuideView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(10)
-        .background(QiankunjieColors.surfaceVariant(for: colorScheme), in: RoundedRectangle(cornerRadius: 8))
+        .background(QiankunjieColors.surfaceVariant(for: colorScheme), in: RoundedRectangle(cornerRadius: QiankunjieRadius.control))
     }
 
     private func copyRow(
@@ -1113,7 +1113,7 @@ private struct MCPGuideView: View {
                 .buttonStyle(.bordered)
         }
         .padding(10)
-        .background(QiankunjieColors.surfaceVariant(for: colorScheme), in: RoundedRectangle(cornerRadius: 8))
+        .background(QiankunjieColors.surfaceVariant(for: colorScheme), in: RoundedRectangle(cornerRadius: QiankunjieRadius.control))
     }
 
     private func codeBlock(title: String, value: String, copyKey: String) -> some View {
@@ -1134,7 +1134,7 @@ private struct MCPGuideView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(10)
-            .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
+            .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: QiankunjieRadius.control))
         }
     }
 
@@ -1168,7 +1168,7 @@ private struct MCPClientCard: View {
                     .font(.system(size: 18))
                     .foregroundStyle(QiankunjieColors.accent(for: colorScheme))
                     .frame(width: 34, height: 34)
-                    .background(QiankunjieColors.accent(for: colorScheme).opacity(0.1), in: RoundedRectangle(cornerRadius: 9))
+                    .background(QiankunjieColors.accent(for: colorScheme).opacity(0.1), in: RoundedRectangle(cornerRadius: QiankunjieRadius.control))
 
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 8) {
@@ -1207,9 +1207,9 @@ private struct MCPClientCard: View {
             }
         }
         .padding(16)
-        .background(QiankunjieColors.surface(for: colorScheme), in: RoundedRectangle(cornerRadius: 12))
+        .background(QiankunjieColors.surface(for: colorScheme), in: RoundedRectangle(cornerRadius: QiankunjieRadius.card))
         .overlay {
-            RoundedRectangle(cornerRadius: 12)
+            RoundedRectangle(cornerRadius: QiankunjieRadius.card)
                 .strokeBorder(QiankunjieColors.outline(for: colorScheme))
         }
     }
@@ -1266,13 +1266,13 @@ private struct MCPDefaultLimitsEditor: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
             if showsContainer {
-                RoundedRectangle(cornerRadius: 12)
+                RoundedRectangle(cornerRadius: QiankunjieRadius.card)
                     .fill(QiankunjieColors.surface(for: colorScheme))
             }
         }
         .overlay {
             if showsContainer {
-                RoundedRectangle(cornerRadius: 12)
+                RoundedRectangle(cornerRadius: QiankunjieRadius.card)
                     .strokeBorder(QiankunjieColors.outline(for: colorScheme))
             }
         }
@@ -1467,7 +1467,7 @@ private struct MCPAPIKeySheet: View {
                 .textSelection(.enabled)
                 .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+                .background(.quaternary, in: RoundedRectangle(cornerRadius: QiankunjieRadius.control))
 
             Text("已启用权限：\(result.scopes.joined(separator: " · "))")
                 .qiankunjieFont(.labelMedium)

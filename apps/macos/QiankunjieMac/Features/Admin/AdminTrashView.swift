@@ -594,7 +594,7 @@ struct AdminTrashView: View {
         .padding(24)
         .frame(maxWidth: 420)
         .background {
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
+            RoundedRectangle(cornerRadius: QiankunjieRadius.sheet, style: .continuous)
                 .fill(QiankunjieColors.surface(for: colorScheme))
                 .shadow(radius: 18)
         }
@@ -638,7 +638,7 @@ struct AdminTrashView: View {
         .padding(24)
         .frame(maxWidth: 460)
         .background {
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
+            RoundedRectangle(cornerRadius: QiankunjieRadius.sheet, style: .continuous)
                 .fill(QiankunjieColors.surface(for: colorScheme))
                 .shadow(radius: 18)
         }
@@ -672,7 +672,7 @@ struct AdminTrashView: View {
         .padding(24)
         .frame(maxWidth: 380)
         .background {
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
+            RoundedRectangle(cornerRadius: QiankunjieRadius.sheet, style: .continuous)
                 .fill(QiankunjieColors.surface(for: colorScheme))
                 .shadow(radius: 18)
         }
@@ -705,7 +705,7 @@ struct AdminTrashView: View {
         .padding(24)
         .frame(maxWidth: 380)
         .background {
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
+            RoundedRectangle(cornerRadius: QiankunjieRadius.sheet, style: .continuous)
                 .fill(QiankunjieColors.surface(for: colorScheme))
                 .shadow(color: .black.opacity(0.18), radius: 18)
         }
@@ -764,12 +764,12 @@ struct AdminTrashView: View {
         .padding(24)
         .frame(width: 560, height: 480)
         .background {
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
+            RoundedRectangle(cornerRadius: QiankunjieRadius.sheet, style: .continuous)
                 .fill(QiankunjieColors.surface(for: colorScheme))
                 .shadow(color: .black.opacity(0.25), radius: 24)
         }
         .overlay {
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
+            RoundedRectangle(cornerRadius: QiankunjieRadius.sheet, style: .continuous)
                 .strokeBorder(QiankunjieColors.outline(for: colorScheme))
         }
         .padding(30)

@@ -160,7 +160,7 @@ struct CategoryQuickCreateView: View {
                 .padding(11)
                 .background(
                     QiankunjieColors.accent(for: colorScheme).opacity(0.09),
-                    in: RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    in: RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
                 )
             }
             .buttonStyle(QiankunjiePlainButtonStyle())
@@ -267,10 +267,10 @@ struct CategoryQuickCreateView: View {
             .frame(minHeight: 82)
             .background(
                 QiankunjieColors.surfaceVariant(for: colorScheme),
-                in: RoundedRectangle(cornerRadius: 7, style: .continuous)
+                in: RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
             )
             .overlay {
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
                     .strokeBorder(QiankunjieColors.outline(for: colorScheme))
             }
             .overlay(alignment: .topLeading) {

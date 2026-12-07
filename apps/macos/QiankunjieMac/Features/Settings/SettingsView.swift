@@ -138,9 +138,9 @@ private struct SettingsLoginRequiredView: View {
         }
         .padding(28)
         .frame(maxWidth: 460)
-        .background(QiankunjieColors.surface(for: colorScheme), in: RoundedRectangle(cornerRadius: 12))
+        .background(QiankunjieColors.surface(for: colorScheme), in: RoundedRectangle(cornerRadius: QiankunjieRadius.card))
         .overlay {
-            RoundedRectangle(cornerRadius: 12)
+            RoundedRectangle(cornerRadius: QiankunjieRadius.card)
                 .strokeBorder(QiankunjieColors.outline(for: colorScheme))
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

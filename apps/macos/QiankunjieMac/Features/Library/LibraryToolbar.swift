@@ -231,7 +231,7 @@ struct LibraryToolbar: View {
                     .foregroundStyle(palette.inkMuted)
                     .padding(.horizontal, 4)
                     .padding(.vertical, 1)
-                    .background(palette.subtleFill, in: RoundedRectangle(cornerRadius: 3.5))
+                    .background(palette.subtleFill, in: RoundedRectangle(cornerRadius: QiankunjieRadius.control))
             }
             .foregroundStyle(palette.inkSecondary)
             .padding(.horizontal, 8)

@@ -183,8 +183,17 @@ struct RootWindow: View {
     @ViewBuilder
     private var workspaceDetail: some View {
         if let job = model.selectedFailedCollectJob {
-            CollectFailureDetailView(job: job, onClose: model.closeCollectFailureDetail)
-                .id(job.id)
+            CollectFailureDetailView(
+                job: job,
+                isRetrying: model.collectModel.mutatingJobIDs.contains(job.id),
+                onRetry: {
+                    Task {
+                        await model.collectModel.retry(jobID: job.id)
+                    }
+                },
+                onClose: model.closeCollectFailureDetail
+            )
+            .id(job.id)
         } else {
             readerPane
         }
@@ -350,6 +359,7 @@ struct RootWindow: View {
             breadcrumbTitle: readerBreadcrumbTitle,
             inboxCount: model.libraryModel.count(for: .inbox) ?? 0,
             isFocusMode: isFocusMode,
+            isCollectHistoryContext: model.destination == .collectHistory,
             onToggleFocus: toggleFocusMode,
             onOpenLastRead: { model.selectArticle($0) },
             onCollect: {
@@ -760,7 +770,7 @@ private struct SearchResultRow: View {
                 RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
                     .strokeBorder(palette.hairlineStrong, lineWidth: 1)
                     .overlay(alignment: .leading) {
-                        RoundedRectangle(cornerRadius: 1.25, style: .continuous)
+                        RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
                             .fill(
                                 LinearGradient(
                                     colors: [palette.accentGold, palette.accentJade],
@@ -802,16 +812,16 @@ private struct SearchResultCoverView: View {
             }
         }
         .frame(width: 56, height: 56)
-        .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: QiankunjieRadius.thumbnail, style: .continuous))
         .accessibilityLabel("文章封面")
     }
 
     private var fallback: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
+            RoundedRectangle(cornerRadius: QiankunjieRadius.thumbnail, style: .continuous)
                 .fill(palette.elevatedSurface)
                 .overlay {
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    RoundedRectangle(cornerRadius: QiankunjieRadius.thumbnail, style: .continuous)
                         .strokeBorder(palette.hairline)
                 }
 

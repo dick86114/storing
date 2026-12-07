@@ -498,7 +498,7 @@ struct CompactArticleListView: View {
         RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
             .strokeBorder(palette.hairlineStrong, lineWidth: 1)
             .overlay(alignment: .leading) {
-                RoundedRectangle(cornerRadius: 1.25, style: .continuous)
+                RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
                     .fill(
                         LinearGradient(
                             colors: [palette.accentGold, palette.accentJade],

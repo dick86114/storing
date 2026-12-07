@@ -14,6 +14,8 @@ struct ReaderToolbar: View {
     let hasDeepAnalysisReport: Bool
     let isDeepAnalysisRunning: Bool
     let isFocusMode: Bool
+    /// 采集历史中的正文由任务详情打开，隐藏分段切换、收藏与归档等阅读专用控件。
+    var showsReadingControls = true
     let onToggleFocus: () -> Void
     let onShowArticle: () -> Void
     let onShowDeepAnalysis: () -> Void
@@ -52,12 +54,15 @@ struct ReaderToolbar: View {
 
             Spacer(minLength: 8)
 
-            segmentedControl
+            if showsReadingControls {
+                segmentedControl
 
-            Spacer(minLength: 8)
+                Spacer(minLength: 8)
 
-            favoriteButton
-            archiveButton
+                favoriteButton
+                archiveButton
+            }
+
             moreMenu
         }
         .padding(.horizontal, 14)
@@ -88,9 +93,9 @@ struct ReaderToolbar: View {
         }
         .padding(3)
         .background(palette.subtleFill)
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
+            RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
                 .strokeBorder(palette.hairline)
         }
     }
@@ -114,7 +119,7 @@ struct ReaderToolbar: View {
             .padding(.horizontal, 11)
             .frame(height: 24)
             .background {
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
                     .fill(segmentFill(isSelected: isSelected, gold: gold))
             }
             .contentShape(Rectangle())

@@ -1,14 +1,8 @@
 {
   "images" : [
     {
-      "filename" : "menu_bar_collect_dark.png",
-      "idiom" : "universal",
-      "scale" : "1x"
-    },
-    {
-      "filename" : "menu_bar_collect_dark@2x.png",
-      "idiom" : "universal",
-      "scale" : "2x"
+      "filename" : "menu_bar_collect.svg",
+      "idiom" : "universal"
     }
   ],
   "info" : {
@@ -16,6 +10,7 @@
     "version" : 1
   },
   "properties" : {
+    "preserves-vector-representation" : true,
     "template-rendering-intent" : "template"
   }
 }

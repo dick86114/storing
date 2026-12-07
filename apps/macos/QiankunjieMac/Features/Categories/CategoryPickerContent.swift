@@ -161,10 +161,10 @@ struct CategoryPickerContent: View {
         .frame(height: 38)
         .background(
             QiankunjieColors.surfaceVariant(for: colorScheme).opacity(0.7),
-            in: RoundedRectangle(cornerRadius: 9, style: .continuous)
+            in: RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
         )
         .overlay {
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
+            RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
                 .strokeBorder(
                     isSearchFocused
                         ? QiankunjieColors.accent(for: colorScheme).opacity(0.8)
@@ -206,7 +206,7 @@ struct CategoryPickerContent: View {
                 QiankunjieColors.accent(for: colorScheme).opacity(
                     focusedRow == .ai ? 0.2 : 0.11
                 ),
-                in: RoundedRectangle(cornerRadius: 9, style: .continuous)
+                in: RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
             )
         }
         .buttonStyle(QiankunjiePlainButtonStyle())
@@ -291,10 +291,10 @@ struct CategoryPickerContent: View {
                 QiankunjieColors.accent(for: colorScheme).opacity(
                     focusedRow == .create ? 0.16 : 0.09
                 ),
-                in: RoundedRectangle(cornerRadius: 9, style: .continuous)
+                in: RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
             )
             .overlay {
-                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
                     .strokeBorder(
                         QiankunjieColors.accent(for: colorScheme).opacity(
                             focusedRow == .create ? 0.8 : 0.28
@@ -322,7 +322,7 @@ struct CategoryPickerContent: View {
                 .padding(.vertical, 11)
                 .background(
                     QiankunjieColors.accent(for: colorScheme).opacity(0.09),
-                    in: RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    in: RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
                 )
         }
         .buttonStyle(QiankunjiePlainButtonStyle())
@@ -411,10 +411,10 @@ struct CategoryPickerContent: View {
         .padding(.vertical, 10)
         .background(
             backgroundColor,
-            in: RoundedRectangle(cornerRadius: 9, style: .continuous)
+            in: RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
         )
         .overlay {
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
+            RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
                 .strokeBorder(borderColor)
         }
     }
@@ -455,7 +455,7 @@ struct CategoryPickerContent: View {
                 .padding(11)
                 .background(
                     QiankunjieColors.accent(for: colorScheme).opacity(0.09),
-                    in: RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    in: RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
                 )
             }
             .buttonStyle(QiankunjiePlainButtonStyle())
@@ -487,7 +487,7 @@ struct CategoryPickerContent: View {
         .padding(10)
         .background(
             errorColor.opacity(0.09),
-            in: RoundedRectangle(cornerRadius: 9, style: .continuous)
+            in: RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
         )
     }
 
@@ -514,7 +514,7 @@ struct CategoryPickerContent: View {
         .padding(10)
         .background(
             errorColor.opacity(0.09),
-            in: RoundedRectangle(cornerRadius: 9, style: .continuous)
+            in: RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
         )
     }
 

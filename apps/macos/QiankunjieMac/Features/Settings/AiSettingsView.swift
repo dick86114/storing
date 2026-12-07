@@ -522,10 +522,10 @@ private struct AiMetricCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             QiankunjieColors.surfaceVariant(for: colorScheme).opacity(0.44),
-            in: RoundedRectangle(cornerRadius: 10)
+            in: RoundedRectangle(cornerRadius: QiankunjieRadius.card)
         )
         .overlay {
-            RoundedRectangle(cornerRadius: 10)
+            RoundedRectangle(cornerRadius: QiankunjieRadius.card)
                 .strokeBorder(QiankunjieColors.outline(for: colorScheme))
         }
     }
@@ -553,10 +553,10 @@ private struct AiMessageBanner: View {
         .padding(10)
         .background(
             (isError ? errorColor : successColor).opacity(colorScheme == .dark ? 0.12 : 0.08),
-            in: RoundedRectangle(cornerRadius: 9)
+            in: RoundedRectangle(cornerRadius: QiankunjieRadius.control)
         )
         .overlay {
-            RoundedRectangle(cornerRadius: 9)
+            RoundedRectangle(cornerRadius: QiankunjieRadius.control)
                 .strokeBorder((isError ? errorColor : successColor).opacity(0.28))
         }
     }
@@ -856,7 +856,7 @@ struct AiSettingsView: View {
             .padding(.vertical, 7)
             .background(
                 QiankunjieColors.surfaceVariant(for: colorScheme).opacity(0.5),
-                in: RoundedRectangle(cornerRadius: 8)
+                in: RoundedRectangle(cornerRadius: QiankunjieRadius.control)
             )
 
             if filteredModels.isEmpty {
@@ -879,10 +879,10 @@ struct AiSettingsView: View {
         .padding(10)
         .background(
             QiankunjieColors.surfaceVariant(for: colorScheme).opacity(0.26),
-            in: RoundedRectangle(cornerRadius: 10)
+            in: RoundedRectangle(cornerRadius: QiankunjieRadius.card)
         )
         .overlay {
-            RoundedRectangle(cornerRadius: 10)
+            RoundedRectangle(cornerRadius: QiankunjieRadius.card)
                 .strokeBorder(QiankunjieColors.outline(for: colorScheme))
         }
     }
@@ -930,10 +930,10 @@ struct AiSettingsView: View {
                 isSelected
                     ? QiankunjieColors.accent(for: colorScheme).opacity(0.11)
                     : QiankunjieColors.surface(for: colorScheme),
-                in: RoundedRectangle(cornerRadius: 8)
+                in: RoundedRectangle(cornerRadius: QiankunjieRadius.control)
             )
             .overlay {
-                RoundedRectangle(cornerRadius: 8)
+                RoundedRectangle(cornerRadius: QiankunjieRadius.control)
                     .strokeBorder(
                         isSelected
                             ? QiankunjieColors.accent(for: colorScheme).opacity(0.45)
@@ -1179,10 +1179,10 @@ struct AiSettingsView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             QiankunjieColors.surfaceVariant(for: colorScheme).opacity(0.24),
-            in: RoundedRectangle(cornerRadius: 10)
+            in: RoundedRectangle(cornerRadius: QiankunjieRadius.card)
         )
         .overlay {
-            RoundedRectangle(cornerRadius: 10)
+            RoundedRectangle(cornerRadius: QiankunjieRadius.card)
                 .strokeBorder(QiankunjieColors.outline(for: colorScheme))
         }
     }
@@ -1249,13 +1249,13 @@ struct AiSettingsView: View {
             }
             .background(
                 QiankunjieColors.surface(for: colorScheme),
-                in: RoundedRectangle(cornerRadius: 10)
+                in: RoundedRectangle(cornerRadius: QiankunjieRadius.card)
             )
             .overlay {
-                RoundedRectangle(cornerRadius: 10)
+                RoundedRectangle(cornerRadius: QiankunjieRadius.card)
                     .strokeBorder(QiankunjieColors.outline(for: colorScheme))
             }
-            .clipShape(RoundedRectangle(cornerRadius: 10))
+            .clipShape(RoundedRectangle(cornerRadius: QiankunjieRadius.card))
         }
     }
 
@@ -1443,7 +1443,7 @@ struct AiSettingsView: View {
             .frame(maxWidth: .infinity, minHeight: 110)
             .background(
                 QiankunjieColors.surfaceVariant(for: colorScheme).opacity(0.2),
-                in: RoundedRectangle(cornerRadius: 9)
+                in: RoundedRectangle(cornerRadius: QiankunjieRadius.control)
             )
     }
 

@@ -1,4 +1,5 @@
 import AppKit
+import QiankunjieDesignSystem
 import QiankunjieReader
 import SwiftUI
 import UniformTypeIdentifiers
@@ -478,11 +479,11 @@ struct ObsidianExportSheet: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 7)
             .background {
-                RoundedRectangle(cornerRadius: 8)
+                RoundedRectangle(cornerRadius: QiankunjieRadius.control)
                     .fill(Color(nsColor: .controlBackgroundColor))
             }
             .overlay {
-                RoundedRectangle(cornerRadius: 8)
+                RoundedRectangle(cornerRadius: QiankunjieRadius.control)
                     .strokeBorder(Color(nsColor: .separatorColor).opacity(0.65))
             }
         }
@@ -503,7 +504,7 @@ struct ObsidianExportSheet: View {
             }
             .padding(8)
             .background {
-                RoundedRectangle(cornerRadius: 8)
+                RoundedRectangle(cornerRadius: QiankunjieRadius.control)
                     .fill(.quaternary)
             }
 
@@ -618,7 +619,7 @@ struct ObsidianExportSheet: View {
         .padding(.vertical, 5)
         .background {
             if isSelected(item) {
-                RoundedRectangle(cornerRadius: 6)
+                RoundedRectangle(cornerRadius: QiankunjieRadius.control)
                     .fill(Color.accentColor.opacity(0.16))
             }
         }
@@ -674,7 +675,7 @@ struct ObsidianExportSheet: View {
         .padding(.vertical, 5)
         .background {
             if isSelected(item) || isHovered {
-                RoundedRectangle(cornerRadius: 6)
+                RoundedRectangle(cornerRadius: QiankunjieRadius.control)
                     .fill(Color.accentColor.opacity(isSelected(item) ? 0.16 : 0.08))
             }
         }

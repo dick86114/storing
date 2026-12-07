@@ -321,9 +321,9 @@ struct QuickCollectView: View {
         .padding(18)
         .frame(width: 420, height: 420)
         .background(QiankunjieColors.background(for: colorScheme))
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: QiankunjieRadius.card, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
+            RoundedRectangle(cornerRadius: QiankunjieRadius.card, style: .continuous)
                 .strokeBorder(QiankunjieColors.outline(for: colorScheme))
         }
         .overlay {

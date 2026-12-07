@@ -37,7 +37,7 @@ struct CategoryEditorOverlay: View {
                         .foregroundStyle(.secondary)
                     }
                     .padding(10)
-                    .background(Color.red.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+                    .background(Color.red.opacity(0.08), in: RoundedRectangle(cornerRadius: QiankunjieRadius.control))
                 }
 
                 VStack(alignment: .leading, spacing: 8) {
@@ -115,9 +115,9 @@ struct CategoryEditorOverlay: View {
         }
         .frame(width: 780, height: 680)
         .background(QiankunjieColors.surface(for: colorScheme))
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: QiankunjieRadius.card, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
+            RoundedRectangle(cornerRadius: QiankunjieRadius.card, style: .continuous)
                 .strokeBorder(QiankunjieColors.outline(for: colorScheme))
         }
         .navigationTitle(category == nil ? "新增分类" : "编辑分类")
@@ -191,9 +191,9 @@ struct CategoryEditorOverlay: View {
             .frame(minHeight: 108)
             .scrollContentBackground(.hidden)
             .padding(6)
-            .background(QiankunjieColors.surfaceVariant(for: colorScheme), in: RoundedRectangle(cornerRadius: 8))
+            .background(QiankunjieColors.surfaceVariant(for: colorScheme), in: RoundedRectangle(cornerRadius: QiankunjieRadius.control))
             .overlay {
-                RoundedRectangle(cornerRadius: 8)
+                RoundedRectangle(cornerRadius: QiankunjieRadius.control)
                     .strokeBorder(QiankunjieColors.outline(for: colorScheme))
             }
             .disabled(isBusy)

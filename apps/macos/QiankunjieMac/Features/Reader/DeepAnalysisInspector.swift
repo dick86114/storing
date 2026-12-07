@@ -134,7 +134,7 @@ enum DeepAnalysisInspector {
                     .frame(width: 30, height: 30)
                     .background(
                         accent.opacity(0.12),
-                        in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        in: RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
                     )
 
                 VStack(alignment: .leading, spacing: 1) {
@@ -1279,7 +1279,7 @@ struct DeepAnalysisEmptyState: View {
                 .frame(width: 74, height: 74)
                 .background(
                     accent.opacity(0.1),
-                    in: RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    in: RoundedRectangle(cornerRadius: QiankunjieRadius.sheet, style: .continuous)
                 )
 
             Text(title)
@@ -1301,7 +1301,7 @@ struct DeepAnalysisEmptyState: View {
                     .frame(maxWidth: 520)
                     .padding(12)
                     .background(QiankunjieColors.surface(for: colorScheme))
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: QiankunjieRadius.card, style: .continuous))
             }
 
             if presentation == .running {

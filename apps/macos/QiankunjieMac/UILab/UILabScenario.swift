@@ -290,8 +290,15 @@ struct UILabRootView: View {
             )
         } reader: {
             if let selectedJob, selectedJob.status == "failed" {
-                CollectFailureDetailView(job: selectedJob) { selectedCollectJobID = nil }
-                    .id(selectedJob.id)
+                CollectFailureDetailView(
+                    job: selectedJob,
+                    isRetrying: model.mutatingJobIDs.contains(selectedJob.id),
+                    onRetry: {
+                        Task { await model.retry(jobID: selectedJob.id) }
+                    },
+                    onClose: { selectedCollectJobID = nil }
+                )
+                .id(selectedJob.id)
             } else {
                 ContentUnavailableView("请选择采集任务", systemImage: "clock")
             }

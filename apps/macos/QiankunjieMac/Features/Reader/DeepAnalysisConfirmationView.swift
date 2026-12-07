@@ -57,7 +57,7 @@ struct DeepAnalysisConfirmationView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(
                     QiankunjieColors.surfaceVariant(for: colorScheme).opacity(0.64),
-                    in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    in: RoundedRectangle(cornerRadius: QiankunjieRadius.card, style: .continuous)
                 )
 
                 HStack(spacing: 10) {
@@ -76,10 +76,10 @@ struct DeepAnalysisConfirmationView: View {
             .frame(width: 500)
             .background(
                 QiankunjieColors.surface(for: colorScheme),
-                in: RoundedRectangle(cornerRadius: 18, style: .continuous)
+                in: RoundedRectangle(cornerRadius: QiankunjieRadius.sheet, style: .continuous)
             )
             .overlay {
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                RoundedRectangle(cornerRadius: QiankunjieRadius.sheet, style: .continuous)
                     .strokeBorder(QiankunjieColors.outline(for: colorScheme))
             }
             .shadow(color: .black.opacity(0.24), radius: 28, y: 14)
@@ -96,7 +96,7 @@ struct DeepAnalysisConfirmationView: View {
                 .frame(width: 42, height: 42)
                 .background(
                     QiankunjieColors.accent(for: colorScheme).opacity(0.14),
-                    in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    in: RoundedRectangle(cornerRadius: QiankunjieRadius.card, style: .continuous)
                 )
 
             VStack(alignment: .leading, spacing: 4) {
