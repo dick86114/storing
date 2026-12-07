@@ -520,6 +520,12 @@ enum UILabFixtures {
         initialJobs: collectJobs
     )
 
+    static let paletteSearchModel = LibraryModel(
+        repository: FixtureLibraryRepository(state: .content, articles: articles),
+        cache: EmptyLibraryCache(),
+        userID: user.id
+    )
+
     static let appModel: AppModel = {
         let model = AppModel(
             authModel: authModel,
@@ -592,6 +598,13 @@ enum UILabFixtures {
             fatalError("UI Lab 采集任务夹具解码失败：\(error)")
         }
     }()
+
+    static var failedCollectJobID: Int {
+        guard let job = collectJobs.first(where: { $0.status == "failed" }) else {
+            fatalError("UI Lab 采集任务夹具缺少失败任务")
+        }
+        return job.id
+    }
 
     static var runningCollectJob: CollectJob {
         guard let job = collectJobs.first(where: { $0.status == "running" }) else {

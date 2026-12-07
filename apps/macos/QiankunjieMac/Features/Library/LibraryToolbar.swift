@@ -247,7 +247,6 @@ struct LibraryToolbar: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(QiankunjiePlainButtonStyle())
-        .keyboardShortcut("k", modifiers: .command)
         .help("搜索资料库（⌘K）")
         .accessibilityLabel("搜索资料库")
     }

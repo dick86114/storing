@@ -247,7 +247,7 @@ private struct MiniThreeColumnPreview: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 2) {
-                RoundedRectangle(cornerRadius: 2.5, style: .continuous)
+                RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
                     .fill(palette.sidebarTint)
                     .frame(width: 22)
                     .overlay(alignment: .top) {
@@ -261,13 +261,13 @@ private struct MiniThreeColumnPreview: View {
                         .padding(.top, 9)
                     }
 
-                RoundedRectangle(cornerRadius: 2.5, style: .continuous)
+                RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
                     .fill(palette.listBackground)
                     .frame(width: 38)
                     .overlay(alignment: .top) {
                         VStack(alignment: .leading, spacing: 4) {
                             ForEach(0..<3, id: \.self) { index in
-                                RoundedRectangle(cornerRadius: 2, style: .continuous)
+                                RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
                                     .fill(
                                         index == 0
                                             ? palette.accentSoftPill
@@ -279,7 +279,7 @@ private struct MiniThreeColumnPreview: View {
                         .padding(5)
                     }
 
-                RoundedRectangle(cornerRadius: 2.5, style: .continuous)
+                RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
                     .fill(palette.canvasBackground)
                     .overlay(alignment: .topLeading) {
                         VStack(alignment: .leading, spacing: 3.5) {
@@ -299,9 +299,9 @@ private struct MiniThreeColumnPreview: View {
                     }
             }
             .frame(height: 62)
-            .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous))
             .overlay {
-                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
                     .strokeBorder(Color.white.opacity(0.06))
             }
 

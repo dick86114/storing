@@ -60,7 +60,7 @@ final class QuickCollectPanel: NSPanel, QuickCollectPresenting {
         self.onOpenMainWindow = onOpenMainWindow
 
         super.init(
-            contentRect: NSRect(x: 0, y: 0, width: 490, height: 356),
+            contentRect: NSRect(x: 0, y: 0, width: 490, height: 340),
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
@@ -369,15 +369,18 @@ struct QuickCollectCard: View {
                     } else {
                         collectForm
                     }
+
+                    Spacer(minLength: 0)
                 }
                 .padding(18)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
 
             if isLoginPresented, let authModel {
                 loginOverlay(authModel: authModel)
             }
         }
-        .frame(width: 490)
+        .frame(width: 490, height: 340)
         .task {
             if form.urlDraft.isEmpty, !initialURL.isEmpty {
                 form.editingChanged(initialURL)

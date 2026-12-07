@@ -18,9 +18,9 @@ public enum AppFontPreference: String, CaseIterable, Codable, Identifiable, Send
 
     public var displayName: String {
         switch self {
-        case .small: "小"
+        case .small: "紧凑"
         case .standard: "标准"
-        case .large: "大"
+        case .large: "舒展"
         case .extraLarge: "特大"
         }
     }

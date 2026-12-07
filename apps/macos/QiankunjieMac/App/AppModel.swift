@@ -205,6 +205,8 @@ final class AppModel {
     }
     var isLoginPresented = false
     var isSearchPresented = false
+    var isCommandPalettePresented = false
+    private(set) var isFocusMode = false
     private(set) var updateCheckRequestID = 0
 
     init(
@@ -361,12 +363,58 @@ final class AppModel {
 
     func openSearch() {
         isSearchPresented = true
+        isCommandPalettePresented = true
         selectArticle(nil)
     }
 
     func closeSearch() {
         isSearchPresented = false
+        isCommandPalettePresented = false
         selectArticle(nil)
+    }
+
+    /// 选择搜索结果后只关闭浮窗，保留刚选中的阅读器。
+    func dismissCommandPalette() {
+        isSearchPresented = false
+        isCommandPalettePresented = false
+    }
+
+    func selectAdjacentArticle(offset: Int) {
+        let articles = libraryModel.articles
+        guard !articles.isEmpty else { return }
+
+        guard
+            let selectedArticleID,
+            let index = articles.firstIndex(where: { $0.id == selectedArticleID })
+        else {
+            selectArticle(articles.first?.id)
+            return
+        }
+
+        let nextIndex = min(max(index + offset, 0), articles.count - 1)
+        guard nextIndex != index else { return }
+        selectArticle(articles[nextIndex].id)
+    }
+
+    func toggleFocusMode() {
+        guard selectedArticleID != nil else { return }
+        isFocusMode.toggle()
+    }
+
+    func setFocusMode(_ enabled: Bool) {
+        isFocusMode = enabled && selectedArticleID != nil
+    }
+
+    func toggleThemeStyle() {
+        settingsModel.setThemeStyle(
+            settingsModel.themeStyle == .classicJade ? .obsidianGold : .classicJade
+        )
+    }
+
+    func toggleAppearanceMode() {
+        settingsModel.setAppearance(
+            settingsModel.resolvedColorScheme == .dark ? .light : .dark
+        )
     }
 
     /// 侧栏搜索会取消分类筛选，必须与共享导航状态一起清空分类 ID。
@@ -541,6 +589,7 @@ final class AppModel {
         selectedArticleID = articleID
         guard let articleID else {
             selectedReaderSelection = nil
+            isFocusMode = false
             return
         }
 
@@ -625,8 +674,6 @@ final class AppModel {
     }
 
     private func refreshInboxAfterArticleImport() {
-        guard isAuthenticated else { return }
-
         // 采集可能从菜单栏浮窗发起，此时主窗口未必停在收件箱；
         // 仍要刷新资料库，确保侧栏收件箱计数与新文章一起更新。
         Task {

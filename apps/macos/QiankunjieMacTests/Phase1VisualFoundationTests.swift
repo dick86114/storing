@@ -20,7 +20,7 @@ struct Phase1VisualFoundationTests {
         let source = try 源码("App/SidebarView.swift")
 
         #expect(source.contains("topCollectButton"))
-        #expect(source.contains("showsCollectPopover = true"))
+        #expect(source.contains("qiankunjieOpenCollect"))
         #expect(!source.contains("milliseconds(260)"))
         #expect(!source.contains("showsCollectPulse"))
         #expect(!source.contains("sidebarCollectButton"))

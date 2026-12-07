@@ -16,7 +16,7 @@ struct RootWindow: View {
     @State private var isOpeningMainWindow = false
     @State private var contentColumnWidthOverride: CGFloat?
     @State private var readingActivity = ReadingActivityStore()
-    @State private var isFocusMode = false
+    @State private var localKeyMonitor: Any?
     private let layoutPolicy = AppShellLayoutPolicy()
 
     var body: some View {
@@ -33,6 +33,20 @@ struct RootWindow: View {
                             authModel: model.authModel,
                             onAuthenticated: model.didAuthenticate,
                             onCancel: model.dismissLogin
+                        )
+                        .transition(.opacity)
+                    }
+                }
+                .overlay {
+                    if model.isCommandPalettePresented {
+                        CommandPaletteOverlay(
+                            searchModel: model.searchModel,
+                            commands: paletteCommands,
+                            onSelectArticle: { article in
+                                model.selectSearchArticle(article)
+                                model.dismissCommandPalette()
+                            },
+                            onClose: model.closeSearch
                         )
                         .transition(.opacity)
                     }
@@ -55,14 +69,8 @@ struct RootWindow: View {
     }
 
     private var mainInterface: some View {
-        Group {
-            if model.isSearchPresented {
-                searchShell
-            } else {
-                shell
-            }
-        }
-        .onGeometryChange(for: CGFloat.self) { proxy in
+        shell
+            .onGeometryChange(for: CGFloat.self) { proxy in
                 proxy.size.width
             } action: { newValue in
                 availableWidth = newValue
@@ -76,6 +84,10 @@ struct RootWindow: View {
             }
             .onAppear {
                 installMenuBarIfNeeded()
+                installLocalKeyMonitor()
+            }
+            .onDisappear {
+                removeLocalKeyMonitor()
             }
             .onReceive(NotificationCenter.default.publisher(for: .qiankunjieOpenCollect)) { _ in
                 installMenuBarIfNeeded()
@@ -84,19 +96,10 @@ struct RootWindow: View {
             .onChange(of: model.user?.id, initial: true) { _, userID in
                 readingActivity.prepareUser(userID)
             }
-            .onChange(of: model.selectedArticleID) { _, articleID in
-                if articleID == nil, isFocusMode {
-                    setFocusMode(false)
+            .onChange(of: model.isFocusMode) { _, isEnabled in
+                withAnimation(.easeOut(duration: 0.18)) {
+                    sidebarVisibility = isEnabled ? .detailOnly : .all
                 }
-            }
-            .background {
-                Button("") {
-                    toggleFocusMode()
-                }
-                .keyboardShortcut("\\", modifiers: .command)
-                .opacity(0)
-                .frame(width: 0, height: 0)
-                .accessibilityHidden(true)
             }
     }
 
@@ -147,7 +150,7 @@ struct RootWindow: View {
     /// 列表使用显式宽度，阅读器内容变化时不能反过来重新分配分栏比例。
     private var libraryWorkspace: some View {
         Group {
-            if isFocusMode {
+            if model.isFocusMode {
                 workspaceDetail
             } else {
                 LibraryWorkspaceView(
@@ -174,15 +177,7 @@ struct RootWindow: View {
     }
 
     private func toggleFocusMode() {
-        guard model.selectedArticleID != nil else { return }
-        setFocusMode(!isFocusMode)
-    }
-
-    private func setFocusMode(_ enabled: Bool) {
-        isFocusMode = enabled
-        withAnimation(.easeOut(duration: 0.18)) {
-            sidebarVisibility = enabled ? .detailOnly : .all
-        }
+        model.toggleFocusMode()
     }
 
     @ViewBuilder
@@ -232,28 +227,6 @@ struct RootWindow: View {
         .toolbar {
             contentColumnTitleToolbarItem
         }
-    }
-
-    private var searchShell: some View {
-        HStack(spacing: 0) {
-            SearchWorkspaceView(
-                model: model.searchModel,
-                selection: articleSelection,
-                onSelect: model.selectSearchArticle,
-                onClose: model.closeSearch
-            )
-            .frame(width: searchResultWidth)
-
-            Divider()
-
-            readerPane
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-        .background(palette.canvasBackground)
-    }
-
-    private var searchResultWidth: CGFloat {
-        min(max(360, availableWidth * 0.36), 520)
     }
 
     @ViewBuilder
@@ -363,7 +336,7 @@ struct RootWindow: View {
             showAIGoldFiligree: model.settingsModel.showAIGoldFiligree,
             breadcrumbTitle: readerBreadcrumbTitle,
             inboxCount: model.libraryModel.count(for: .inbox) ?? 0,
-            isFocusMode: isFocusMode,
+            isFocusMode: model.isFocusMode,
             isCollectHistoryContext: model.destination == .collectHistory,
             onToggleFocus: toggleFocusMode,
             onOpenLastRead: { model.selectArticle($0) },
@@ -519,341 +492,143 @@ struct RootWindow: View {
         NSWorkspace.shared.open(url)
     }
 
+    private var paletteCommands: [CommandPaletteCommand] {
+        [
+            CommandPaletteCommand(
+                id: "collect",
+                title: "快速采集",
+                subtitle: "粘贴链接收纳入戒",
+                systemImage: "plus.rectangle.on.rectangle",
+                shortcut: "⌥⌘S"
+            ) {
+                installMenuBarIfNeeded()
+                menuBarController?.presentCollectPanel()
+            },
+            CommandPaletteCommand(
+                id: "theme",
+                title: "切换主题",
+                subtitle: "黛青墨玉 / 星曜鎏金",
+                systemImage: "paintpalette",
+                shortcut: "F"
+            ) {
+                model.toggleThemeStyle()
+            },
+            CommandPaletteCommand(
+                id: "appearance",
+                title: "切换深浅色",
+                subtitle: "浅色 / 深色",
+                systemImage: "circle.lefthalf.filled",
+                shortcut: "T"
+            ) {
+                model.toggleAppearanceMode()
+            },
+            CommandPaletteCommand(
+                id: "focus",
+                title: "专注模式",
+                subtitle: "隐藏侧栏与列表",
+                systemImage: "arrow.up.left.and.arrow.down.right",
+                shortcut: "⌘\\"
+            ) {
+                model.toggleFocusMode()
+            },
+            CommandPaletteCommand(
+                id: "settings",
+                title: "打开外观设置",
+                subtitle: "外观与主题",
+                systemImage: "gearshape",
+                shortcut: "⌘,"
+            ) {
+                model.selectDestination(.settings)
+            },
+        ]
+    }
+
+    private func installLocalKeyMonitor() {
+        guard localKeyMonitor == nil else { return }
+        localKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            let handled = MainActor.assumeIsolated { () -> Bool in
+                handleLocalKeyEvent(event) == nil
+            }
+            return handled ? nil : event
+        }
+    }
+
+    private func removeLocalKeyMonitor() {
+        if let localKeyMonitor {
+            NSEvent.removeMonitor(localKeyMonitor)
+            self.localKeyMonitor = nil
+        }
+    }
+
+    /// 纯按键快捷键只在没有文本输入、弹窗或面板时生效，避免抢走搜索框输入。
+    private func handleLocalKeyEvent(_ event: NSEvent) -> NSEvent? {
+        guard
+            !model.isCommandPalettePresented,
+            !model.isLoginPresented,
+            event.modifierFlags.intersection([.command, .control, .option]).isEmpty
+        else { return event }
+
+        guard
+            let window = NSApp.keyWindow,
+            !(window is NSPanel),
+            window.sheetParent == nil
+        else { return event }
+
+        if let responder = window.firstResponder,
+           responder is NSText || responder is NSTextView {
+            return event
+        }
+
+        switch event.keyCode {
+        case 125:
+            model.selectAdjacentArticle(offset: 1)
+            return nil
+        case 126:
+            model.selectAdjacentArticle(offset: -1)
+            return nil
+        default:
+            break
+        }
+
+        switch event.charactersIgnoringModifiers?.lowercased() {
+        case "f":
+            model.toggleThemeStyle()
+            return nil
+        case "t":
+            model.toggleAppearanceMode()
+            return nil
+        default:
+            break
+        }
+
+        guard model.selectedArticleID != nil else { return event }
+
+        switch event.charactersIgnoringModifiers?.lowercased() {
+        case "j":
+            model.selectAdjacentArticle(offset: 1)
+            return nil
+        case "k":
+            model.selectAdjacentArticle(offset: -1)
+            return nil
+        case "s":
+            NotificationCenter.default.post(name: .qiankunjieToggleFavorite, object: nil)
+            return nil
+        case "e":
+            NotificationCenter.default.post(name: .qiankunjieArchiveArticle, object: nil)
+            return nil
+        case "r":
+            NotificationCenter.default.post(name: .qiankunjieRefetchArticle, object: nil)
+            return nil
+        default:
+            return event
+        }
+    }
+
     private var destinationSelection: Binding<AppDestination> {
         Binding(
             get: { model.destination },
             set: { model.selectDestination($0) }
         )
-    }
-}
-
-private struct SearchWorkspaceView: View {
-    @Bindable var model: LibraryModel
-    let selection: Binding<Int?>
-    let onSelect: @MainActor (ArticleCard) -> Void
-    let onClose: @MainActor () -> Void
-    @Environment(\.colorScheme) private var colorScheme
-
-    var body: some View {
-        VStack(spacing: 0) {
-            searchHeader
-
-            Rectangle()
-                .fill(QiankunjieColors.outline(for: colorScheme))
-                .frame(height: 1)
-
-            content
-        }
-        .background(QiankunjieColors.background(for: colorScheme))
-        .toolbar {
-            ToolbarItem(placement: .navigation) {
-                Button {
-                    onClose()
-                } label: {
-                    Label("返回", systemImage: "chevron.left")
-                }
-            }
-        }
-    }
-
-    private var searchHeader: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass")
-                    .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
-
-                TextField("搜索标题、来源、摘要或标签", text: $model.searchDraft)
-                    .textFieldStyle(.plain)
-                    .onSubmit(submit)
-                    .accessibilityLabel("搜索关键词")
-
-                if !model.searchDraft.isEmpty {
-                    Button {
-                        clear()
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .foregroundStyle(.secondary)
-                    }
-                    .buttonStyle(QiankunjiePlainButtonStyle())
-                    .help("清除搜索")
-                }
-
-                Button(action: submit) {
-                    Image(systemName: "arrowtriangle.right.fill")
-                }
-                .buttonStyle(.borderless)
-                .disabled(model.searchDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                .help("搜索")
-            }
-            .padding(.horizontal, 10)
-            .frame(height: 34)
-            .background(QiankunjieColors.surface(for: colorScheme))
-            .clipShape(RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
-                    .strokeBorder(QiankunjieColors.outline(for: colorScheme))
-            }
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .background(QiankunjieColors.surfaceVariant(for: colorScheme))
-    }
-
-    @ViewBuilder
-    private var content: some View {
-        if model.appliedSearchText.isEmpty {
-            SearchStateView(
-                title: "搜索资料库",
-                systemImage: "magnifyingglass",
-                message: "输入关键词后按回车搜索标题、来源、摘要、分类或标签。"
-            )
-        } else if model.isLoading {
-            VStack(spacing: 10) {
-                ProgressView()
-                Text("正在搜索")
-                    .qiankunjieFont(.bodyMedium)
-                    .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if let errorMessage = model.errorMessage {
-            SearchStateView(
-                title: "搜索失败",
-                systemImage: "exclamationmark.triangle",
-                message: errorMessage
-            )
-        } else if model.articles.isEmpty {
-            SearchStateView(
-                title: "没有匹配的文章",
-                systemImage: "doc.text.magnifyingglass",
-                message: "试试更短的关键词，或检查拼写后重新搜索。"
-            )
-        } else {
-            VStack(spacing: 0) {
-                resultStatusBar
-
-                Rectangle()
-                    .fill(QiankunjieColors.outline(for: colorScheme))
-                    .frame(height: 1)
-
-                resultList
-            }
-        }
-    }
-
-    private var resultStatusBar: some View {
-        HStack {
-            Text(model.appliedSearchText.isEmpty ? "" : "搜索“\(model.appliedSearchText)”")
-                .lineLimit(1)
-                .truncationMode(.middle)
-
-            Spacer(minLength: 12)
-
-            if model.total > 0 {
-                Text("共 \(model.total) 篇")
-                    .monospacedDigit()
-            }
-        }
-        .qiankunjieFont(.labelMedium)
-        .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
-        .padding(.horizontal, 14)
-        .padding(.vertical, 9)
-        .background(QiankunjieColors.surfaceVariant(for: colorScheme))
-    }
-
-    private var resultList: some View {
-        ThinScrollView {
-            LazyVStack(spacing: 8) {
-                ForEach(model.articles, id: \.id) { article in
-                    SearchResultRow(
-                        article: article,
-                        isSelected: selection.wrappedValue == article.id,
-                        onSelect: {
-                            onSelect(article)
-                        }
-                    )
-                }
-
-                if model.canLoadMore {
-                    Button {
-                        Task {
-                            await model.loadMore()
-                        }
-                    } label: {
-                        HStack(spacing: 6) {
-                            if model.isLoadingMore {
-                                ProgressView()
-                                    .controlSize(.small)
-                            } else {
-                                Image(systemName: "chevron.down.circle")
-                            }
-                            Text(model.isLoadingMore ? "正在加载" : "加载更多")
-                        }
-                    }
-                    .buttonStyle(.bordered)
-                    .disabled(model.isLoadingMore)
-                }
-
-                if model.isLoadingMore, !model.canLoadMore {
-                    ProgressView()
-                        .controlSize(.small)
-                }
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-        }
-    }
-
-    private func submit() {
-        model.submitSearch()
-        Task {
-            await model.load(reset: true)
-        }
-    }
-
-    private func clear() {
-        model.clearSearch()
-        selection.wrappedValue = nil
-    }
-}
-
-private struct SearchResultRow: View {
-    let article: ArticleCard
-    let isSelected: Bool
-    let onSelect: () -> Void
-    @Environment(\.qiankunjiePalette) private var palette
-
-    var body: some View {
-        Button(action: onSelect) {
-            HStack(alignment: .top, spacing: 10) {
-                SearchResultCoverView(article: article)
-
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(article.title ?? "未命名文章")
-                        .qiankunjieFont(.listTitle)
-                        .foregroundStyle(palette.inkPrimary)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
-
-                    if
-                        let summary = article.aiSummary?
-                            .trimmingCharacters(in: .whitespacesAndNewlines),
-                        !summary.isEmpty
-                    {
-                        Text(summary)
-                            .qiankunjieFont(.excerpt)
-                            .foregroundStyle(palette.inkSecondary)
-                            .lineLimit(2)
-                            .multilineTextAlignment(.leading)
-                    }
-
-                    HStack(spacing: 8) {
-                        ArticleSourceLabel(source: article.source)
-                        if let date = article.createdAt ?? article.publishTime {
-                            Label(date.formatted(.relative(presentation: .named)), systemImage: "clock")
-                        }
-                        DeepAnalysisRowBadge(summary: article.deepAnalysis)
-                    }
-                    .qiankunjieFont(.metaCaption)
-                    .foregroundStyle(palette.inkMuted)
-                    .lineLimit(1)
-                }
-
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(QiankunjiePlainButtonStyle())
-        .background {
-            RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
-                .fill(isSelected ? palette.elevatedSurface : Color.clear)
-        }
-        .overlay {
-            if isSelected {
-                RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
-                    .strokeBorder(palette.hairlineStrong, lineWidth: 1)
-                    .overlay(alignment: .leading) {
-                        RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
-                            .fill(
-                                LinearGradient(
-                                    colors: [palette.accentGold, palette.accentJade],
-                                    startPoint: .top,
-                                    endPoint: .bottom
-                                )
-                            )
-                            .frame(width: 2.5)
-                            .padding(.vertical, 7)
-                    }
-            }
-        }
-        .clipShape(RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous))
-    }
-}
-
-private struct SearchResultCoverView: View {
-    let article: ArticleCard
-    @Environment(\.qiankunjiePalette) private var palette
-
-    var body: some View {
-        ZStack {
-            if
-                let coverText = article.coverImage,
-                let url = URL(string: coverText)
-            {
-                AsyncImage(url: url) { phase in
-                    switch phase {
-                    case .success(let image):
-                        image
-                            .resizable()
-                            .scaledToFill()
-                    default:
-                        fallback
-                    }
-                }
-            } else {
-                fallback
-            }
-        }
-        .frame(width: 56, height: 56)
-        .clipShape(RoundedRectangle(cornerRadius: QiankunjieRadius.thumbnail, style: .continuous))
-        .accessibilityLabel("文章封面")
-    }
-
-    private var fallback: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: QiankunjieRadius.thumbnail, style: .continuous)
-                .fill(palette.elevatedSurface)
-                .overlay {
-                    RoundedRectangle(cornerRadius: QiankunjieRadius.thumbnail, style: .continuous)
-                        .strokeBorder(palette.hairline)
-                }
-
-            BrandAssetName.qiankunjieMark.image
-                .resizable()
-                .renderingMode(.template)
-                .aspectRatio(contentMode: .fit)
-                .padding(12)
-                .opacity(0.55)
-                .foregroundStyle(palette.accentGold.opacity(0.72))
-        }
-    }
-}
-
-private struct SearchStateView: View {
-    let title: String
-    let systemImage: String
-    let message: String
-
-    var body: some View {
-        ContentUnavailableView {
-            Label(title, systemImage: systemImage)
-        } description: {
-            Text(message)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding(24)
     }
 }
 

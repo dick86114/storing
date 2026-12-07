@@ -5,8 +5,11 @@ import AppKit
 import SwiftUI
 
 extension Notification.Name {
-    /// 欢迎页等位置复用侧栏同一个采集浮窗。
+    /// 欢迎页等位置复用同一个快速采集浮窗。
     static let qiankunjieOpenCollect = Notification.Name("qiankunjie.openCollect")
+    static let qiankunjieToggleFavorite = Notification.Name("qiankunjie.toggleFavorite")
+    static let qiankunjieArchiveArticle = Notification.Name("qiankunjie.archiveArticle")
+    static let qiankunjieRefetchArticle = Notification.Name("qiankunjie.refetchArticle")
 }
 
 struct SidebarView: View {

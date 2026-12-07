@@ -124,6 +124,54 @@ struct QiankunjieMacApp: App {
                 }
                 .disabled(model?.user == nil)
             }
+
+            CommandMenu("阅读") {
+                Button("命令面板…") {
+                    model?.openSearch()
+                }
+                .keyboardShortcut("k", modifiers: .command)
+                .disabled(model == nil)
+
+                Button("快速采集（⌥⌘S）") {
+                    menuBarController?.presentCollectPanel()
+                }
+                .disabled(menuBarController == nil)
+
+                Button("专注阅读") {
+                    model?.toggleFocusMode()
+                }
+                .keyboardShortcut("\\", modifiers: .command)
+                .disabled(model?.selectedArticleID == nil)
+
+                Divider()
+
+                Button("上一篇文章（K）") {
+                    model?.selectAdjacentArticle(offset: -1)
+                }
+                .disabled(model?.selectedArticleID == nil)
+
+                Button("下一篇文章（J）") {
+                    model?.selectAdjacentArticle(offset: 1)
+                }
+                .disabled(model?.selectedArticleID == nil)
+
+                Divider()
+
+                Button("收藏文章（S）") {
+                    NotificationCenter.default.post(name: .qiankunjieToggleFavorite, object: nil)
+                }
+                .disabled(model?.selectedArticleID == nil)
+
+                Button("归档文章（E）") {
+                    NotificationCenter.default.post(name: .qiankunjieArchiveArticle, object: nil)
+                }
+                .disabled(model?.selectedArticleID == nil)
+
+                Button("重新抓取正文（R）") {
+                    NotificationCenter.default.post(name: .qiankunjieRefetchArticle, object: nil)
+                }
+                .disabled(model?.selectedArticleID == nil)
+            }
         }
     }
 

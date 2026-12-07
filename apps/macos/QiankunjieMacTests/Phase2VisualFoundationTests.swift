@@ -117,10 +117,11 @@ struct Phase2VisualFoundationTests {
 
     @Test func 根窗口接通专注模式与阅读设置() throws {
         let source = try 源码("App/RootWindow.swift")
+        let app = try 源码("App/QiankunjieApp.swift")
 
-        #expect(source.contains("isFocusMode"))
-        #expect(source.contains("keyboardShortcut(\"\\\\\", modifiers: .command)"))
-        #expect(source.contains("sidebarVisibility = enabled ? .detailOnly : .all"))
+        #expect(source.contains("model.isFocusMode"))
+        #expect(app.contains("keyboardShortcut(\"\\\\\", modifiers: .command)"))
+        #expect(source.contains("sidebarVisibility = isEnabled ? .detailOnly : .all"))
         #expect(source.contains("showReadingProgressBar: model.settingsModel.showReadingProgressBar"))
         #expect(source.contains("showAIGoldFiligree: model.settingsModel.showAIGoldFiligree"))
         #expect(source.contains("readerMeasure: model.settingsModel.readerMeasure"))

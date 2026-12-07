@@ -74,7 +74,9 @@ enum UILabScenario: String, CaseIterable, Hashable, Identifiable, Sendable {
     case deepAnalysisWorkspace = "deep-analysis-workspace"
     case deepAnalysisInline = "deep-analysis-inline"
     case collect
+    case commandPalette = "command-palette"
     case tasks
+    case collectFailure = "collect-failure"
     case settings
     case aiSettings = "ai-settings"
     case update
@@ -102,7 +104,9 @@ enum UILabScenario: String, CaseIterable, Hashable, Identifiable, Sendable {
         case .deepAnalysisWorkspace: "三栏深度报告"
         case .deepAnalysisInline: "深度报告内嵌"
         case .collect: "快速采集"
+        case .commandPalette: "命令与搜索"
         case .tasks: "任务"
+        case .collectFailure: "采集失败诊断"
         case .settings: "设置"
         case .aiSettings: "AI 模型设置"
         case .update: "更新"
@@ -149,6 +153,9 @@ struct UILabRootView: View {
     init(scenario: UILabScenario) {
         self.scenario = scenario
         self.themeStyle = UILabTheme.commandLineStyle()
+        _selectedCollectJobID = State(
+            initialValue: scenario == .collectFailure ? UILabFixtures.failedCollectJobID : nil
+        )
     }
 
     var body: some View {
@@ -216,7 +223,56 @@ struct UILabRootView: View {
                     readsSystemClipboard: false,
                     initialURL: "https://mp.weixin.qq.com/s/uilab-collect"
                 )
-            case .tasks:
+            case .commandPalette:
+                CommandPaletteOverlay(
+                    searchModel: UILabFixtures.paletteSearchModel,
+                    commands: [
+                        CommandPaletteCommand(
+                            id: "collect",
+                            title: "快速采集",
+                            subtitle: "粘贴链接收纳入戒",
+                            systemImage: "plus.rectangle.on.rectangle",
+                            shortcut: "⌥⌘S",
+                            action: {}
+                        ),
+                        CommandPaletteCommand(
+                            id: "theme",
+                            title: "切换主题",
+                            subtitle: "黛青墨玉 / 星曜鎏金",
+                            systemImage: "paintpalette",
+                            shortcut: "F",
+                            action: {}
+                        ),
+                        CommandPaletteCommand(
+                            id: "appearance",
+                            title: "切换深浅色",
+                            subtitle: "浅色 / 深色",
+                            systemImage: "circle.lefthalf.filled",
+                            shortcut: "T",
+                            action: {}
+                        ),
+                        CommandPaletteCommand(
+                            id: "focus",
+                            title: "专注模式",
+                            subtitle: "隐藏侧栏与列表",
+                            systemImage: "arrow.up.left.and.arrow.down.right",
+                            shortcut: "⌘\\",
+                            action: {}
+                        ),
+                        CommandPaletteCommand(
+                            id: "settings",
+                            title: "打开外观设置",
+                            subtitle: "外观与主题",
+                            systemImage: "gearshape",
+                            shortcut: "⌘,",
+                            action: {}
+                        ),
+                    ],
+                    initialQuery: "macOS",
+                    onSelectArticle: { _ in },
+                    onClose: {}
+                )
+            case .tasks, .collectFailure:
                 tasks
             case .settings:
                 SettingsView(

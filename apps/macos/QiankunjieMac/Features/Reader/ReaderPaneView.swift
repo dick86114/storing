@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import QiankunjieCore
 import QiankunjieDesignSystem
 import QiankunjieNetworking
@@ -211,6 +212,19 @@ struct ReaderPaneView: View {
         }
         .onChange(of: model.deepAnalysis?.summary?.status) { oldValue, newValue in
             handleDeepAnalysisStatusChange(from: oldValue, to: newValue)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .qiankunjieToggleFavorite)) { _ in
+            guard selection != nil else { return }
+            requestAction(.favorite)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .qiankunjieArchiveArticle)) { _ in
+            guard selection != nil else { return }
+            isDeepAnalysisPresented = false
+            requestAction(.archive)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .qiankunjieRefetchArticle)) { _ in
+            guard selection != nil else { return }
+            requestAction(.refetch)
         }
     }
 

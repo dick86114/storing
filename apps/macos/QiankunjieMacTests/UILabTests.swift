@@ -10,7 +10,8 @@ struct UILabTests {
             "reader", "reader-welcome",
             "deep-analysis-confirmation", "deep-analysis-report", "deep-analysis-workspace",
             "deep-analysis-inline",
-            "collect", "tasks", "settings", "ai-settings", "update",
+            "collect", "command-palette", "tasks", "collect-failure",
+            "settings", "ai-settings", "update",
             "update-notice", "current-version", "category-picker", "category-management",
             "reader-category-unavailable", "category-create-cancel",
         ])

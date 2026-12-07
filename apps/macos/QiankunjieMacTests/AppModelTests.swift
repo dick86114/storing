@@ -210,6 +210,23 @@ struct AppModelTests {
         #expect(AppDestination.collectHistory.selectedSystemImage(isSelected: true) == "clock.fill")
     }
 
+    @Test func 专注模式只在有选中文章时生效并随关闭文章重置() {
+        let model = AppModel.fixture(
+            user: .fixture(id: 9),
+            destination: .inbox,
+            selectedArticleID: 42
+        )
+
+        model.toggleFocusMode()
+        #expect(model.isFocusMode)
+
+        model.closeArticle()
+        #expect(!model.isFocusMode)
+
+        model.toggleFocusMode()
+        #expect(!model.isFocusMode)
+    }
+
     @Test func 普通设置按固定顺序提供横排标签页() {
         #expect(
             SettingsTool.allCases == [
