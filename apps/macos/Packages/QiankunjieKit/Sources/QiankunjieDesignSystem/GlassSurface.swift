@@ -127,17 +127,20 @@ public struct GlassSurface<Content: View>: View {
     private let role: LiquidGlassRole
     private let cornerRadius: CGFloat
     private let tint: Color?
+    private let showsBorder: Bool
     private let content: Content
 
     public init(
         role: LiquidGlassRole = .panel,
         cornerRadius: CGFloat = QiankunjieRadius.card,
         tint: Color? = nil,
+        showsBorder: Bool = true,
         @ViewBuilder content: () -> Content
     ) {
         self.role = role
         self.cornerRadius = cornerRadius
         self.tint = tint
+        self.showsBorder = showsBorder
         self.content = content()
     }
 
@@ -166,7 +169,9 @@ public struct GlassSurface<Content: View>: View {
                 .allowsHitTesting(false)
             }
             .overlay {
-                shape.strokeBorder(border, lineWidth: 0.8)
+                if showsBorder {
+                    shape.strokeBorder(border, lineWidth: 0.8)
+                }
             }
             .clipShape(shape)
             .shadow(

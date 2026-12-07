@@ -38,6 +38,97 @@ extension LibraryModel {
     }
 }
 
+/// 列表时间字段的明确展示：优先使用发布时间，没有发布时间时回退到采集时间。
+/// 文案带「发布 / 采集」前缀消除歧义，悬浮时给出完整日期。
+enum ArticleListDatePresentation {
+    enum Kind: Equatable, Sendable {
+        case published
+        case collected
+    }
+
+    struct Presentation: Equatable, Sendable {
+        let kind: Kind
+        let text: String
+        let help: String
+    }
+
+    static func make(
+        publishTime: Date?,
+        createdAt: Date?,
+        relativeTo now: Date = .now,
+        locale: Locale = .current
+    ) -> Presentation? {
+        if let publishTime {
+            return presentation(
+                kind: .published,
+                date: publishTime,
+                relativeTo: now,
+                locale: locale
+            )
+        }
+        if let createdAt {
+            return presentation(
+                kind: .collected,
+                date: createdAt,
+                relativeTo: now,
+                locale: locale
+            )
+        }
+        return nil
+    }
+
+    private static func presentation(
+        kind: Kind,
+        date: Date,
+        relativeTo now: Date,
+        locale: Locale
+    ) -> Presentation {
+        let relative = relativeText(for: date, relativeTo: now, locale: locale)
+        let full = fullText(for: date, locale: locale)
+
+        switch kind {
+        case .published:
+            return Presentation(
+                kind: kind,
+                text: "发布 · \(relative)",
+                help: "发布时间：\(full)"
+            )
+        case .collected:
+            return Presentation(
+                kind: kind,
+                text: "采集 · \(relative)",
+                help: "采集时间：\(full)"
+            )
+        }
+    }
+
+    static func relativeText(
+        for date: Date,
+        relativeTo now: Date,
+        locale: Locale
+    ) -> String {
+        if abs(now.timeIntervalSince(date)) < 60 {
+            return "刚刚"
+        }
+        let formatter = RelativeDateTimeFormatter()
+        formatter.locale = locale
+        formatter.unitsStyle = .full
+        return formatter.localizedString(for: date, relativeTo: now)
+    }
+
+    static func fullText(for date: Date, locale: Locale) -> String {
+        date.formatted(
+            .dateTime
+                .year()
+                .month()
+                .day()
+                .hour()
+                .minute()
+                .locale(locale)
+        )
+    }
+}
+
 enum ArticleListContentFilter: Equatable, Sendable {
     case all
     case deepAnalysis
@@ -469,7 +560,7 @@ struct CompactArticleListView: View {
                             Text(summary)
                                 .qiankunjieFont(.excerpt)
                                 .foregroundStyle(palette.inkSecondary)
-                                .lineLimit(2)
+                                .lineLimit(1)
                                 .multilineTextAlignment(.leading)
                         }
 
@@ -533,8 +624,13 @@ struct CompactArticleListView: View {
                 originalURL: article.originalURL
             )
 
-            if let time = displayTime(article) {
-                Label(time, systemImage: "clock")
+            if let date = ArticleListDatePresentation.make(
+                publishTime: article.publishTime,
+                createdAt: article.createdAt
+            ) {
+                Label(date.text, systemImage: "clock")
+                    .help(date.help)
+                    .accessibilityLabel(date.help)
             }
 
             if article.isArchived,
@@ -596,7 +692,7 @@ struct CompactArticleListView: View {
                         Text(summary)
                             .qiankunjieFont(.excerpt)
                             .foregroundStyle(palette.inkSecondary)
-                            .lineLimit(2)
+                            .lineLimit(1)
                             .multilineTextAlignment(.leading)
                     }
 
@@ -734,12 +830,7 @@ struct CompactArticleListView: View {
     }
 
     private var loadingView: some View {
-        VStack(spacing: 10) {
-            ProgressView()
-            Text("正在加载文章")
-                .qiankunjieFont(.uiBody)
-                .foregroundStyle(palette.inkMuted)
-        }
+        ArticleListSkeletonView()
     }
 
     private var emptyView: some View {
@@ -806,11 +897,6 @@ struct CompactArticleListView: View {
             ),
             vaultURL: vaultURL
         )
-    }
-
-    private func displayTime(_ article: ArticleCard) -> String? {
-        article.publishTime?.formatted(.relative(presentation: .named))
-            ?? article.createdAt?.formatted(.relative(presentation: .named))
     }
 
     static func sourceSystemImage(_ source: String?) -> String {

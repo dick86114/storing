@@ -141,7 +141,7 @@ struct ReaderPaneView: View {
                     reader(article)
                         .allowsHitTesting(false)
                 } else if showsArticleLoadingPlaceholder, model.isLoading {
-                    stateView(title: "正在加载文章", systemImage: "doc.text")
+                    ReaderArticleSkeletonView()
                 } else {
                     Color.clear
                 }
@@ -720,16 +720,6 @@ struct ReaderPaneView: View {
                 .strokeBorder(palette.hairlineStrong)
         }
         .padding(40)
-    }
-
-    private func stateView(
-        title: String,
-        systemImage: String
-    ) -> some View {
-        ContentUnavailableView(
-            title,
-            systemImage: systemImage
-        )
     }
 
     private func errorView(_ message: String) -> some View {

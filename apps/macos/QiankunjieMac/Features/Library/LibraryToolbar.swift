@@ -53,6 +53,8 @@ struct LibraryToolbar: View {
     var onCopyOriginalLinks: () -> Void = {}
     @Environment(\.qiankunjiePalette) private var palette
     @State private var isRefreshButtonHovered = false
+    @State private var isSearchButtonHovered = false
+    @State private var isSortMenuHovered = false
     @State private var pendingBulkAction: BulkToolbarAction?
     @State private var bulkCategoryRequest: BulkCategoryRequest?
     @State private var isBulkObsidianSheetPresented = false
@@ -82,8 +84,9 @@ struct LibraryToolbar: View {
         .padding(.trailing, 12)
         .frame(minHeight: 47)
         .background {
+            // 列表表头不再使用 MainWindowDragArea / WindowDragGesture：
+            // 拖拽层会与搜索、筛选按钮争夺命中测试，导致点击无响应。
             palette.listBackground
-            MainWindowDragArea()
         }
         .confirmationDialog(
             pendingBulkConfirmation?.title ?? "确认批量操作",
@@ -259,20 +262,26 @@ struct LibraryToolbar: View {
                     .padding(.vertical, 1)
                     .background(palette.subtleFill, in: RoundedRectangle(cornerRadius: QiankunjieRadius.control))
             }
-            .foregroundStyle(palette.inkSecondary)
+            .foregroundStyle(isSearchButtonHovered ? palette.accentGold : palette.inkSecondary)
             .padding(.horizontal, 8)
             .frame(height: 26)
             .background {
                 RoundedRectangle(cornerRadius: QiankunjieRadius.control)
-                    .fill(palette.subtleFill)
+                    .fill(isSearchButtonHovered ? palette.accentSoftPill : palette.subtleFill)
             }
             .overlay {
                 RoundedRectangle(cornerRadius: QiankunjieRadius.control)
-                    .strokeBorder(palette.hairline)
+                    .strokeBorder(
+                        isSearchButtonHovered ? palette.accentBorder : palette.hairline
+                    )
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(QiankunjiePlainButtonStyle())
+        .onHover { hovering in
+            isSearchButtonHovered = hovering
+        }
+        .animation(.easeOut(duration: 0.16), value: isSearchButtonHovered)
         .help("搜索资料库（⌘K）")
         .accessibilityLabel("搜索资料库")
     }
@@ -372,23 +381,29 @@ struct LibraryToolbar: View {
                 } else {
                     Image(systemName: "line.3.horizontal.decrease")
                         .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(palette.inkSecondary)
+                        .foregroundStyle(
+                            isSortMenuHovered ? palette.accentGold : palette.inkSecondary
+                        )
                 }
             }
             .frame(width: 28, height: 26)
             .background {
                 RoundedRectangle(cornerRadius: QiankunjieRadius.control)
-                    .fill(palette.elevatedSurface)
+                    .fill(isSortMenuHovered ? palette.accentSoftPill : palette.elevatedSurface)
             }
             .overlay {
                 RoundedRectangle(cornerRadius: QiankunjieRadius.control)
-                    .strokeBorder(palette.hairline)
+                    .strokeBorder(isSortMenuHovered ? palette.accentBorder : palette.hairline)
             }
             .contentShape(Rectangle())
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .buttonStyle(QiankunjiePlainButtonStyle())
+        .onHover { hovering in
+            isSortMenuHovered = hovering
+        }
+        .animation(.easeOut(duration: 0.16), value: isSortMenuHovered)
         .help("排序与筛选")
         .accessibilityLabel("排序与筛选")
     }

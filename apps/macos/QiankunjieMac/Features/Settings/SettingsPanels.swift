@@ -24,6 +24,18 @@ struct GeneralSettingsPanel: View {
                 subtitle: "在任意应用里唤起同一个快速采集浮窗。",
                 systemImage: "plus.rectangle.on.rectangle"
             ) {
+                SettingsRow(
+                    title: "启用快捷键",
+                    subtitle: "关闭后不响应全局采集、命令面板与阅读快捷键；系统编辑快捷键仍可用。"
+                ) {
+                    Toggle("", isOn: shortcutEnabledBinding)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .accessibilityLabel("启用快捷键")
+                }
+
+                SettingsRowDivider()
+
                 SettingsRow(title: "全局采集快捷键", subtitle: "菜单栏与快捷键共享同一套采集浮窗。") {
                     Picker("全局采集快捷键", selection: shortcutSelection) {
                         ForEach(GlobalShortcut.allCases) { shortcut in
@@ -33,6 +45,13 @@ struct GeneralSettingsPanel: View {
                     }
                     .labelsHidden()
                     .fixedSize()
+                    .disabled(!shortcutSettings.isEnabled)
+                }
+
+                if !shortcutSettings.isEnabled {
+                    Text("快捷键已关闭，可从账号菜单或侧栏入口打开采集与设置。")
+                        .qiankunjieFont(.metaCaption)
+                        .foregroundStyle(palette.inkMuted)
                 }
 
                 if let message = shortcutRegistrationMessage ?? menuBarController?.hotKeyRegistrationMessage {
@@ -43,8 +62,13 @@ struct GeneralSettingsPanel: View {
 
                 SettingsRowDivider()
 
-                SettingsRow(title: "命令与搜索", subtitle: "随时按 ⌘K 打开命令面板。") {
-                    Text("⌘K")
+                SettingsRow(
+                    title: "命令与搜索",
+                    subtitle: shortcutSettings.isEnabled
+                        ? "随时按 ⌘K 打开命令面板。"
+                        : "快捷键已关闭，可从列表顶部搜索按钮打开命令面板。"
+                ) {
+                    Text(shortcutSettings.isEnabled ? "⌘K" : "已关闭")
                         .qiankunjieFont(.metaCaption)
                         .monospaced()
                         .foregroundStyle(palette.inkSecondary)
@@ -99,9 +123,7 @@ struct GeneralSettingsPanel: View {
             SettingsRow(title: isAuthenticated ? "已登录" : "未登录") {
                 if isAuthenticated {
                     Button {
-                        Task {
-                            await model.logout()
-                        }
+                        model.requestLogout()
                     } label: {
                         if model.isLoggingOut {
                             HStack(spacing: 6) {
@@ -121,6 +143,16 @@ struct GeneralSettingsPanel: View {
                 }
             }
         }
+    }
+
+    private var shortcutEnabledBinding: Binding<Bool> {
+        Binding(
+            get: { shortcutSettings.isEnabled },
+            set: { isEnabled in
+                shortcutSettings.setEnabled(isEnabled)
+                menuBarController?.setShortcutsEnabled(isEnabled)
+            }
+        )
     }
 
     private var shortcutSelection: Binding<GlobalShortcut> {
@@ -253,7 +285,7 @@ struct SyncAndCacheSettingsPanel: View {
 
                     SettingsRow(title: "退出当前账号") {
                         Button("退出登录") {
-                            Task { await model.logout() }
+                            model.requestLogout()
                         }
                         .buttonStyle(.bordered)
                         .disabled(model.isLoggingOut)

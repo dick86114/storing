@@ -103,18 +103,16 @@ final class QuickCollectPanel: NSPanel, QuickCollectPresenting {
         statusItemPressStartedVisible = nil
         isInputFocused = false
         alphaValue = 1
-        if let statusBarButton,
-            let buttonFrame = statusBarButton.window?.convertToScreen(
-                statusBarButton.convert(statusBarButton.bounds, to: nil)
+        // 菜单栏、主窗口「+」与全局快捷键共用同一个居中浮窗，
+        // 保持 490pt 紧凑宽度，在可见屏幕内水平与垂直居中。
+        if let screen = NSScreen.main ?? NSScreen.screens.first {
+            let visibleFrame = screen.visibleFrame
+            setFrameOrigin(
+                NSPoint(
+                    x: visibleFrame.midX - frame.width / 2,
+                    y: visibleFrame.midY - frame.height / 2
+                )
             )
-        {
-            let origin = NSPoint(
-                x: buttonFrame.midX - frame.width / 2,
-                y: buttonFrame.minY - frame.height
-            )
-            setFrameOrigin(origin)
-        } else if frame.origin == .zero || !NSScreen.screens.contains(where: { $0.frame.contains(frame.origin) }) {
-            center()
         }
         orderFrontRegardless()
         installOutsideClickMonitor()

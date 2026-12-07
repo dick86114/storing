@@ -64,6 +64,7 @@ public final class MenuBarController: NSObject {
     private let notifications: (any CollectNotificationObserving)?
     private let actions: MenuBarActions
     private(set) var shortcut: GlobalShortcut
+    private(set) var shortcutsEnabled = true
     private var statusItem: NSStatusItem?
     private var statusMenu: NSMenu?
     private var observerToken: NSObjectProtocol?
@@ -179,8 +180,13 @@ public final class MenuBarController: NSObject {
             selector: #selector(appWillTerminate),
             forName: NSApplication.willTerminateNotification
         )
-        if !hotKeys.register(shortcut) {
-            hotKeyRegistrationMessage = "全局快捷键注册失败，快捷键当前不可用。"
+        if shortcutsEnabled {
+            if !hotKeys.register(shortcut) {
+                hotKeyRegistrationMessage = "全局快捷键注册失败，快捷键当前不可用。"
+            }
+        } else {
+            hotKeys.unregister()
+            hotKeyRegistrationMessage = nil
         }
         notifications?.startObserving(model: model)
         refreshState()
@@ -253,6 +259,11 @@ public final class MenuBarController: NSObject {
 
         if isStarted {
             hotKeys.unregister()
+            guard shortcutsEnabled else {
+                self.shortcut = shortcut
+                refreshState()
+                return true
+            }
             let previousShortcut = self.shortcut
             if hotKeys.register(shortcut) {
                 hotKeyRegistrationMessage = nil
@@ -267,6 +278,23 @@ public final class MenuBarController: NSObject {
         return true
     }
 
+    /// 快捷键总开关：关闭时撤销全局热键，开启时按当前组合重新注册。
+    func setShortcutsEnabled(_ isEnabled: Bool) {
+        guard isEnabled != shortcutsEnabled else { return }
+        shortcutsEnabled = isEnabled
+        hotKeyRegistrationMessage = nil
+
+        guard isStarted else { return }
+        if isEnabled {
+            if !hotKeys.register(shortcut) {
+                hotKeyRegistrationMessage = "全局快捷键注册失败，快捷键当前不可用。"
+            }
+        } else {
+            hotKeys.unregister()
+        }
+        refreshState()
+    }
+
     func handleAppDidBecomeActive() {
         refreshState()
         if model.userID != nil {
@@ -278,8 +306,9 @@ public final class MenuBarController: NSObject {
 
     private func refreshState() {
         state = model.userID == nil ? .guest : .authenticated
+        let shortcutLabel = shortcutsEnabled ? "（\(shortcut.displayName)）" : "（快捷键已关闭）"
         statusItem?.button?.toolTip = state == .authenticated
-            ? "乾坤戒快速采集（\(shortcut.displayName)）"
+            ? "乾坤戒快速采集\(shortcutLabel)"
             : "乾坤戒（登录后可采集）"
     }
 

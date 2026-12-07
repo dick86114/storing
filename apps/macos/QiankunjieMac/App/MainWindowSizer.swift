@@ -13,7 +13,18 @@ enum MainWindowIdentity {
         window.tabbingMode = .disallowed
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
-        window.styleMask.insert(.fullSizeContentView)
+        window.titlebarSeparatorStyle = .none
+        window.styleMask.insert([.closable, .miniaturizable, .resizable, .fullSizeContentView])
+        window.isMovableByWindowBackground = false
+
+        // 融合顶栏会隐藏原生工具栏，但标准交通灯必须保留在侧栏安全区内。
+        for button in [
+            NSWindow.ButtonType.closeButton,
+            .miniaturizeButton,
+            .zoomButton,
+        ] {
+            window.standardWindowButton(button)?.isHidden = false
+        }
     }
 
     static func existingWindow(in windows: [NSWindow]) -> NSWindow? {

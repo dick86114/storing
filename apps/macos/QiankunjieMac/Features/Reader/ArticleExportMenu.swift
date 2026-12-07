@@ -83,6 +83,8 @@ struct ArticleExportAlert: Identifiable {
 
 struct ArticleExportMenu: View {
     let article: ReaderArticle
+    /// 作为「更多」菜单里的子菜单时必须带文字，否则菜单行只剩一个图标。
+    var showsTitleInMenu = false
     @State private var alert: ArticleExportAlert?
     @State private var obsidianDraft: ObsidianExportDraft?
     @State private var isExporting = false
@@ -122,7 +124,9 @@ struct ArticleExportMenu: View {
                 }
             }
         } label: {
-            if isExporting {
+            if showsTitleInMenu {
+                Label("导出文章", systemImage: "square.and.arrow.up")
+            } else if isExporting {
                 ProgressView()
                     .controlSize(.small)
             } else {

@@ -101,7 +101,6 @@ struct CollectHistoryView: View {
         .frame(height: 47)
         .background {
             palette.listBackground
-            MainWindowDragArea()
         }
     }
 

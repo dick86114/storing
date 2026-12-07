@@ -80,8 +80,6 @@ struct ReaderToolbar: View {
                     .fixedSize()
                     .layoutPriority(2)
 
-                Spacer(minLength: 12)
-
                 favoriteButton
                     .fixedSize()
                     .layoutPriority(2)
@@ -197,7 +195,6 @@ struct ReaderToolbar: View {
                 }
         }
         .buttonStyle(QiankunjiePlainButtonStyle())
-        .keyboardShortcut("s", modifiers: [])
         .disabled(isGuest)
         .help(article.isFavorited ? "取消收藏（S）" : "收藏（S）")
         .accessibilityLabel(article.isFavorited ? "取消收藏" : "收藏")
@@ -217,7 +214,6 @@ struct ReaderToolbar: View {
                 }
         }
         .buttonStyle(QiankunjiePlainButtonStyle())
-        .keyboardShortcut("e", modifiers: [])
         .disabled(isGuest)
         .help(article.isArchived ? "移回收件箱（E）" : "归档并分类（E）")
         .accessibilityLabel(article.isArchived ? "移回收件箱" : "归档")
@@ -293,7 +289,7 @@ struct ReaderToolbar: View {
 
             Divider()
 
-            ArticleExportMenu(article: article)
+            ArticleExportMenu(article: article, showsTitleInMenu: true)
 
             if hasDeepAnalysisReport {
                 Button(action: onExportDeepAnalysis) {

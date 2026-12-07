@@ -37,6 +37,29 @@ struct RootWindow: View {
                         .transition(.opacity)
                     }
                 }
+                .confirmationDialog(
+                    "退出登录？",
+                    isPresented: Binding(
+                        get: { model.settingsModel.isLogoutConfirmationPresented },
+                        set: { isPresented in
+                            if !isPresented {
+                                model.settingsModel.cancelLogout()
+                            }
+                        }
+                    ),
+                    titleVisibility: .visible
+                ) {
+                    Button("退出登录", role: .destructive) {
+                        Task {
+                            await model.didLogout()
+                        }
+                    }
+                    Button("取消", role: .cancel) {
+                        model.settingsModel.cancelLogout()
+                    }
+                } message: {
+                    Text("退出后需要重新登录才能同步文章与分类；本机缓存不会立即删除。")
+                }
                 .overlay {
                     if model.isCommandPalettePresented {
                         CommandPaletteOverlay(
@@ -121,24 +144,14 @@ struct RootWindow: View {
         sidebarVisibility == .detailOnly || model.isFocusMode
     }
 
+    /// 详情与列表内容现在系统地避开 52pt 顶栏安全区，交通灯只落在
+    /// 侧栏品牌头和窗口顶缘的空白区，不需要再额外加横向安全内边距。
     private var listColumnNeedsTrafficLightClearance: Bool {
-        switch layout {
-        case .threeColumns:
-            isSidebarCollapsed
-        case .listDetail:
-            true
-        case .settings:
-            false
-        }
+        false
     }
 
     private var detailColumnNeedsTrafficLightClearance: Bool {
-        switch layout {
-        case .threeColumns:
-            model.isFocusMode
-        case .listDetail, .settings:
-            isSidebarCollapsed
-        }
+        false
     }
 
     private var sidebarRevealHandler: (() -> Void)? {
@@ -167,11 +180,11 @@ struct RootWindow: View {
                     libraryWorkspace
                 }
             }
-            .ignoresSafeArea(.container, edges: .top)
+            // 详情区必须尊重窗口 52pt 顶栏安全区：列表的滚动视图一旦伸到
+            // 标题栏下方，就会盖住搜索/筛选等表头控件并吞掉点击。
         }
         .navigationSplitViewStyle(.automatic)
         .toolbar(removing: .sidebarToggle)
-        .toolbar(.hidden, for: .windowToolbar)
     }
 
     /// 两栏外壳的详情区，再拆分出资料库列表和阅读栏。
@@ -198,14 +211,11 @@ struct RootWindow: View {
     private var listDetailShell: some View {
         NavigationSplitView(columnVisibility: $sidebarVisibility) {
             listColumn
-                .ignoresSafeArea(.container, edges: .top)
         } detail: {
             workspaceDetail
-                .ignoresSafeArea(.container, edges: .top)
         }
         .navigationSplitViewStyle(.automatic)
         .toolbar(removing: .sidebarToggle)
-        .toolbar(.hidden, for: .windowToolbar)
     }
 
     private func toggleSidebar() {
@@ -440,6 +450,7 @@ struct RootWindow: View {
                 }
             )
         )
+        controller.setShortcutsEnabled(model.shortcutSettings.isEnabled)
         controller.start()
         menuBarController = controller
     }
@@ -590,8 +601,10 @@ struct RootWindow: View {
         }
     }
 
+
     /// 纯按键快捷键只在没有文本输入、弹窗或面板时生效，避免抢走搜索框输入。
     private func handleLocalKeyEvent(_ event: NSEvent) -> NSEvent? {
+        guard model.shortcutSettings.isEnabled else { return event }
         guard
             !model.isCommandPalettePresented,
             !model.isLoginPresented,

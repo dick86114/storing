@@ -262,6 +262,8 @@ final class SettingsModel {
     private(set) var currentSessionID: String?
     private(set) var isLoadingSessions = false
     private(set) var isLoggingOut = false
+    /// 退出登录前的确认弹窗；所有退出入口共用同一个标志。
+    var isLogoutConfirmationPresented = false
     private(set) var mutatingSessionIDs: Set<String> = []
     private(set) var sessionErrorMessage: String?
 
@@ -489,7 +491,18 @@ final class SettingsModel {
         }
     }
 
+    /// 打开退出登录确认弹窗；实际退出由用户确认后调用 `logout()`。
+    func requestLogout() {
+        guard !isLoggingOut else { return }
+        isLogoutConfirmationPresented = true
+    }
+
+    func cancelLogout() {
+        isLogoutConfirmationPresented = false
+    }
+
     func logout() async {
+        isLogoutConfirmationPresented = false
         guard !isLoggingOut else { return }
 
         isLoggingOut = true

@@ -9,7 +9,7 @@ struct SidebarArchiveCategoryGroup: View {
     let selectedCategoryID: Int?
     @Binding var isExpanded: Bool
     @Environment(\.qiankunjiePalette) private var palette
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isQuickCreatePresented = false
     @State private var dragState = CategoryDragState()
     @State private var rowFrames: [Int: CGRect] = [:]
@@ -134,7 +134,11 @@ struct SidebarArchiveCategoryGroup: View {
             }
         }
         .font(.system(size: 13, weight: isArchiveSelected ? .semibold : .medium))
-        .foregroundStyle(isArchiveSelected ? palette.inkPrimary : palette.inkSecondary)
+        .foregroundStyle(
+            isArchiveSelected
+                ? SidebarSelectionStyle.foreground(palette)
+                : palette.inkSecondary
+        )
         .padding(.horizontal, 9)
         .frame(height: 32)
         .background {
@@ -142,7 +146,11 @@ struct SidebarArchiveCategoryGroup: View {
                 cornerRadius: QiankunjieRadius.control,
                 style: .continuous
             )
-            .fill(isArchiveSelected ? selectionFill : Color.clear)
+            .fill(
+                isArchiveSelected
+                    ? SidebarSelectionStyle.fill(palette)
+                    : Color.clear
+            )
         }
         .overlay {
             if isArchiveSelected {
@@ -150,9 +158,13 @@ struct SidebarArchiveCategoryGroup: View {
                     cornerRadius: QiankunjieRadius.control,
                     style: .continuous
                 )
-                .strokeBorder(palette.hairlineStrong)
+                .strokeBorder(SidebarSelectionStyle.border(palette))
             }
         }
+        .animation(
+            reduceMotion ? nil : .easeOut(duration: SidebarSelectionStyle.animationDuration),
+            value: isArchiveSelected
+        )
         .accessibilityAddTraits(isArchiveSelected ? .isSelected : [])
     }
 
@@ -170,13 +182,6 @@ struct SidebarArchiveCategoryGroup: View {
 
     @ViewBuilder
     private var categoryContent: some View {
-        Text("归档分类")
-            .font(.system(size: 10.5, weight: .semibold))
-            .foregroundStyle(palette.inkMuted)
-            .padding(.leading, 18)
-            .padding(.top, 8)
-            .padding(.bottom, 3)
-
         if model.categoryCatalog.isLoading, model.categoryCatalog.activeCategories.isEmpty {
             statusRow {
                 ProgressView()
@@ -258,8 +263,8 @@ struct SidebarArchiveCategoryGroup: View {
                 destination: selectedDestination,
                 selectedCategoryID: selectedCategoryID
             ),
-            selectionFill: selectionFill,
             categoryFallbackColor: categoryFallbackColor,
+            reduceMotion: reduceMotion,
             onSelect: {
                 model.selectCategory(category.id)
             }
@@ -440,12 +445,6 @@ struct SidebarArchiveCategoryGroup: View {
         model.categoryCatalog.activeCategories.map(\.id)
     }
 
-    private var selectionFill: Color {
-        colorScheme == .light
-            ? palette.elevatedSurface.opacity(0.78)
-            : palette.hairlineStrong
-    }
-
     private var categoryFallbackColor: Color {
         palette.accentGold
     }
@@ -455,8 +454,8 @@ private struct SidebarCategoryRowView: View {
     let category: ArticleCategory
     let articleCount: Int
     let isSelected: Bool
-    let selectionFill: Color
     let categoryFallbackColor: Color
+    let reduceMotion: Bool
     let onSelect: () -> Void
     @Environment(\.qiankunjiePalette) private var palette
 
@@ -480,7 +479,11 @@ private struct SidebarCategoryRowView: View {
                     .foregroundStyle(palette.inkMuted)
             }
             .font(.system(size: 12.5, weight: isSelected ? .semibold : .medium))
-            .foregroundStyle(isSelected ? palette.inkPrimary : palette.inkSecondary)
+            .foregroundStyle(
+                isSelected
+                    ? SidebarSelectionStyle.foreground(palette)
+                    : palette.inkSecondary
+            )
             .padding(.leading, 18)
             .padding(.trailing, 8)
             .frame(height: 30)
@@ -491,7 +494,11 @@ private struct SidebarCategoryRowView: View {
                     cornerRadius: QiankunjieRadius.control,
                     style: .continuous
                 )
-                .fill(isSelected ? selectionFill : Color.clear)
+                .fill(
+                    isSelected
+                        ? SidebarSelectionStyle.fill(palette)
+                        : Color.clear
+                )
             }
             .overlay {
                 if isSelected {
@@ -499,9 +506,13 @@ private struct SidebarCategoryRowView: View {
                         cornerRadius: QiankunjieRadius.control,
                         style: .continuous
                     )
-                    .strokeBorder(palette.hairlineStrong)
+                    .strokeBorder(SidebarSelectionStyle.border(palette))
                 }
             }
+            .animation(
+                reduceMotion ? nil : .easeOut(duration: SidebarSelectionStyle.animationDuration),
+                value: isSelected
+            )
         }
         .buttonStyle(QiankunjiePlainButtonStyle())
         .accessibilityAddTraits(isSelected ? .isSelected : [])

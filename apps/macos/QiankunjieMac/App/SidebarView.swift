@@ -12,6 +12,24 @@ extension Notification.Name {
     static let qiankunjieRefetchArticle = Notification.Name("qiankunjie.refetchArticle")
 }
 
+/// 侧栏导航选中态的唯一来源：所有栏目、归档主行和分类行共用同一套实心填充、
+/// 描边、前景色与 180ms easeOut 动效，避免出现只变色不实心或部分项无动效。
+enum SidebarSelectionStyle {
+    static let animationDuration: TimeInterval = 0.18
+
+    static func fill(_ palette: ResolvedThemePalette) -> Color {
+        palette.accentSoftPill
+    }
+
+    static func border(_ palette: ResolvedThemePalette) -> Color {
+        palette.accentBorder
+    }
+
+    static func foreground(_ palette: ResolvedThemePalette) -> Color {
+        palette.accentGold
+    }
+}
+
 struct SidebarView: View {
     @Bindable var model: AppModel
     let destinationSelection: Binding<AppDestination>
@@ -20,7 +38,7 @@ struct SidebarView: View {
     var onShowAbout: () -> Void = {}
     var onToggleSidebar: () -> Void = {}
     @Environment(\.qiankunjiePalette) private var palette
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showsAccountMenu = false
     @State private var isArchiveCategoriesExpanded = true
 
@@ -182,7 +200,7 @@ struct SidebarView: View {
             HStack(spacing: 8) {
                 Image(systemName: destination.selectedSystemImage(isSelected: isSelected))
                     .frame(width: 16)
-                    .contentTransition(.symbolEffect(.replace))
+                    .contentTransition(reduceMotion ? .opacity : .symbolEffect(.replace))
 
                 Text(destination.title)
                     .lineLimit(1)
@@ -193,15 +211,13 @@ struct SidebarView: View {
                     Text("\(count)")
                         .font(.system(size: 11.5, weight: .medium))
                         .monospacedDigit()
-                        .foregroundStyle(
-                            isSelected && destination == .deepAnalysis
-                                ? palette.accentGold
-                                : palette.inkMuted
-                        )
+                        .foregroundStyle(isSelected ? palette.accentGold : palette.inkMuted)
                 }
             }
             .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
-            .foregroundStyle(rowForeground(destination, isSelected: isSelected))
+            .foregroundStyle(
+                isSelected ? SidebarSelectionStyle.foreground(palette) : palette.inkSecondary
+            )
             .padding(.horizontal, 9)
             .frame(height: 32)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -210,7 +226,7 @@ struct SidebarView: View {
                     cornerRadius: QiankunjieRadius.control,
                     style: .continuous
                 )
-                .fill(rowFill(destination, isSelected: isSelected))
+                .fill(isSelected ? SidebarSelectionStyle.fill(palette) : .clear)
             }
             .overlay {
                 if isSelected {
@@ -218,34 +234,17 @@ struct SidebarView: View {
                         cornerRadius: QiankunjieRadius.control,
                         style: .continuous
                     )
-                    .strokeBorder(
-                        destination == .deepAnalysis
-                            ? palette.accentBorder
-                            : palette.hairlineStrong
-                    )
+                    .strokeBorder(SidebarSelectionStyle.border(palette))
                 }
             }
             .contentShape(Rectangle())
+            .animation(
+                reduceMotion ? nil : .easeOut(duration: SidebarSelectionStyle.animationDuration),
+                value: isSelected
+            )
         }
         .buttonStyle(QiankunjiePlainButtonStyle())
         .accessibilityAddTraits(isSelected ? .isSelected : [])
-    }
-
-    private func rowForeground(_ destination: AppDestination, isSelected: Bool) -> Color {
-        if isSelected, destination == .deepAnalysis {
-            return palette.accentGold
-        }
-        return isSelected ? palette.inkPrimary : palette.inkSecondary
-    }
-
-    private func rowFill(_ destination: AppDestination, isSelected: Bool) -> Color {
-        guard isSelected else { return .clear }
-        if destination == .deepAnalysis {
-            return palette.accentSoftPill
-        }
-        return colorScheme == .light
-            ? palette.elevatedSurface.opacity(0.78)
-            : palette.hairlineStrong
     }
 
     private func sidebarCount(for destination: AppDestination) -> Int? {
@@ -328,25 +327,6 @@ struct SidebarView: View {
                 .frame(height: 1)
                 .padding(.bottom, 6)
 
-            footerRow(
-                title: AppDestination.collectHistory.title,
-                systemImage: "clock.arrow.circlepath",
-                shortcut: nil,
-                isSelected: destinationSelection.wrappedValue == .collectHistory,
-                showsFailureDot: model.hasUnresolvedFailedCollectJobs
-            ) {
-                destinationSelection.wrappedValue = .collectHistory
-            }
-
-            footerRow(
-                title: AppDestination.settings.title,
-                systemImage: "gearshape",
-                shortcut: "⌘,",
-                isSelected: destinationSelection.wrappedValue == .settings
-            ) {
-                destinationSelection.wrappedValue = .settings
-            }
-
             HStack(spacing: 5) {
                 Circle()
                     .fill(palette.accentJade)
@@ -367,65 +347,6 @@ struct SidebarView: View {
         .padding(.horizontal, 10)
         .padding(.bottom, 10)
         .background(.clear)
-    }
-
-    private func footerRow(
-        title: String,
-        systemImage: String,
-        shortcut: String?,
-        isSelected: Bool,
-        showsFailureDot: Bool = false,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            HStack(spacing: 8) {
-                Image(systemName: systemImage)
-                    .frame(width: 16)
-
-                Text(title)
-                    .lineLimit(1)
-
-                Spacer(minLength: 0)
-
-                if showsFailureDot {
-                    Circle()
-                        .fill(palette.semanticError)
-                        .frame(width: 6, height: 6)
-                        .shadow(color: palette.semanticError.opacity(0.6), radius: 3)
-                        .accessibilityLabel("有采集失败任务")
-                }
-
-                if let shortcut {
-                    Text(shortcut)
-                        .font(.system(size: 10.5, weight: .medium))
-                        .foregroundStyle(palette.inkMuted)
-                }
-            }
-            .font(.system(size: 12.5, weight: isSelected ? .semibold : .medium))
-            .foregroundStyle(isSelected ? palette.inkPrimary : palette.inkSecondary)
-            .padding(.horizontal, 9)
-            .frame(height: 30)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background {
-                RoundedRectangle(
-                    cornerRadius: QiankunjieRadius.control,
-                    style: .continuous
-                )
-                .fill(isSelected ? rowFill(.inbox, isSelected: true) : .clear)
-            }
-            .overlay {
-                if isSelected {
-                    RoundedRectangle(
-                        cornerRadius: QiankunjieRadius.control,
-                        style: .continuous
-                    )
-                    .strokeBorder(palette.hairlineStrong)
-                }
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(QiankunjiePlainButtonStyle())
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     private var accountButton: some View {
@@ -468,9 +389,18 @@ struct SidebarView: View {
         .buttonStyle(QiankunjiePlainButtonStyle())
         .help("账号操作")
         .accessibilityLabel("账号操作")
-        .popover(isPresented: $showsAccountMenu, arrowEdge: .bottom) {
+        .popover(isPresented: $showsAccountMenu, arrowEdge: .top) {
             AccountMenuView(
                 user: model.user,
+                showsCollectFailureDot: model.hasUnresolvedFailedCollectJobs,
+                onCollectHistory: {
+                    showsAccountMenu = false
+                    destinationSelection.wrappedValue = .collectHistory
+                },
+                onSettings: {
+                    showsAccountMenu = false
+                    destinationSelection.wrappedValue = .settings
+                },
                 onLogin: {
                     showsAccountMenu = false
                     model.presentLogin()
@@ -503,6 +433,9 @@ struct SidebarView: View {
 
 private struct AccountMenuView: View {
     let user: AuthenticatedUser?
+    var showsCollectFailureDot = false
+    let onCollectHistory: () -> Void
+    let onSettings: () -> Void
     let onLogin: () -> Void
     let onAbout: () -> Void
     @Environment(\.qiankunjiePalette) private var palette
@@ -542,20 +475,40 @@ private struct AccountMenuView: View {
             Divider()
                 .padding(.vertical, 4)
 
+            menuButton(
+                "采集历史",
+                systemImage: "clock.arrow.circlepath",
+                shortcut: nil,
+                showsFailureDot: showsCollectFailureDot,
+                action: onCollectHistory
+            )
+
+            menuButton(
+                "外观与设置",
+                systemImage: "gearshape",
+                shortcut: "⌘,",
+                action: onSettings
+            )
+
             if user == nil {
                 menuButton("登录", systemImage: "person.badge.key", action: onLogin)
             }
 
+            Divider()
+                .padding(.vertical, 4)
+
             menuButton("关于", systemImage: "info.circle", action: onAbout)
         }
         .padding(6)
-        .frame(width: 216)
+        .frame(width: 224)
         .background(palette.popoverSurface)
     }
 
     private func menuButton(
         _ title: String,
         systemImage: String,
+        shortcut: String? = nil,
+        showsFailureDot: Bool = false,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
@@ -566,8 +519,23 @@ private struct AccountMenuView: View {
 
                 Text(title)
                     .font(.system(size: 13))
+                    .lineLimit(1)
 
-                Spacer(minLength: 0)
+                Spacer(minLength: 8)
+
+                if showsFailureDot {
+                    Circle()
+                        .fill(palette.semanticError)
+                        .frame(width: 6, height: 6)
+                        .shadow(color: palette.semanticError.opacity(0.6), radius: 3)
+                        .accessibilityLabel("有采集失败任务")
+                }
+
+                if let shortcut {
+                    Text(shortcut)
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(palette.inkMuted)
+                }
             }
             .foregroundStyle(palette.inkPrimary)
             .padding(.horizontal, 8)
@@ -575,9 +543,5 @@ private struct AccountMenuView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(QiankunjiePlainButtonStyle())
-        .background {
-            RoundedRectangle(cornerRadius: QiankunjieRadius.control)
-                .fill(Color.clear)
-        }
     }
 }

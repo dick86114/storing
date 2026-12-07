@@ -75,8 +75,15 @@ struct CommandPaletteOverlay: View {
 
     var body: some View {
         ZStack {
-            Color.black
-                .opacity(colorScheme == .dark ? 0.46 : 0.26)
+            // 毛玻璃背景：材质负责模糊同一窗口内的内容，叠一层暗色保证浮窗层级。
+            Rectangle()
+                .fill(.ultraThinMaterial)
+                .ignoresSafeArea()
+                .contentShape(Rectangle())
+                .onTapGesture(perform: close)
+
+            Rectangle()
+                .fill(Color.black.opacity(colorScheme == .dark ? 0.32 : 0.14))
                 .ignoresSafeArea()
                 .contentShape(Rectangle())
                 .onTapGesture(perform: close)
@@ -85,6 +92,7 @@ struct CommandPaletteOverlay: View {
                 .frame(width: 580, height: cardHeight)
                 .transition(.opacity.combined(with: .scale(scale: 0.985, anchor: .center)))
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onExitCommand(perform: close)
         .focusable()
         .onKeyPress(.downArrow) {
@@ -114,7 +122,7 @@ struct CommandPaletteOverlay: View {
     }
 
     private var card: some View {
-        GlassSurface(role: .chrome, cornerRadius: QiankunjieRadius.sheet) {
+        GlassSurface(role: .chrome, cornerRadius: QiankunjieRadius.sheet, showsBorder: false) {
             VStack(spacing: 0) {
                 searchHeader
                 Rectangle()
