@@ -43,6 +43,10 @@ struct ReaderWebView: NSViewRepresentable {
             ReaderProgressMessageHandler(delegate: context.coordinator),
             name: "readerProgress"
         )
+        configuration.userContentController.add(
+            ReaderPositionMessageHandler(delegate: context.coordinator),
+            name: "readerPosition"
+        )
         configuration.userContentController.addUserScript(
             WKUserScript(
                 source: ReaderContentStyle.imageSelectionScript,
@@ -793,6 +797,58 @@ struct ReaderContentStyle {
     })();
     """
 
+    /// 轻量阅读位置：只记录滚动偏移和比例，恢复时用 `scrollTo`。
+    /// 不再使用 `interactionState`，避免 WebKit 在恢复时用原文 URL 发起主帧导航。
+    static let readingPositionScript = """
+    (function () {
+      var timer = null;
+
+      function snapshot() {
+        var doc = document.documentElement;
+        var max = Math.max(0, doc.scrollHeight - window.innerHeight);
+        var offset = window.scrollY || doc.scrollTop || 0;
+        return {
+          scrollY: offset,
+          scrollRatio: max > 0 ? Math.min(1, Math.max(0, offset / max)) : 0
+        };
+      }
+
+      function report() {
+        timer = null;
+        window.webkit?.messageHandlers?.readerPosition?.postMessage(snapshot());
+      }
+
+      function restore(payload) {
+        if (!payload) return;
+        var doc = document.documentElement;
+        var max = Math.max(0, doc.scrollHeight - window.innerHeight);
+        var target = Number(payload.scrollY) || 0;
+        var ratio = Number(payload.scrollRatio) || 0;
+        // 字体或正文宽度改变后旧像素值可能越界，按保存时的比例兜底。
+        if (target > max) target = ratio * max;
+        target = Math.max(0, Math.min(max, target));
+
+        // 首次恢复发生在图片尚未加载完时，第二次调用只在用户还没滚动时补位。
+        var current = window.scrollY || doc.scrollTop || 0;
+        if (current > 4 && Math.abs(current - target) > 1) return;
+
+        window.scrollTo(0, target);
+        if (window.__storingReaderProgress) {
+          window.__storingReaderProgress.report();
+        }
+      }
+
+      window.__storingReaderPosition = {
+        capture: report,
+        restore: restore
+      };
+      window.addEventListener('scroll', function () {
+        if (timer) window.clearTimeout(timer);
+        timer = window.setTimeout(report, 220);
+      }, { passive: true });
+    })();
+    """
+
     var dynamicJavaScript: String {
         """
         (function () {
@@ -852,6 +908,7 @@ struct ReaderContentStyle {
             + "<script>\(Self.readerThemeScript)</script>"
             + "<script>\(Self.imageSelectionScript)</script>"
             + "<script>\(Self.readingProgressScript)</script>"
+            + "<script>\(Self.readingPositionScript)</script>"
 
         let styled: String
         if html.localizedCaseInsensitiveContains("</head>") {
@@ -939,6 +996,18 @@ final class ReaderWebViewCoordinator: NSObject, WKNavigationDelegate {
         onReadingStateChange(state, token)
     }
 
+    func didUpdateReadingPosition(scrollY: Double, scrollRatio: Double) {
+        // 新文档正在加载时，旧文档可能还有迟到的滚动消息；
+        // 此时 loadedToken 已经切到新文章，不能把旧位置写给新文章。
+        guard let webView, !webView.isServerHTMLLoading else { return }
+        let position = ReaderScrollPosition(
+            scrollY: scrollY,
+            scrollRatio: scrollRatio
+        )
+        guard let data = position.encoded() else { return }
+        onReadingStateChange(data, webView.loadedToken)
+    }
+
     func didSelectImage(source: String?) {
         guard
             let source,
@@ -984,8 +1053,7 @@ final class ReaderWebViewCoordinator: NSObject, WKNavigationDelegate {
             url: url,
             isServerHTMLLoading: (webView as? ReaderWKWebView)?.isServerHTMLLoading == true,
             navigationType: navigationAction.navigationType
-        ) {
-        case .allow:
+        ) {        case .allow:
             decisionHandler(.allow)
         case .openExternally(let url):
             NSWorkspace.shared.open(url)
@@ -1008,6 +1076,12 @@ final class ReaderWebViewCoordinator: NSObject, WKNavigationDelegate {
             return .block
         }
 
+        // 只有用户真正点击链接才允许离开阅读器。恢复会话、meta refresh、
+        // 前进后退等隐式主帧导航一律拦下，避免无端弹起外部浏览器。
+        guard navigationType == .linkActivated else {
+            return .block
+        }
+
         switch ReaderNavigationPolicy.decision(for: url) {
         case .openExternally:
             return .openExternally(url)
@@ -1022,6 +1096,9 @@ final class ReaderWebViewCoordinator: NSObject, WKNavigationDelegate {
         for navigationAction: WKNavigationAction,
         windowFeatures: WKWindowFeatures
     ) -> WKWebView? {
+        guard navigationAction.navigationType == .linkActivated else {
+            return nil
+        }
         if let url = navigationAction.request.url {
             if ReaderNavigationPolicy.decision(for: url) == .openExternally {
                 NSWorkspace.shared.open(url)
@@ -1037,9 +1114,29 @@ final class ReaderWebViewCoordinator: NSObject, WKNavigationDelegate {
         guard let readerWebView = webView as? ReaderWKWebView else {
             return
         }
-        readerWebView.applyPendingDisplayStyle()
-        readerWebView.restoreReadingState()
+        // 只有当前这次服务端正文加载的完成回调才能收尾；连续切换文章时，
+        // 旧加载的 didFinish 不能复位新加载的状态。
+        guard readerWebView.consumeServerNavigation(navigation) else {
+            return
+        }
+        readerWebView.completeServerDocumentLoad()
         onContentReady()
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        didFail navigation: WKNavigation!,
+        withError error: any Error
+    ) {
+        (webView as? ReaderWKWebView)?.consumeServerNavigation(navigation)
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        didFailProvisionalNavigation navigation: WKNavigation!,
+        withError error: any Error
+    ) {
+        (webView as? ReaderWKWebView)?.consumeServerNavigation(navigation)
     }
 }
 
@@ -1081,6 +1178,31 @@ final class ReaderProgressMessageHandler: NSObject, WKScriptMessageHandler {
     }
 }
 
+@MainActor
+final class ReaderPositionMessageHandler: NSObject, WKScriptMessageHandler {
+    private weak var delegate: ReaderWebViewCoordinator?
+
+    init(delegate: ReaderWebViewCoordinator) {
+        self.delegate = delegate
+    }
+
+    func userContentController(
+        _ userContentController: WKUserContentController,
+        didReceive message: WKScriptMessage
+    ) {
+        guard message.name == "readerPosition",
+              let body = message.body as? [String: Any]
+        else { return }
+
+        let scrollY = (body["scrollY"] as? NSNumber)?.doubleValue ?? 0
+        let scrollRatio = (body["scrollRatio"] as? NSNumber)?.doubleValue ?? 0
+        delegate?.didUpdateReadingPosition(
+            scrollY: scrollY,
+            scrollRatio: scrollRatio
+        )
+    }
+}
+
 enum ReaderMainNavigationAction: Equatable {
     case allow
     case openExternally(URL)
@@ -1091,12 +1213,18 @@ enum ReaderMainNavigationAction: Equatable {
 final class ReaderWKWebView: WKWebView {
     var loadedToken = ""
     var loadedHeaderHTML = ""
-    var isServerHTMLLoading = false
+    /// `loadHTMLString` 返回的当前服务端正文导航；用实例而不是裸布尔，
+    /// 连续加载时旧导航的 didFinish 就不会提前清掉新加载的状态。
+    private(set) var activeServerNavigation: WKNavigation?
+    /// `loadHTMLString` 极少返回 nil；留一个兜底标记，避免初始文档被导航策略拦截。
+    private var isAwaitingServerDocumentLoad = false
+    var isServerHTMLLoading: Bool {
+        activeServerNavigation != nil || isAwaitingServerDocumentLoad
+    }
     var pendingReadingState: Data?
     private var pendingDisplayStyle: ReaderContentStyle?
     private var appliedStyleToken = ""
     var onReadingStateChange: ((Data, String) -> Void)?
-    private var stateCaptureTask: Task<Void, Never>?
 
     override var intrinsicContentSize: NSSize {
         NSSize(width: NSView.noIntrinsicMetric, height: NSView.noIntrinsicMetric)
@@ -1132,11 +1260,10 @@ final class ReaderWKWebView: WKWebView {
     ) {
         loadedToken = token
         loadedHeaderHTML = headerHTML
-        isServerHTMLLoading = true
         pendingReadingState = savedState
         pendingDisplayStyle = displayStyle
-        stateCaptureTask?.cancel()
-        loadHTMLString(
+        isAwaitingServerDocumentLoad = true
+        activeServerNavigation = loadHTMLString(
             displayStyle.applying(to: html, headerHTML: headerHTML),
             baseURL: baseURL
         )
@@ -1160,71 +1287,46 @@ final class ReaderWKWebView: WKWebView {
         evaluateJavaScript(displayStyle.dynamicJavaScript)
     }
 
-    func restoreReadingState() {
-        guard let data = pendingReadingState,
-              let state = Self.readingState(from: data) else {
-            pendingReadingState = nil
-            return
+    /// 完成当前服务端文档：清空加载态、应用待处理样式并恢复滚动位置。
+    /// 即使没有保存过阅读位置也会走到这里，首读正文外链因此能正常离开阅读器。
+    func completeServerDocumentLoad() {
+        applyPendingDisplayStyle()
+        restoreReadingPosition()
+    }
+
+    /// 校验 `navigation` 是否是当前这次服务端加载；匹配时清零加载态。
+    @discardableResult
+    func consumeServerNavigation(_ navigation: WKNavigation?) -> Bool {
+        if let activeServerNavigation {
+            guard navigation === activeServerNavigation else { return false }
+        } else if !isAwaitingServerDocumentLoad {
+            return false
         }
 
-        interactionState = state
+        activeServerNavigation = nil
+        isAwaitingServerDocumentLoad = false
+        return true
+    }
+
+    func restoreReadingPosition() {
+        guard let data = pendingReadingState else { return }
         pendingReadingState = nil
-        isServerHTMLLoading = false
+        // 旧版本缓存的是 interactionState 二进制，读不懂就直接忽略。
+        guard let position = ReaderScrollPosition.decode(from: data) else { return }
+
+        let payload = """
+        {scrollY: \(position.scrollY), scrollRatio: \(position.scrollRatio)}
+        """
         evaluateJavaScript(
-            "window.__storingReaderProgress && window.__storingReaderProgress.report()"
+            "window.__storingReaderPosition && window.__storingReaderPosition.restore(\(payload))"
         )
-    }
-
-    private static func readingState(from data: Data) -> Any? {
-        do {
-            let unarchiver = try NSKeyedUnarchiver(forReadingFrom: data)
-            unarchiver.requiresSecureCoding = false
-            let state = unarchiver.decodeObject(forKey: "root")
-            unarchiver.finishDecoding()
-            return state
-        } catch {
-            return nil
-        }
-    }
-
-    override func scrollWheel(with event: NSEvent) {
-        super.scrollWheel(with: event)
-        scheduleReadingStateCapture()
-    }
-
-    override func keyDown(with event: NSEvent) {
-        super.keyDown(with: event)
-        scheduleReadingStateCapture()
-    }
-
-    override func viewDidEndLiveResize() {
-        super.viewDidEndLiveResize()
-        scheduleReadingStateCapture()
-    }
-
-    private func scheduleReadingStateCapture() {
-        stateCaptureTask?.cancel()
-        stateCaptureTask = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(220))
-            guard let self, !Task.isCancelled else {
-                return
-            }
-
-            self.captureReadingState()
-        }
-    }
-
-    private func captureReadingState() {
-        guard let interactionState else {
-            return
-        }
-
-        let data = try? NSKeyedArchiver.archivedData(
-            withRootObject: interactionState,
-            requiringSecureCoding: false
-        )
-        if let data {
-            onReadingStateChange?(data, loadedToken)
+        // 图片往往在 didFinish 之后才撑开高度；再补一次恢复，仅在用户尚未滚动时生效。
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(350))
+            guard let self else { return }
+            _ = try? await self.evaluateJavaScript(
+                "window.__storingReaderPosition && window.__storingReaderPosition.restore(\(payload))"
+            )
         }
     }
 }
