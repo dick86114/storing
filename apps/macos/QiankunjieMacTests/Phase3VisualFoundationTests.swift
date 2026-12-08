@@ -128,33 +128,42 @@ struct Phase3VisualFoundationTests {
         #expect(offenders.isEmpty, "硬编码圆角：\(offenders.joined(separator: ", "))")
     }
 
-    @Test func 品牌戒印与菜单栏图标改为矢量资源() throws {
+    @Test func 品牌戒印保持矢量且菜单栏图标恢复原版模板位图() throws {
         let appsMacOSRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
         let assets = appsMacOSRoot
             .appendingPathComponent("QiankunjieMac/Resources/Assets.xcassets")
+        let menuIconDirectory = assets.appendingPathComponent("MenuBarCollectIcon.imageset")
 
         let mark = try String(
             contentsOf: assets.appendingPathComponent("QiankunjieMark.imageset/qiankunjie_mark.svg"),
             encoding: .utf8
         )
-        let menuIcon = try String(
-            contentsOf: assets.appendingPathComponent("MenuBarCollectIcon.imageset/menu_bar_collect.svg"),
-            encoding: .utf8
-        )
         let menuContents = try String(
-            contentsOf: assets.appendingPathComponent("MenuBarCollectIcon.imageset/Contents.json"),
+            contentsOf: menuIconDirectory.appendingPathComponent("Contents.json"),
             encoding: .utf8
         )
 
         #expect(mark.contains("M24 7L26.3 11.7"))
         #expect(mark.contains("M8 17.1"))
         #expect(!mark.contains("stroke-dasharray"))
-        #expect(menuIcon.contains("viewBox=\"0 0 18 18\""))
-        #expect(menuContents.contains("menu_bar_collect.svg"))
-        #expect(menuContents.contains("preserves-vector-representation"))
-        #expect(!menuContents.contains(".png"))
+
+        // 0.5.0 之前线上版本使用 18×18 / 36×36 模板位图，随系统浅深色自动反色。
+        #expect(menuContents.contains("menu_bar_collect_dark.png"))
+        #expect(menuContents.contains("menu_bar_collect_dark@2x.png"))
+        #expect(menuContents.contains("\"template-rendering-intent\" : \"template\""))
+        #expect(!menuContents.contains(".svg"))
+        #expect(!menuContents.contains("preserves-vector-representation"))
+        #expect(FileManager.default.fileExists(
+            atPath: menuIconDirectory.appendingPathComponent("menu_bar_collect_dark.png").path
+        ))
+        #expect(FileManager.default.fileExists(
+            atPath: menuIconDirectory.appendingPathComponent("menu_bar_collect_dark@2x.png").path
+        ))
+        #expect(!FileManager.default.fileExists(
+            atPath: menuIconDirectory.appendingPathComponent("menu_bar_collect.svg").path
+        ))
     }
 
     private func 源码(_ relativePath: String) throws -> String {

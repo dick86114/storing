@@ -59,6 +59,7 @@ private final class AppObserverCenter: ObserverCentering {
 public final class MenuBarController: NSObject {
     private let model: CollectModel
     private let panel: any QuickCollectPresenting
+    private let menuBarPopover: (any MenuBarPopoverPresenting)?
     private let hotKeys: any HotKeyRegistering
     private let observerCenter: any ObserverCentering
     private let notifications: (any CollectNotificationObserving)?
@@ -76,6 +77,7 @@ public final class MenuBarController: NSObject {
     init(
         model: CollectModel,
         panel: any QuickCollectPresenting,
+        menuBarPopover: (any MenuBarPopoverPresenting)? = nil,
         hotKeys: any HotKeyRegistering,
         observerCenter: any ObserverCentering,
         shortcut: GlobalShortcut,
@@ -84,6 +86,7 @@ public final class MenuBarController: NSObject {
     ) {
         self.model = model
         self.panel = panel
+        self.menuBarPopover = menuBarPopover
         self.hotKeys = hotKeys
         self.observerCenter = observerCenter
         self.notifications = notifications
@@ -120,9 +123,36 @@ public final class MenuBarController: NSObject {
     convenience init(
         appModel: AppModel,
         shortcut: GlobalShortcut = .default,
+        shortcutSettings: GlobalShortcutSettings? = nil,
         onShowMainWindow: @escaping @MainActor () -> Void,
         actions: MenuBarActions? = nil
     ) {
+        let menuActions = actions ?? .noop
+        let popover = MenuBarPopoverPanel(
+            model: appModel.collectModel,
+            authModel: appModel.authModel,
+            settingsModel: appModel.settingsModel,
+            shortcutSettings: shortcutSettings,
+            onAuthenticated: { [weak appModel] in
+                appModel?.didAuthenticate()
+            },
+            actions: MenuBarPopoverActions(
+                menu: menuActions,
+                openArticle: { [weak appModel] job in
+                    appModel?.openCollectArticle(job)
+                    onShowMainWindow()
+                },
+                openFailedJob: { [weak appModel] job in
+                    appModel?.selectDestination(.collectHistory)
+                    appModel?.selectCollectHistoryJob(job)
+                    onShowMainWindow()
+                },
+                openCollectHistory: { [weak appModel] in
+                    appModel?.selectDestination(.collectHistory)
+                    onShowMainWindow()
+                }
+            )
+        )
         let panel = QuickCollectPanel(
             model: appModel.collectModel,
             authModel: appModel.authModel,
@@ -145,13 +175,15 @@ public final class MenuBarController: NSObject {
         self.init(
             model: appModel.collectModel,
             panel: panel,
-            hotKeys: GlobalHotKeyManager { [weak panel] in
+            menuBarPopover: popover,
+            hotKeys: GlobalHotKeyManager { [weak popover, weak panel] in
+                popover?.dismiss()
                 panel?.present(from: nil)
             },
             observerCenter: AppObserverCenter(),
             shortcut: shortcut,
             notifications: notificationService,
-            actions: actions
+            actions: menuActions
         )
     }
 
@@ -194,6 +226,7 @@ public final class MenuBarController: NSObject {
 
     func stop() {
         panel.dismiss()
+        menuBarPopover?.dismiss()
         hotKeys.unregister()
 
         if let observerToken {
@@ -233,6 +266,7 @@ public final class MenuBarController: NSObject {
 
     /// 主窗口里的「采集」入口复用同一个快速采集弹窗。
     func presentCollectPanel() {
+        menuBarPopover?.dismiss()
         panel.present(from: nil)
     }
 
@@ -328,6 +362,12 @@ public final class MenuBarController: NSObject {
         MainActor.assumeIsolated {
             if NSApp.currentEvent?.type == .rightMouseUp {
                 showStatusMenu()
+            } else if let menuBarPopover {
+                // 左键是菜单栏专属弹窗；全局快捷键与主窗口入口仍走居中浮窗。
+                if !menuBarPopover.isPresented {
+                    panel.dismiss()
+                }
+                menuBarPopover.toggleFromStatusItem(statusItem?.button)
             } else {
                 togglePanel()
             }
@@ -357,6 +397,7 @@ public final class MenuBarController: NSObject {
 
     private func showStatusMenu() {
         panel.dismiss()
+        menuBarPopover?.dismiss()
         guard let button = statusItem?.button, let statusMenu else { return }
         statusMenu.popUp(
             positioning: nil,

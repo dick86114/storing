@@ -509,6 +509,7 @@ struct RootWindow: View {
         let controller = MenuBarController(
             appModel: model,
             shortcut: model.shortcutSettings.shortcut,
+            shortcutSettings: model.shortcutSettings,
             onShowMainWindow: { showMainWindow() },
             actions: MenuBarActions(
                 openMainWindow: {

@@ -278,6 +278,114 @@ struct MenuBarStateTests {
         )
     }
 
+    @Test func 菜单栏弹窗锚定图标下方并避开屏幕边缘() {
+        let screen = NSRect(x: 0, y: 0, width: 1440, height: 900)
+
+        #expect(
+            MenuBarPopoverPanel.panelOriginX(buttonMidX: 720, screenFrame: screen)
+                == 720 - MenuBarPopoverMetrics.width / 2
+        )
+        #expect(
+            MenuBarPopoverPanel.panelOriginX(buttonMidX: 4, screenFrame: screen)
+                == MenuBarPopoverMetrics.edgeMargin
+        )
+        #expect(
+            MenuBarPopoverPanel.panelOriginX(buttonMidX: 1436, screenFrame: screen)
+                == 1440 - MenuBarPopoverMetrics.width - MenuBarPopoverMetrics.edgeMargin
+        )
+
+        let centeredOrigin = MenuBarPopoverPanel.panelOriginX(
+            buttonMidX: 720,
+            screenFrame: screen
+        )
+        #expect(
+            MenuBarPopoverPanel.arrowCenterX(
+                buttonMidX: 720,
+                panelOriginX: centeredOrigin
+            ) == MenuBarPopoverMetrics.width / 2
+        )
+        #expect(
+            MenuBarPopoverPanel.arrowCenterX(buttonMidX: 8, panelOriginX: 8)
+                == MenuBarPopoverMetrics.arrowInset
+        )
+    }
+
+    @Test func 菜单栏弹窗聚焦输入时点击桌面仍立即收起() {
+        guard let screen = NSScreen.screens.first else { return }
+
+        func mouseEvent(at point: NSPoint) -> NSEvent? {
+            NSEvent.mouseEvent(
+                with: .leftMouseDown,
+                location: point,
+                modifierFlags: [],
+                timestamp: 0,
+                windowNumber: 0,
+                context: nil,
+                eventNumber: 0,
+                clickCount: 1,
+                pressure: 1
+            )
+        }
+
+        let desktopEvent = mouseEvent(
+            at: NSPoint(x: screen.frame.midX, y: screen.visibleFrame.midY)
+        )
+        let menuBarEvent = mouseEvent(
+            at: NSPoint(x: screen.frame.midX, y: screen.visibleFrame.maxY + 2)
+        )
+
+        // 不再有 `isInputFocused` 拦截：输入框聚焦时点桌面也必须收起。
+        #expect(
+            desktopEvent.map {
+                MenuBarPopoverPanel.shouldDismissOutsideClick($0)
+            } == true
+        )
+        #expect(
+            desktopEvent.map {
+                MenuBarPopoverPanel.shouldDismissOutsideClick(
+                    $0,
+                    isComposingText: true
+                )
+            } == false
+        )
+        #expect(
+            menuBarEvent.map {
+                MenuBarPopoverPanel.shouldDismissOutsideClick($0)
+            } == false
+        )
+        #expect(
+            desktopEvent.map {
+                MenuBarPopoverPanel.shouldDismissOutsideClick(
+                    $0,
+                    windowClassName: "NSMenuWindowManagerWindow"
+                )
+            } == false
+        )
+    }
+
+    @Test func 主窗口采集入口关闭菜单栏弹窗并走居中面板() {
+        let model = CollectModel(userID: 7)
+        let panel = QuickCollectPanelSpy(model: model)
+        let popover = MenuBarPopoverSpy(model: model)
+        let controller = MenuBarController(
+            model: model,
+            panel: panel,
+            menuBarPopover: popover,
+            hotKeys: HotKeyRegistrarSpy(),
+            observerCenter: ObserverCenterSpy(),
+            shortcut: .default
+        )
+
+        controller.start()
+        popover.present(from: nil)
+        #expect(popover.isPresented)
+
+        controller.presentCollectPanel()
+
+        #expect(!popover.isPresented)
+        #expect(panel.isPresented)
+    }
+
     @Test func 菜单栏和快捷键共享同一个快速采集面板() {
         let collectModel = CollectModel(userID: 7)
         let panel = QuickCollectPanelSpy(model: collectModel)
@@ -636,6 +744,23 @@ private final class QuickCollectPanelSpy: QuickCollectPresenting {
     func present(from statusBarButton: NSStatusBarButton?) {
         isPresented = true
         presentCount += 1
+    }
+
+    func dismiss() {
+        isPresented = false
+    }
+}
+
+private final class MenuBarPopoverSpy: MenuBarPopoverPresenting {
+    let model: CollectModel
+    var isPresented = false
+
+    init(model: CollectModel) {
+        self.model = model
+    }
+
+    func present(from statusBarButton: NSStatusBarButton?) {
+        isPresented = true
     }
 
     func dismiss() {

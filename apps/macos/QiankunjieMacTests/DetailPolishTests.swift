@@ -189,6 +189,33 @@ struct DetailPolishTests {
         #expect(!source.contains("buttonFrame.midX"))
     }
 
+    @Test func 菜单栏弹窗从图标下缘锚定并重做四段式布局() throws {
+        let panel = try 源码("AppKit/MenuBarPopoverPanel.swift")
+        let view = try 源码("Features/Collect/MenuBarPopoverView.swift")
+        let controller = try 源码("AppKit/MenuBarController.swift")
+
+        // 锚定：箭头贴图标底缘，宽度 356，水平按屏幕边距钳位。
+        #expect(panel.contains("buttonFrame.minY - 2"))
+        #expect(panel.contains("buttonFrame.midX"))
+        #expect(panel.contains("static let width: CGFloat = 356"))
+        #expect(panel.contains("edgeMargin"))
+        #expect(panel.contains("presentationEpoch"))
+        #expect(panel.contains("escapeRequest"))
+        #expect(!panel.contains("visibleFrame.midY"))
+
+        // 四段式：顶部账号/入口、核心采集、最近采集、底部快捷键状态。
+        #expect(view.contains("MenuBarPopoverShape"))
+        #expect(view.contains("打开主窗口"))
+        #expect(view.contains("最近采集"))
+        #expect(view.contains("查看全部"))
+        #expect(view.contains("收纳入戒 ↩"))
+        #expect(view.contains("全局快捷键已关闭"))
+
+        // 左键走菜单栏弹窗，主窗口入口仍走居中面板。
+        #expect(controller.contains("menuBarPopover.toggleFromStatusItem"))
+        #expect(controller.contains("menuBarPopover?.dismiss()"))
+    }
+
     @Test func 侧栏选中态统一为实心填充与160毫秒动效() throws {
         let sidebar = try 源码("App/SidebarView.swift")
         let archive = try 源码("Features/Categories/SidebarArchiveCategoryGroup.swift")
