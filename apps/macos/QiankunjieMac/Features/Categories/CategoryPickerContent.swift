@@ -16,7 +16,7 @@ struct CategoryPickerContent: View {
     let onSelectAI: @MainActor () async -> CategoryAssignmentOutcome
     let onDismiss: () -> Void
 
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.qiankunjiePalette) private var palette
     @FocusState private var isSearchFocused: Bool
     @State private var focusedRow: 选择器行?
 
@@ -51,7 +51,7 @@ struct CategoryPickerContent: View {
                                 Text("正在应用分类…")
                                     .qiankunjieFont(.labelMedium)
                                     .foregroundStyle(
-                                        QiankunjieColors.onSurfaceVariant(for: colorScheme)
+                                        palette.inkSecondary
                                     )
                             }
                             .frame(maxWidth: .infinity, alignment: .center)
@@ -70,7 +70,7 @@ struct CategoryPickerContent: View {
         }
         .frame(minWidth: 420, idealWidth: 480, maxWidth: 540)
         .frame(minHeight: 520, idealHeight: 590, maxHeight: 680)
-        .background(QiankunjieColors.surface(for: colorScheme))
+        .background(palette.elevatedSurface)
         .task {
             isSearchFocused = true
             await model.loadCatalogIfNeeded()
@@ -103,14 +103,14 @@ struct CategoryPickerContent: View {
             VStack(alignment: .leading, spacing: 5) {
                 Text(title)
                     .qiankunjieFont(.titleLarge)
-                    .foregroundStyle(QiankunjieColors.onSurface(for: colorScheme))
+                    .foregroundStyle(palette.inkPrimary)
                 Text(subtitle)
                     .qiankunjieFont(.labelMedium)
-                    .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                    .foregroundStyle(palette.inkSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Text("本次处理 \(model.targetCount) 篇文章")
                     .qiankunjieFont(.labelMedium)
-                    .foregroundStyle(QiankunjieColors.accent(for: colorScheme))
+                    .foregroundStyle(palette.accentGold)
             }
 
             Spacer(minLength: 8)
@@ -133,7 +133,7 @@ struct CategoryPickerContent: View {
     private var searchField: some View {
         HStack(spacing: 9) {
             Image(systemName: "magnifyingglass")
-                .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                .foregroundStyle(palette.inkSecondary)
 
             TextField("搜索分类或输入新分类名称", text: $model.query)
                 .textFieldStyle(.plain)
@@ -150,7 +150,7 @@ struct CategoryPickerContent: View {
                     isSearchFocused = true
                 } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                        .foregroundStyle(palette.inkSecondary)
                 }
                 .buttonStyle(QiankunjiePlainButtonStyle())
                 .accessibilityLabel("清空分类搜索")
@@ -160,15 +160,15 @@ struct CategoryPickerContent: View {
         .padding(.horizontal, 12)
         .frame(height: 38)
         .background(
-            QiankunjieColors.surfaceVariant(for: colorScheme).opacity(0.7),
-            in: RoundedRectangle(cornerRadius: 9, style: .continuous)
+            palette.listBackground.opacity(0.7),
+            in: RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
         )
         .overlay {
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
+            RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
                 .strokeBorder(
                     isSearchFocused
-                        ? QiankunjieColors.accent(for: colorScheme).opacity(0.8)
-                        : QiankunjieColors.outline(for: colorScheme),
+                        ? palette.accentGold.opacity(0.8)
+                        : palette.hairlineStrong,
                     lineWidth: isSearchFocused ? 1.5 : 1
                 )
         }
@@ -181,14 +181,14 @@ struct CategoryPickerContent: View {
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: "sparkles")
-                    .foregroundStyle(QiankunjieColors.accent(for: colorScheme))
+                    .foregroundStyle(palette.accentGold)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("由 AI 判断")
                         .qiankunjieFont(.bodyMedium)
                     Text("低置信度的文章会进入「待整理」")
                         .qiankunjieFont(.labelMedium)
                         .foregroundStyle(
-                            QiankunjieColors.onSurfaceVariant(for: colorScheme)
+                            palette.inkSecondary
                         )
                 }
                 Spacer()
@@ -196,17 +196,17 @@ struct CategoryPickerContent: View {
                     Image(systemName: "return")
                         .font(.caption.weight(.medium))
                         .foregroundStyle(
-                            QiankunjieColors.onSurfaceVariant(for: colorScheme)
+                            palette.inkSecondary
                         )
                 }
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
             .background(
-                QiankunjieColors.accent(for: colorScheme).opacity(
+                palette.accentGold.opacity(
                     focusedRow == .ai ? 0.2 : 0.11
                 ),
-                in: RoundedRectangle(cornerRadius: 9, style: .continuous)
+                in: RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
             )
         }
         .buttonStyle(QiankunjiePlainButtonStyle())
@@ -228,7 +228,7 @@ struct CategoryPickerContent: View {
                     .controlSize(.small)
                 Text("正在加载分类…")
                     .qiankunjieFont(.bodyMedium)
-                    .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                    .foregroundStyle(palette.inkSecondary)
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 28)
@@ -272,7 +272,7 @@ struct CategoryPickerContent: View {
         } label: {
             HStack(spacing: 9) {
                 Image(systemName: "plus.circle.fill")
-                    .foregroundStyle(QiankunjieColors.accent(for: colorScheme))
+                    .foregroundStyle(palette.accentGold)
                 Text("创建并分类「\(normalizedQuery)」")
                     .qiankunjieFont(.bodyMedium)
                     .lineLimit(1)
@@ -281,22 +281,22 @@ struct CategoryPickerContent: View {
                     Image(systemName: "return")
                         .font(.caption.weight(.medium))
                         .foregroundStyle(
-                            QiankunjieColors.onSurfaceVariant(for: colorScheme)
+                            palette.inkSecondary
                         )
                 }
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 11)
             .background(
-                QiankunjieColors.accent(for: colorScheme).opacity(
+                palette.accentGold.opacity(
                     focusedRow == .create ? 0.16 : 0.09
                 ),
-                in: RoundedRectangle(cornerRadius: 9, style: .continuous)
+                in: RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
             )
             .overlay {
-                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
                     .strokeBorder(
-                        QiankunjieColors.accent(for: colorScheme).opacity(
+                        palette.accentGold.opacity(
                             focusedRow == .create ? 0.8 : 0.28
                         )
                     )
@@ -316,13 +316,13 @@ struct CategoryPickerContent: View {
         } label: {
             Label("创建第一个分类", systemImage: "plus.circle")
                 .qiankunjieFont(.bodyMedium)
-                .foregroundStyle(QiankunjieColors.accent(for: colorScheme))
+                .foregroundStyle(palette.accentGold)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 11)
                 .background(
-                    QiankunjieColors.accent(for: colorScheme).opacity(0.09),
-                    in: RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    palette.accentGold.opacity(0.09),
+                    in: RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
                 )
         }
         .buttonStyle(QiankunjiePlainButtonStyle())
@@ -337,12 +337,12 @@ struct CategoryPickerContent: View {
         let row = 选择器行.category(category.id)
         let isFocused = focusedRow == row
         let indicatorColor = Color(hexString: category.color)
-            ?? QiankunjieColors.accent(for: colorScheme)
-        let backgroundColor = QiankunjieColors.surface(for: colorScheme)
+            ?? palette.accentGold
+        let backgroundColor = palette.elevatedSurface
             .opacity(isFocused ? 1 : 0.72)
         let borderColor = isFocused
-            ? QiankunjieColors.accent(for: colorScheme).opacity(0.75)
-            : QiankunjieColors.outline(for: colorScheme).opacity(0.75)
+            ? palette.accentGold.opacity(0.75)
+            : palette.hairlineStrong.opacity(0.75)
 
         return Button {
             focusedRow = row
@@ -382,7 +382,7 @@ struct CategoryPickerContent: View {
 
             Text(category.name)
                 .qiankunjieFont(.bodyMedium)
-                .foregroundStyle(QiankunjieColors.onSurface(for: colorScheme))
+                .foregroundStyle(palette.inkPrimary)
                 .lineLimit(1)
 
             Spacer(minLength: 8)
@@ -391,19 +391,19 @@ struct CategoryPickerContent: View {
                 Text("当前")
                     .qiankunjieFont(.labelMedium)
                     .foregroundStyle(
-                        QiankunjieColors.onSurfaceVariant(for: colorScheme)
+                        palette.inkSecondary
                     )
                     .padding(.horizontal, 7)
                     .padding(.vertical, 3)
                     .background(
-                        QiankunjieColors.surfaceVariant(for: colorScheme),
+                        palette.listBackground,
                         in: Capsule()
                     )
             } else if isFocused {
                 Image(systemName: "return")
                     .font(.caption.weight(.medium))
                     .foregroundStyle(
-                        QiankunjieColors.onSurfaceVariant(for: colorScheme)
+                        palette.inkSecondary
                     )
             }
         }
@@ -411,10 +411,10 @@ struct CategoryPickerContent: View {
         .padding(.vertical, 10)
         .background(
             backgroundColor,
-            in: RoundedRectangle(cornerRadius: 9, style: .continuous)
+            in: RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
         )
         .overlay {
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
+            RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
                 .strokeBorder(borderColor)
         }
     }
@@ -441,21 +441,21 @@ struct CategoryPickerContent: View {
             } label: {
                 HStack(spacing: 9) {
                     Image(systemName: "arrow.turn.down.right")
-                        .foregroundStyle(QiankunjieColors.accent(for: colorScheme))
+                        .foregroundStyle(palette.accentGold)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("已存在同名分类")
                             .qiankunjieFont(.labelMedium)
-                            .foregroundStyle(QiankunjieColors.onSurface(for: colorScheme))
+                            .foregroundStyle(palette.inkPrimary)
                         Text("使用现有分类「\(suggestion.name)」")
                             .qiankunjieFont(.bodyMedium)
-                            .foregroundStyle(QiankunjieColors.accent(for: colorScheme))
+                            .foregroundStyle(palette.accentGold)
                     }
                     Spacer(minLength: 0)
                 }
                 .padding(11)
                 .background(
-                    QiankunjieColors.accent(for: colorScheme).opacity(0.09),
-                    in: RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    palette.accentGold.opacity(0.09),
+                    in: RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
                 )
             }
             .buttonStyle(QiankunjiePlainButtonStyle())
@@ -471,7 +471,7 @@ struct CategoryPickerContent: View {
                 .foregroundStyle(errorColor)
             Text(message)
                 .qiankunjieFont(.labelMedium)
-                .foregroundStyle(QiankunjieColors.onSurface(for: colorScheme))
+                .foregroundStyle(palette.inkPrimary)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 6)
             Button {
@@ -487,7 +487,7 @@ struct CategoryPickerContent: View {
         .padding(10)
         .background(
             errorColor.opacity(0.09),
-            in: RoundedRectangle(cornerRadius: 9, style: .continuous)
+            in: RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
         )
     }
 
@@ -498,7 +498,7 @@ struct CategoryPickerContent: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text("分类目录未能刷新：\(message)")
                     .qiankunjieFont(.labelMedium)
-                    .foregroundStyle(QiankunjieColors.onSurface(for: colorScheme))
+                    .foregroundStyle(palette.inkPrimary)
                     .fixedSize(horizontal: false, vertical: true)
                 Button("重新加载") {
                     Task { @MainActor in
@@ -514,7 +514,7 @@ struct CategoryPickerContent: View {
         .padding(10)
         .background(
             errorColor.opacity(0.09),
-            in: RoundedRectangle(cornerRadius: 9, style: .continuous)
+            in: RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
         )
     }
 
@@ -527,7 +527,7 @@ struct CategoryPickerContent: View {
                 .qiankunjieFont(.titleMedium)
             Text(message)
                 .qiankunjieFont(.labelMedium)
-                .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                .foregroundStyle(palette.inkSecondary)
                 .multilineTextAlignment(.center)
             Button("重新加载") {
                 Task { @MainActor in
@@ -544,7 +544,7 @@ struct CategoryPickerContent: View {
     private func sectionTitle(_ title: String) -> some View {
         Text(title)
             .qiankunjieFont(.labelMedium)
-            .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+            .foregroundStyle(palette.inkSecondary)
             .padding(.top, 2)
     }
 
@@ -552,10 +552,10 @@ struct CategoryPickerContent: View {
         VStack(alignment: .leading, spacing: 5) {
             Text(title)
                 .qiankunjieFont(.titleMedium)
-                .foregroundStyle(QiankunjieColors.onSurface(for: colorScheme))
+                .foregroundStyle(palette.inkPrimary)
             Text(message)
                 .qiankunjieFont(.labelMedium)
-                .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                .foregroundStyle(palette.inkSecondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, 14)
@@ -590,7 +590,7 @@ struct CategoryPickerContent: View {
     }
 
     private var errorColor: Color {
-        colorScheme == .dark ? QiankunjieColors.darkError : QiankunjieColors.lightError
+        palette.semanticError
     }
 
     private func 移动键盘焦点(向前: Bool) {

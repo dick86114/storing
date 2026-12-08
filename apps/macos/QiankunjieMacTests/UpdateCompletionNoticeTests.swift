@@ -147,10 +147,6 @@ struct UpdateCompletionNoticeTests {
             contentsOf: repositoryRoot.appendingPathComponent("QiankunjieMac/App/RootWindow.swift"),
             encoding: .utf8
         )
-        let titleLabel = try String(
-            contentsOf: repositoryRoot.appendingPathComponent("QiankunjieMac/App/MainWindowTitleLabel.swift"),
-            encoding: .utf8
-        )
         let noticeView = try String(
             contentsOf: repositoryRoot.appendingPathComponent("QiankunjieMac/Features/Updating/UpdateCompletionNoticeView.swift"),
             encoding: .utf8
@@ -162,14 +158,13 @@ struct UpdateCompletionNoticeTests {
 
         #expect(appModel.contains("presentPendingUpdateCompletionNoticeIfNeeded"))
         #expect(appModel.contains("presentCurrentVersionDetails"))
-        #expect(rootWindow.contains("MainWindowTitleLabel(onOpenVersionDetails:"))
-        #expect(titleLabel.contains("Button(action: onOpenVersionDetails)"))
-        #expect(titleLabel.contains("查看当前版本更新内容"))
+        #expect(!rootWindow.contains("MainWindowTitleLabel"))
+        #expect(!rootWindow.contains(".id(model.settingsModel.themeStyle)"))
         #expect(noticeView.contains("UpdateCompletionDragHandle"))
         #expect(noticeView.contains("window.level = .floating"))
         #expect(noticeView.contains(".canJoinAllSpaces"))
         #expect(noticeView.contains("GlassSurface"))
-        #expect(noticeView.contains("QiankunjieColors"))
+        #expect(noticeView.contains("qiankunjiePalette"))
         #expect(noticeView.contains("outerBorderColor"))
         #expect(noticeView.contains("strokeBorder("))
         #expect(noticeView.contains("window.hasShadow = true"))

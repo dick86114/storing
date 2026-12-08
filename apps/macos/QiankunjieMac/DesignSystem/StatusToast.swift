@@ -4,25 +4,25 @@ import SwiftUI
 /// 操作成功后的弱提醒：浮层自动消失，不需要用户点击确认。
 struct StatusToastView: View {
     let text: String
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.qiankunjiePalette) private var palette
 
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "checkmark.circle.fill")
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(QiankunjieColors.accent(for: colorScheme))
+                .foregroundStyle(palette.accentGold)
 
             Text(text)
                 .qiankunjieFont(.labelMedium)
-                .foregroundStyle(QiankunjieColors.onSurface(for: colorScheme))
+                .foregroundStyle(palette.inkPrimary)
                 .lineLimit(2)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 9)
-        .background(QiankunjieColors.surface(for: colorScheme), in: Capsule())
+        .background(palette.elevatedSurface, in: Capsule())
         .overlay {
             Capsule()
-                .strokeBorder(QiankunjieColors.outline(for: colorScheme))
+                .strokeBorder(palette.hairlineStrong)
         }
         .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
         .accessibilityElement(children: .combine)

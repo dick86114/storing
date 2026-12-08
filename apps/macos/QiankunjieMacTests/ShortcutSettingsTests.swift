@@ -75,6 +75,29 @@ struct ShortcutSettingsTests {
         #expect(settings.registrationMessage == nil)
         #expect(defaults.string(forKey: GlobalShortcutSettings.storageKey) == GlobalShortcut.shiftCommandS.rawValue)
     }
+
+    @Test func 快捷键总开关默认开启且持久化关闭() throws {
+        let (defaults, suiteName) = try 临时偏好存储()
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let first = GlobalShortcutSettings(defaults: defaults)
+        #expect(first.isEnabled)
+
+        first.setEnabled(false)
+        #expect(!first.isEnabled)
+        #expect(
+            defaults.object(forKey: GlobalShortcutSettings.enabledStorageKey) as? Bool == false
+        )
+
+        let second = GlobalShortcutSettings(defaults: defaults)
+        #expect(!second.isEnabled)
+
+        second.setEnabled(true)
+        #expect(second.isEnabled)
+        #expect(
+            defaults.object(forKey: GlobalShortcutSettings.enabledStorageKey) as? Bool == true
+        )
+    }
 }
 
 private func 临时偏好存储() throws -> (defaults: UserDefaults, suiteName: String) {

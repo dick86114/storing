@@ -143,13 +143,17 @@ final class AdminUserManagementModel {
 
 struct AdminSettingsView: View {
     let repository: AuthRepository
+    var showsHeader = true
     @State private var selectedTab = AdminSettingsTab.users
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.qiankunjiePalette) private var palette
 
     var body: some View {
         VStack(spacing: 0) {
-            header
-            Divider()
+            if showsHeader {
+                header
+                Divider()
+            }
 
             HStack(spacing: 0) {
                 WorkspaceSidebar(
@@ -170,8 +174,11 @@ struct AdminSettingsView: View {
                 selectedContent
             }
         }
-        .frame(minWidth: 880, minHeight: 620)
-        .background(QiankunjieColors.background(for: colorScheme))
+        .frame(
+            minWidth: showsHeader ? 880 : nil,
+            minHeight: showsHeader ? 620 : nil
+        )
+        .background(palette.canvasBackground)
     }
 
     private var header: some View {
@@ -179,10 +186,10 @@ struct AdminSettingsView: View {
             VStack(alignment: .leading, spacing: 5) {
                 Text("管理员设置")
                     .font(.title2.weight(.semibold))
-                    .foregroundStyle(WorkspacePalette.primary(for: colorScheme))
+                    .foregroundStyle(palette.accentGold)
                 Text("统一管理系统账号、MCP 连接和平台策略。")
                     .font(.callout)
-                    .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                    .foregroundStyle(palette.inkSecondary)
             }
 
             Spacer(minLength: 0)
@@ -207,7 +214,7 @@ struct AdminSettingsView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(QiankunjieColors.background(for: colorScheme))
+        .background(palette.canvasBackground)
     }
 }
 
@@ -365,9 +372,9 @@ private struct AdminUserManagementView: View {
             .padding(.horizontal, 9)
             .frame(height: 30)
             .frame(width: 240)
-            .background(.background, in: RoundedRectangle(cornerRadius: 8))
+            .background(.background, in: RoundedRectangle(cornerRadius: QiankunjieRadius.control))
             .overlay {
-                RoundedRectangle(cornerRadius: 8)
+                RoundedRectangle(cornerRadius: QiankunjieRadius.control)
                     .strokeBorder(.separator)
             }
 

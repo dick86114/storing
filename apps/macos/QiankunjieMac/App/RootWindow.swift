@@ -4,57 +4,139 @@ import QiankunjieCollect
 import QiankunjieCore
 import QiankunjieLibrary
 import AppKit
+import Combine
 import SwiftUI
 
 struct RootWindow: View {
     @Bindable var model: AppModel
     @Binding var menuBarController: MenuBarController?
     @Environment(\.openWindow) private var openWindow
-    @Environment(\.colorScheme) private var colorScheme
     @State private var sidebarVisibility: NavigationSplitViewVisibility = .all
     @State private var availableWidth: CGFloat = 1200
     @State private var isOpeningMainWindow = false
     @State private var contentColumnWidthOverride: CGFloat?
+    @State private var readingActivity = ReadingActivityStore()
+    @State private var isQuickCollectPresented = false
+    @State private var localKeyMonitor: Any?
     private let layoutPolicy = AppShellLayoutPolicy()
 
     var body: some View {
-        mainInterface
-            .preferredColorScheme(model.settingsModel.resolvedColorScheme)
-            .background(MainWindowSizer())
-            .overlay {
-                if model.isLoginPresented {
-                    LoginOverlay(
-                        authModel: model.authModel,
-                        onAuthenticated: model.didAuthenticate,
-                        onCancel: model.dismissLogin
-                    )
-                    .transition(.opacity)
+        QiankunjieTheme(
+            style: model.settingsModel.themeStyle,
+            colorScheme: model.settingsModel.resolvedColorScheme
+        ) {
+            mainInterface
+                .preferredColorScheme(model.settingsModel.resolvedColorScheme)
+                .background(MainWindowSizer())
+                .overlay {
+                    if model.isLoginPresented {
+                        LoginOverlay(
+                            authModel: model.authModel,
+                            onAuthenticated: model.didAuthenticate,
+                            onCancel: model.dismissLogin
+                        )
+                        .transition(.opacity)
+                    }
                 }
-            }
+                .confirmationDialog(
+                    "退出登录？",
+                    isPresented: Binding(
+                        get: { model.settingsModel.isLogoutConfirmationPresented },
+                        set: { isPresented in
+                            if !isPresented {
+                                model.settingsModel.cancelLogout()
+                            }
+                        }
+                    ),
+                    titleVisibility: .visible
+                ) {
+                    Button("退出登录", role: .destructive) {
+                        Task {
+                            await model.didLogout()
+                        }
+                    }
+                    Button("取消", role: .cancel) {
+                        model.settingsModel.cancelLogout()
+                    }
+                } message: {
+                    Text("退出后需要重新登录才能同步文章与分类；本机缓存不会立即删除。")
+                }
+                .overlay {
+                    if model.isCommandPalettePresented {
+                        CommandPaletteOverlay(
+                            searchModel: model.searchModel,
+                            commands: paletteCommands,
+                            onSelectArticle: { article in
+                                model.selectSearchArticle(article)
+                                model.dismissCommandPalette()
+                            },
+                            onClose: model.closeSearch
+                        )
+                        .transition(.opacity)
+                    }
+                }
+                .overlay {
+                    if isQuickCollectPresented {
+                        ModalOverlayContainer(onDismiss: dismissQuickCollect) {
+                            QuickCollectCard(
+                                model: model.collectModel,
+                                authModel: model.authModel,
+                                onAuthenticated: model.didAuthenticate,
+                                onRequestLogin: {
+                                    dismissQuickCollect()
+                                    model.presentLogin()
+                                },
+                                onFinished: dismissQuickCollect,
+                                showsBorder: false,
+                                onClose: dismissQuickCollect
+                            )
+                            .transition(
+                                .opacity.combined(
+                                    with: .scale(scale: 0.985, anchor: .center)
+                                )
+                            )
+                        }
+                        .transition(.opacity)
+                    }
+                }
+        }
+    }
+
+    private var palette: ResolvedThemePalette {
+        ResolvedThemePalette.resolve(
+            style: model.settingsModel.themeStyle,
+            colorScheme: model.settingsModel.resolvedColorScheme
+        )
     }
 
     private var mainInterface: some View {
-        Group {
-            if model.isSearchPresented {
-                searchShell
-            } else {
-                shell
-            }
-        }
-        .onGeometryChange(for: CGFloat.self) { proxy in
+        shell
+            .onGeometryChange(for: CGFloat.self) { proxy in
                 proxy.size.width
             } action: { newValue in
                 availableWidth = newValue
             }
             .dynamicTypeSize(model.settingsModel.appFont.dynamicTypeSize)
             .qiankunjieAppFontScale(model.settingsModel.appFont.uiScale)
-            .background(QiankunjieColors.background(for: colorScheme))
-            .environment(\.font, QiankunjieTypography.font(.bodyMedium, scale: model.settingsModel.appFont.uiScale))
-            .toolbar {
-                rootToolbar
-            }
+            .background(palette.canvasBackground)
+            .tint(palette.accentGold)
             .onAppear {
                 installMenuBarIfNeeded()
+                installLocalKeyMonitor()
+            }
+            .onDisappear {
+                removeLocalKeyMonitor()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .qiankunjieOpenCollect)) { _ in
+                presentQuickCollect()
+            }
+            .onChange(of: model.user?.id, initial: true) { _, userID in
+                readingActivity.prepareUser(userID)
+            }
+            .onChange(of: model.isFocusMode) { _, isEnabled in
+                withAnimation(.easeOut(duration: 0.18)) {
+                    sidebarVisibility = isEnabled ? .detailOnly : .all
+                }
             }
     }
 
@@ -79,7 +161,51 @@ struct RootWindow: View {
                 listDetailShell
             }
         }
-        .background(QiankunjieColors.background(for: colorScheme))
+        .background(palette.canvasBackground)
+    }
+
+    private var isSidebarCollapsed: Bool {
+        sidebarVisibility == .detailOnly || model.isFocusMode
+    }
+
+    /// 详情区已顶格铺满窗口，交通灯只可能盖住最左栏：
+    /// 侧栏收起时是列表（或两栏模式下的列表），专注模式与两栏收窄后则是阅读/设置区。
+    private var listColumnNeedsTrafficLightClearance: Bool {
+        if case .listDetail = layout {
+            return !isSidebarCollapsed
+        }
+        return isSidebarCollapsed && !model.isFocusMode
+    }
+
+    private var detailColumnNeedsTrafficLightClearance: Bool {
+        switch layout {
+        case .listDetail:
+            return isSidebarCollapsed
+        case .settings:
+            return isSidebarCollapsed
+        case .threeColumns:
+            return model.isFocusMode
+        }
+    }
+
+    /// 侧栏收起时，展开入口只出现在最左栏：
+    /// 列表栏存在就只给列表栏一个，只有列表栏也被隐藏时才交给阅读器/设置页。
+    private var revealButtonPlacement: ShellRevealButtonPolicy.Placement {
+        ShellRevealButtonPolicy().placement(
+            layout: layout,
+            isSidebarCollapsed: isSidebarCollapsed,
+            isFocusMode: model.isFocusMode
+        )
+    }
+
+    private var listColumnRevealHandler: (() -> Void)? {
+        guard revealButtonPlacement.contains(.listColumn) else { return nil }
+        return toggleSidebar
+    }
+
+    private var detailColumnRevealHandler: (() -> Void)? {
+        guard revealButtonPlacement.contains(.detailColumn) else { return nil }
+        return toggleSidebar
     }
 
     private var workspaceShell: some View {
@@ -87,15 +213,27 @@ struct RootWindow: View {
             SidebarView(
                 model: model,
                 destinationSelection: destinationSelection,
-                onShowAbout: showAboutPanel
+                readingActivity: readingActivity,
+                onShowAbout: showAboutPanel,
+                onToggleSidebar: toggleSidebar
             )
-                .navigationSplitViewColumnWidth(min: 180, ideal: 220, max: 280)
+            .ignoresSafeArea(.container, edges: .top)
+            .navigationSplitViewColumnWidth(min: 196, ideal: 220, max: 260)
+            .toolbar(removing: .sidebarToggle)
+            .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         } detail: {
-            if layout == .settings {
-                settingsContent
-            } else {
-                libraryWorkspace
+            Group {
+                if layout == .settings {
+                    settingsContent
+                } else {
+                    libraryWorkspace
+                }
             }
+            // 顶格铺满窗口：自绘 47/48pt 顶栏取代原生标题栏安全区，
+            // 避免列表与阅读器上方出现约 52pt 的空白带。
+            .ignoresSafeArea(.container, edges: .top)
+            .toolbar(removing: .sidebarToggle)
+            .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         }
         .navigationSplitViewStyle(.automatic)
     }
@@ -103,32 +241,80 @@ struct RootWindow: View {
     /// 两栏外壳的详情区，再拆分出资料库列表和阅读栏。
     /// 列表使用显式宽度，阅读器内容变化时不能反过来重新分配分栏比例。
     private var libraryWorkspace: some View {
-        LibraryWorkspaceView(
-            overrideWidth: contentColumnWidthOverride,
-            onCommitWidth: { width in
-                contentColumnWidthOverride = width
+        Group {
+            if model.isFocusMode {
+                workspaceDetail
+            } else {
+                LibraryWorkspaceView(
+                    overrideWidth: contentColumnWidthOverride,
+                    onCommitWidth: { width in
+                        contentColumnWidthOverride = width
+                    }
+                ) {
+                    listColumn
+                } reader: {
+                    workspaceDetail
+                }
             }
-        ) {
-            listColumn
-        } reader: {
-            workspaceDetail
         }
     }
 
     private var listDetailShell: some View {
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: $sidebarVisibility) {
             listColumn
+                .ignoresSafeArea(.container, edges: .top)
+                .toolbar(removing: .sidebarToggle)
+                .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         } detail: {
             workspaceDetail
+                .ignoresSafeArea(.container, edges: .top)
+                .toolbar(removing: .sidebarToggle)
+                .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         }
         .navigationSplitViewStyle(.automatic)
+    }
+
+    private func toggleSidebar() {
+        withAnimation(.easeOut(duration: 0.18)) {
+            if model.isFocusMode {
+                model.setFocusMode(false)
+                sidebarVisibility = .all
+            } else {
+                sidebarVisibility = sidebarVisibility == .detailOnly ? .all : .detailOnly
+            }
+        }
+    }
+
+    private func toggleFocusMode() {
+        model.toggleFocusMode()
     }
 
     @ViewBuilder
     private var workspaceDetail: some View {
         if let job = model.selectedFailedCollectJob {
-            CollectFailureDetailView(job: job, onClose: model.closeCollectFailureDetail)
-                .id(job.id)
+            CollectFailureDetailView(
+                job: job,
+                isRetrying: model.collectModel.mutatingJobIDs.contains(job.id),
+                showsTrafficLightClearance: detailColumnNeedsTrafficLightClearance,
+                onShowSidebar: detailColumnRevealHandler,
+                onRetry: {
+                    Task {
+                        await model.collectModel.retry(jobID: job.id)
+                    }
+                },
+                onClose: model.closeCollectFailureDetail
+            )
+            .id(job.id)
+        } else if model.destination == .collectHistory, model.selectedArticleID == nil {
+            CollectHistoryEmptyDetailView(
+                isAuthenticated: model.isAuthenticated,
+                showsTrafficLightClearance: detailColumnNeedsTrafficLightClearance,
+                onShowSidebar: detailColumnRevealHandler,
+                onCollect: {
+                    NotificationCenter.default.post(name: .qiankunjieOpenCollect, object: nil)
+                },
+                onLogin: model.presentLogin
+            )
         } else {
             readerPane
         }
@@ -154,37 +340,13 @@ struct RootWindow: View {
                     model: model,
                     menuBarController: menuBarController,
                     onLogin: model.presentLogin,
-                    updateCheckRequestID: model.updateCheckRequestID
+                    updateCheckRequestID: model.updateCheckRequestID,
+                    showsTrafficLightClearance: detailColumnNeedsTrafficLightClearance,
+                    onShowSidebar: detailColumnRevealHandler
                 )
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .tint(WorkspacePalette.primary(for: colorScheme))
-        .toolbar {
-            contentColumnTitleToolbarItem
-        }
-    }
-
-    private var searchShell: some View {
-        HStack(spacing: 0) {
-            SearchWorkspaceView(
-                model: model.searchModel,
-                selection: articleSelection,
-                onSelect: model.selectSearchArticle,
-                onClose: model.closeSearch
-            )
-            .frame(width: searchResultWidth)
-
-            Divider()
-
-            readerPane
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-        .background(QiankunjieColors.background(for: colorScheme))
-    }
-
-    private var searchResultWidth: CGFloat {
-        min(max(360, availableWidth * 0.36), 520)
     }
 
     @ViewBuilder
@@ -198,45 +360,48 @@ struct RootWindow: View {
                     model.presentLogin()
                 }
             } else if let libraryView = model.destination.libraryView {
-                CompactArticleListView(
-                    model: model.libraryModel,
-                    categoryCatalog: model.categoryCatalog,
-                    selectedCategoryID: model.selectedCategoryID,
-                    onSelectCategory: model.selectCategory,
-                    selection: articleSelection,
-                    presentationMode: presentationModeBinding
+                libraryList(
+                    title: model.destination.title,
+                    filter: .all
                 )
                 .id(libraryView)
+            } else if model.destination == .deepAnalysis {
+                libraryList(title: "深度解析", filter: .deepAnalysis)
+                    .id(AppDestination.deepAnalysis)
             } else if model.destination == .collectHistory {
                 CollectHistoryView(
                     model: model.collectModel,
                     onSelectJob: model.selectCollectHistoryJob,
                     selectedArticleID: model.selectedArticleID,
                     selectedFailedJobID: model.selectedFailedCollectJob?.id,
+                    showsTrafficLightClearance: listColumnNeedsTrafficLightClearance,
+                    onShowSidebar: listColumnRevealHandler,
                     onRequestLogin: model.presentLogin
                 )
             } else {
                 LibraryPlaceholderView(destination: model.destination)
             }
         }
-        .toolbar {
-            contentColumnTitleToolbarItem
-        }
     }
 
-    /// 内容列工具栏最左侧的「乾坤戒 v版本号」。
-    @ToolbarContentBuilder
-    private var contentColumnTitleToolbarItem: some ToolbarContent {
-        if #available(macOS 26.0, *) {
-            ToolbarItem(placement: .navigation) {
-                MainWindowTitleLabel(onOpenVersionDetails: model.presentCurrentVersionDetails)
-            }
-            .sharedBackgroundVisibility(.hidden)
-        } else {
-            ToolbarItem(placement: .navigation) {
-                MainWindowTitleLabel(onOpenVersionDetails: model.presentCurrentVersionDetails)
-            }
-        }
+    private func libraryList(
+        title: String,
+        filter: ArticleListContentFilter
+    ) -> some View {
+        CompactArticleListView(
+            model: model.libraryModel,
+            categoryCatalog: model.categoryCatalog,
+            readingActivity: readingActivity,
+            selectedCategoryID: model.selectedCategoryID,
+            onSelectCategory: model.selectCategory,
+            selection: articleSelection,
+            presentationMode: presentationModeBinding,
+            listTitle: title,
+            contentFilter: filter,
+            showsTrafficLightClearance: listColumnNeedsTrafficLightClearance,
+            onShowSidebar: listColumnRevealHandler,
+            onSearch: { model.openSearch() }
+        )
     }
 
     private var articleSelection: Binding<Int?> {
@@ -267,10 +432,33 @@ struct RootWindow: View {
             onReaderContentWidthChange: {
                 model.settingsModel.setReaderContentWidth($0)
             },
+            readerMeasure: model.settingsModel.readerMeasure,
             positionStore: model.readerPositionStore,
             articleCache: model.readerArticleCache,
             webCache: model.readerWebCache,
             networkClient: model.readerAPIClient,
+            readingActivity: readingActivity,
+            showReadingProgressBar: model.settingsModel.showReadingProgressBar,
+            breadcrumbTitle: readerBreadcrumbTitle,
+            inboxCount: model.libraryModel.count(for: .inbox) ?? 0,
+            isFocusMode: model.isFocusMode,
+            isCollectHistoryContext: model.destination == .collectHistory,
+            showsTrafficLightClearance: detailColumnNeedsTrafficLightClearance,
+            onShowSidebar: detailColumnRevealHandler,
+            onToggleFocus: toggleFocusMode,
+            onOpenLastRead: { model.selectArticle($0) },
+            onCollect: {
+                NotificationCenter.default.post(name: .qiankunjieOpenCollect, object: nil)
+            },
+            onSearch: {
+                model.openSearch()
+            },
+            onCollectHistory: {
+                model.selectDestination(.collectHistory)
+            },
+            onOpenSettings: {
+                model.selectDestination(.settings)
+            },
             onClose: {
                 model.closeArticle()
             },
@@ -283,15 +471,35 @@ struct RootWindow: View {
         )
     }
 
-    @ToolbarContentBuilder
-    private var rootToolbar: some ToolbarContent {
-        ToolbarItemGroup(placement: .primaryAction) {
-            Button {
-                model.toggleSearch()
-            } label: {
-                Label("搜索", systemImage: model.isSearchPresented ? "magnifyingglass.circle.fill" : "magnifyingglass")
-            }
-            .help(model.isSearchPresented ? "关闭搜索" : "搜索资料库")
+    private var readerBreadcrumbTitle: String {
+        if model.destination == .archive, let categoryID = model.selectedCategoryID,
+           let category = model.categoryCatalog.activeCategories.first(where: { $0.id == categoryID }) {
+            return category.name
+        }
+        return model.destination.title
+    }
+
+    /// 主窗口在前台时用与搜索一致的居中毛玻璃蒙层；
+    /// 窗口关闭或应用在后台时回退到独立 NSPanel，保证全局采集不中断。
+    private func presentQuickCollect() {
+        installMenuBarIfNeeded()
+        guard
+            let window = NSApp.keyWindow,
+            !(window is NSPanel),
+            window.isVisible
+        else {
+            menuBarController?.presentCollectPanel()
+            return
+        }
+        model.dismissCommandPalette()
+        withAnimation(.easeOut(duration: 0.16)) {
+            isQuickCollectPresented = true
+        }
+    }
+
+    private func dismissQuickCollect() {
+        withAnimation(.easeOut(duration: 0.16)) {
+            isQuickCollectPresented = false
         }
     }
 
@@ -321,6 +529,7 @@ struct RootWindow: View {
                 }
             )
         )
+        controller.setShortcutsEnabled(model.shortcutSettings.isEnabled)
         controller.start()
         menuBarController = controller
     }
@@ -403,6 +612,139 @@ struct RootWindow: View {
         NSWorkspace.shared.open(url)
     }
 
+    private var paletteCommands: [CommandPaletteCommand] {
+        [
+            CommandPaletteCommand(
+                id: "collect",
+                title: "快速采集",
+                subtitle: "粘贴链接收纳入戒",
+                systemImage: "plus.rectangle.on.rectangle",
+                shortcut: "⌥⌘S"
+            ) {
+                presentQuickCollect()
+            },
+            CommandPaletteCommand(
+                id: "theme",
+                title: "切换主题",
+                subtitle: "黛青墨玉 / 星曜鎏金",
+                systemImage: "paintpalette",
+                shortcut: nil
+            ) {
+                model.toggleThemeStyle()
+            },
+            CommandPaletteCommand(
+                id: "appearance",
+                title: "切换深浅色",
+                subtitle: "浅色 / 深色",
+                systemImage: "circle.lefthalf.filled",
+                shortcut: nil
+            ) {
+                model.toggleAppearanceMode()
+            },
+            CommandPaletteCommand(
+                id: "focus",
+                title: "专注模式",
+                subtitle: "隐藏侧栏与列表",
+                systemImage: "arrow.up.left.and.arrow.down.right",
+                shortcut: "⌘\\"
+            ) {
+                model.toggleFocusMode()
+            },
+            CommandPaletteCommand(
+                id: "settings",
+                title: "打开设置",
+                subtitle: "外观、AI 与通用设置",
+                systemImage: "gearshape",
+                shortcut: "⌘,"
+            ) {
+                model.selectDestination(.settings)
+            },
+        ]
+    }
+
+    private func installLocalKeyMonitor() {
+        guard localKeyMonitor == nil else { return }
+        localKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            let handled = MainActor.assumeIsolated { () -> Bool in
+                handleLocalKeyEvent(event) == nil
+            }
+            return handled ? nil : event
+        }
+    }
+
+    private func removeLocalKeyMonitor() {
+        if let localKeyMonitor {
+            NSEvent.removeMonitor(localKeyMonitor)
+            self.localKeyMonitor = nil
+        }
+    }
+
+
+    /// 纯按键快捷键只在没有文本输入、弹窗或面板时生效，避免抢走搜索框输入。
+    private func handleLocalKeyEvent(_ event: NSEvent) -> NSEvent? {
+        guard model.shortcutSettings.isEnabled else { return event }
+        guard
+            !model.isCommandPalettePresented,
+            !model.isLoginPresented,
+            event.modifierFlags.intersection([.command, .control, .option]).isEmpty
+        else { return event }
+
+        guard
+            let window = NSApp.keyWindow,
+            !(window is NSPanel),
+            window.sheetParent == nil
+        else { return event }
+
+        if let responder = window.firstResponder,
+           responder is NSText || responder is NSTextView {
+            return event
+        }
+
+        switch event.keyCode {
+        case 125:
+            model.selectAdjacentArticle(offset: 1)
+            return nil
+        case 126:
+            model.selectAdjacentArticle(offset: -1)
+            return nil
+        default:
+            break
+        }
+
+        switch event.charactersIgnoringModifiers?.lowercased() {
+        case "f":
+            model.toggleThemeStyle()
+            return nil
+        case "t":
+            model.toggleAppearanceMode()
+            return nil
+        default:
+            break
+        }
+
+        guard model.selectedArticleID != nil else { return event }
+
+        switch event.charactersIgnoringModifiers?.lowercased() {
+        case "j":
+            model.selectAdjacentArticle(offset: 1)
+            return nil
+        case "k":
+            model.selectAdjacentArticle(offset: -1)
+            return nil
+        case "s":
+            NotificationCenter.default.post(name: .qiankunjieToggleFavorite, object: nil)
+            return nil
+        case "e":
+            NotificationCenter.default.post(name: .qiankunjieArchiveArticle, object: nil)
+            return nil
+        case "r":
+            NotificationCenter.default.post(name: .qiankunjieRefetchArticle, object: nil)
+            return nil
+        default:
+            return event
+        }
+    }
+
     private var destinationSelection: Binding<AppDestination> {
         Binding(
             get: { model.destination },
@@ -411,315 +753,11 @@ struct RootWindow: View {
     }
 }
 
-private struct SearchWorkspaceView: View {
-    @Bindable var model: LibraryModel
-    let selection: Binding<Int?>
-    let onSelect: @MainActor (ArticleCard) -> Void
-    let onClose: @MainActor () -> Void
-    @Environment(\.colorScheme) private var colorScheme
-
-    var body: some View {
-        VStack(spacing: 0) {
-            searchHeader
-
-            Rectangle()
-                .fill(QiankunjieColors.outline(for: colorScheme))
-                .frame(height: 1)
-
-            content
-        }
-        .background(QiankunjieColors.background(for: colorScheme))
-        .toolbar {
-            ToolbarItem(placement: .navigation) {
-                Button {
-                    onClose()
-                } label: {
-                    Label("返回", systemImage: "chevron.left")
-                }
-            }
-        }
-    }
-
-    private var searchHeader: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass")
-                    .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
-
-                TextField("搜索标题、来源、摘要或标签", text: $model.searchDraft)
-                    .textFieldStyle(.plain)
-                    .onSubmit(submit)
-                    .accessibilityLabel("搜索关键词")
-
-                if !model.searchDraft.isEmpty {
-                    Button {
-                        clear()
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .foregroundStyle(.secondary)
-                    }
-                    .buttonStyle(QiankunjiePlainButtonStyle())
-                    .help("清除搜索")
-                }
-
-                Button(action: submit) {
-                    Image(systemName: "arrowtriangle.right.fill")
-                }
-                .buttonStyle(.borderless)
-                .disabled(model.searchDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                .help("搜索")
-            }
-            .padding(.horizontal, 10)
-            .frame(height: 34)
-            .background(QiankunjieColors.surface(for: colorScheme))
-            .clipShape(RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
-                    .strokeBorder(QiankunjieColors.outline(for: colorScheme))
-            }
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .background(QiankunjieColors.surfaceVariant(for: colorScheme))
-    }
-
-    @ViewBuilder
-    private var content: some View {
-        if model.appliedSearchText.isEmpty {
-            SearchStateView(
-                title: "搜索资料库",
-                systemImage: "magnifyingglass",
-                message: "输入关键词后按回车搜索标题、来源、摘要、分类或标签。"
-            )
-        } else if model.isLoading {
-            VStack(spacing: 10) {
-                ProgressView()
-                Text("正在搜索")
-                    .qiankunjieFont(.bodyMedium)
-                    .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if let errorMessage = model.errorMessage {
-            SearchStateView(
-                title: "搜索失败",
-                systemImage: "exclamationmark.triangle",
-                message: errorMessage
-            )
-        } else if model.articles.isEmpty {
-            SearchStateView(
-                title: "没有匹配的文章",
-                systemImage: "doc.text.magnifyingglass",
-                message: "试试更短的关键词，或检查拼写后重新搜索。"
-            )
-        } else {
-            VStack(spacing: 0) {
-                resultStatusBar
-
-                Rectangle()
-                    .fill(QiankunjieColors.outline(for: colorScheme))
-                    .frame(height: 1)
-
-                resultList
-            }
-        }
-    }
-
-    private var resultStatusBar: some View {
-        HStack {
-            Text(model.appliedSearchText.isEmpty ? "" : "搜索“\(model.appliedSearchText)”")
-                .lineLimit(1)
-                .truncationMode(.middle)
-
-            Spacer(minLength: 12)
-
-            if model.total > 0 {
-                Text("共 \(model.total) 篇")
-                    .monospacedDigit()
-            }
-        }
-        .qiankunjieFont(.labelMedium)
-        .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
-        .padding(.horizontal, 14)
-        .padding(.vertical, 9)
-        .background(QiankunjieColors.surfaceVariant(for: colorScheme))
-    }
-
-    private var resultList: some View {
-        ThinScrollView {
-            LazyVStack(spacing: 8) {
-                ForEach(model.articles, id: \.id) { article in
-                    SearchResultRow(
-                        article: article,
-                        isSelected: selection.wrappedValue == article.id,
-                        onSelect: {
-                            onSelect(article)
-                        }
-                    )
-                }
-
-                if model.canLoadMore {
-                    Button {
-                        Task {
-                            await model.loadMore()
-                        }
-                    } label: {
-                        HStack(spacing: 6) {
-                            if model.isLoadingMore {
-                                ProgressView()
-                                    .controlSize(.small)
-                            } else {
-                                Image(systemName: "chevron.down.circle")
-                            }
-                            Text(model.isLoadingMore ? "正在加载" : "加载更多")
-                        }
-                    }
-                    .buttonStyle(.bordered)
-                    .disabled(model.isLoadingMore)
-                }
-
-                if model.isLoadingMore, !model.canLoadMore {
-                    ProgressView()
-                        .controlSize(.small)
-                }
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-        }
-    }
-
-    private func submit() {
-        model.submitSearch()
-        Task {
-            await model.load(reset: true)
-        }
-    }
-
-    private func clear() {
-        model.clearSearch()
-        selection.wrappedValue = nil
-    }
-}
-
-private struct SearchResultRow: View {
-    let article: ArticleCard
-    let isSelected: Bool
-    let onSelect: () -> Void
-    @Environment(\.colorScheme) private var colorScheme
-
-    var body: some View {
-        Button(action: onSelect) {
-            HStack(alignment: .top, spacing: 10) {
-                SearchResultCoverView(article: article)
-
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(article.title ?? "未命名文章")
-                        .qiankunjieFont(.titleMedium)
-                        .foregroundStyle(QiankunjieColors.onSurface(for: colorScheme))
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
-
-                    Text(article.aiSummary ?? article.originalURL ?? "暂无摘要")
-                        .qiankunjieFont(.bodyMedium)
-                        .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
-
-                    HStack(spacing: 8) {
-                        Label(article.source ?? "未知来源", systemImage: "doc.text")
-                        if let date = article.createdAt ?? article.publishTime {
-                            Label(date.formatted(.relative(presentation: .named)), systemImage: "clock")
-                        }
-                    }
-                    .qiankunjieFont(.labelMedium)
-                    .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
-                    .lineLimit(1)
-                }
-
-                Spacer(minLength: 0)
-            }
-            .padding(10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(QiankunjiePlainButtonStyle())
-        .background {
-            RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
-                .fill(isSelected ? QiankunjieColors.accent(for: colorScheme).opacity(0.12) : QiankunjieColors.surface(for: colorScheme))
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
-                .strokeBorder(
-                    isSelected ? QiankunjieColors.accent(for: colorScheme) : QiankunjieColors.outline(for: colorScheme)
-                )
-        }
-    }
-}
-
-private struct SearchResultCoverView: View {
-    let article: ArticleCard
-
-    var body: some View {
-        ZStack {
-            if
-                let coverText = article.coverImage,
-                let url = URL(string: coverText)
-            {
-                AsyncImage(url: url) { phase in
-                    switch phase {
-                    case .success(let image):
-                        image
-                            .resizable()
-                            .scaledToFill()
-                    default:
-                        fallback
-                    }
-                }
-            } else {
-                fallback
-            }
-        }
-        .frame(width: 64, height: 64)
-        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-        .accessibilityLabel("文章封面")
-    }
-
-    private var fallback: some View {
-        let palette = ArticleCoverFallback.forArticle(article.id)
-
-        return ZStack {
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .fill(palette.gradient)
-
-            BrandAssetName.qiankunjieMark.image
-                .resizable()
-                .aspectRatio(contentMode: .fit)
-                .padding(10)
-                .opacity(0.82)
-        }
-    }
-}
-
-private struct SearchStateView: View {
-    let title: String
-    let systemImage: String
-    let message: String
-
-    var body: some View {
-        ContentUnavailableView {
-            Label(title, systemImage: systemImage)
-        } description: {
-            Text(message)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding(24)
-    }
-}
-
 private struct GuestAccessView: View {
     let title: String
     let message: String
     let onLogin: () -> Void
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.qiankunjiePalette) private var palette
 
     var body: some View {
         VStack(spacing: 16) {
@@ -742,7 +780,7 @@ private struct GuestAccessView: View {
         }
         .padding(32)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(QiankunjieColors.background(for: colorScheme))
+        .background(palette.canvasBackground)
     }
 }
 

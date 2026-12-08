@@ -301,7 +301,7 @@ struct MCPManagementView: View {
     @State private var model: MCPManagementModel
     @State private var selectedTab: MCPManagementTab
     let presentation: MCPManagementPresentation
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.qiankunjiePalette) private var palette
 
     init(
         scope: MCPManagementScope,
@@ -326,9 +326,9 @@ struct MCPManagementView: View {
                     embeddedAdminContent
                 }
             }
-                .background(QiankunjieColors.background(for: colorScheme))
+                .background(palette.canvasBackground)
                 .task { await model.load() }
-            .background(QiankunjieColors.background(for: colorScheme))
+            .background(palette.canvasBackground)
             .task { await model.load() }
                 .sheet(isPresented: $model.isCreating) { MCPCreateSheet(model: model) }
                 .sheet(item: $model.editingClient) { client in
@@ -366,7 +366,7 @@ struct MCPManagementView: View {
             }
         }
         .frame(minWidth: 860, minHeight: 620)
-        .background(QiankunjieColors.background(for: colorScheme))
+        .background(palette.canvasBackground)
         .task {
             await model.load()
         }
@@ -400,11 +400,11 @@ struct MCPManagementView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(model.scope.title)
                     .qiankunjieFont(.titleMedium)
-                    .foregroundStyle(QiankunjieColors.onSurface(for: colorScheme))
+                    .foregroundStyle(palette.inkPrimary)
 
                 Text(model.scope.intro)
                     .qiankunjieFont(.labelMedium)
-                    .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                    .foregroundStyle(palette.inkSecondary)
                     .lineLimit(2)
             }
 
@@ -444,7 +444,7 @@ struct MCPManagementView: View {
             if model.scope == .admin {
                 Text("管理员可调整连接配额与生命周期")
                     .qiankunjieFont(.labelMedium)
-                    .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                    .foregroundStyle(palette.inkSecondary)
             }
         }
         .padding(.horizontal, 20)
@@ -861,6 +861,7 @@ private struct MCPGuideView: View {
     @State private var transport: MCPGuideTransport = .remote
     @State private var copiedItem: String?
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.qiankunjiePalette) private var palette
 
     var body: some View {
         HStack(alignment: .top, spacing: 20) {
@@ -868,7 +869,7 @@ private struct MCPGuideView: View {
                 VStack(alignment: .leading, spacing: 5) {
                     Text("外部 SaaS 默认使用 Streamable HTTP；stdio 仅作为本地客户端兼容方案。")
                         .font(.callout)
-                        .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                        .foregroundStyle(palette.inkSecondary)
                 }
 
                 HStack(spacing: 10) {
@@ -921,23 +922,23 @@ private struct MCPGuideView: View {
                             .font(.caption2.weight(.semibold))
                             .padding(.horizontal, 5)
                             .padding(.vertical, 1)
-                            .background(WorkspacePalette.primary(for: colorScheme).opacity(0.12), in: Capsule())
+                            .background(palette.accentSoftPill, in: Capsule())
                     }
                 }
                 Text(option.detail)
                     .qiankunjieFont(.labelMedium)
-                    .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                    .foregroundStyle(palette.inkSecondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(12)
             .background(
-                selected ? WorkspacePalette.primary(for: colorScheme).opacity(0.09) : QiankunjieColors.surface(for: colorScheme),
-                in: RoundedRectangle(cornerRadius: 10)
+                selected ? palette.accentSoftPill : palette.elevatedSurface,
+                in: RoundedRectangle(cornerRadius: QiankunjieRadius.card)
             )
             .overlay {
-                RoundedRectangle(cornerRadius: 10)
+                RoundedRectangle(cornerRadius: QiankunjieRadius.card)
                     .strokeBorder(
-                        selected ? WorkspacePalette.primary(for: colorScheme).opacity(0.5) : QiankunjieColors.outline(for: colorScheme)
+                        selected ? palette.accentBorder : palette.hairline
                     )
             }
         }
@@ -954,13 +955,13 @@ private struct MCPGuideView: View {
 
             stepCard(number: "01", title: "创建专属连接和 API Key") {
                 Text("在“我的连接”点击“新建连接”。如果只需要摘要，保留默认的 summary:create 和 job:read:self；需要入库时再开启 collect:create 和 inbox:write。")
-                    .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                    .foregroundStyle(palette.inkSecondary)
             }
 
             stepCard(number: "02", title: "填写远程 MCP 地址") {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("将下面的 Streamable HTTP endpoint 填入 SaaS 的 Remote MCP URL。")
-                        .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                        .foregroundStyle(palette.inkSecondary)
                     copyRow(
                         text: MCPGuideContent.remoteEndpoint,
                         buttonTitle: copiedItem == "endpoint" ? "已复制" : "复制地址",
@@ -1021,9 +1022,12 @@ private struct MCPGuideView: View {
         HStack(alignment: .top, spacing: 12) {
             Text(number)
                 .font(.caption.weight(.bold))
-                .foregroundStyle(WorkspacePalette.primary(for: colorScheme))
+                .foregroundStyle(palette.accentGold)
                 .frame(width: 30, height: 30)
-                .background(WorkspacePalette.primary(for: colorScheme).opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
+                .background(
+                    palette.accentSoftPill,
+                    in: RoundedRectangle(cornerRadius: QiankunjieRadius.control)
+                )
 
             VStack(alignment: .leading, spacing: 8) {
                 Text(title)
@@ -1033,10 +1037,10 @@ private struct MCPGuideView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(16)
-        .background(QiankunjieColors.surface(for: colorScheme), in: RoundedRectangle(cornerRadius: 12))
+        .background(palette.elevatedSurface, in: RoundedRectangle(cornerRadius: QiankunjieRadius.card))
         .overlay {
-            RoundedRectangle(cornerRadius: 12)
-                .strokeBorder(QiankunjieColors.outline(for: colorScheme))
+            RoundedRectangle(cornerRadius: QiankunjieRadius.card)
+                .strokeBorder(palette.hairlineStrong)
         }
     }
 
@@ -1044,50 +1048,53 @@ private struct MCPGuideView: View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: icon)
                 .font(.title3)
-                .foregroundStyle(WorkspacePalette.primary(for: colorScheme))
+                .foregroundStyle(palette.accentGold)
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(.headline)
                 Text(text)
                     .font(.callout)
-                    .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                    .foregroundStyle(palette.inkSecondary)
             }
         }
         .padding(14)
-        .background(WorkspacePalette.primary(for: colorScheme).opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
+        .background(
+            palette.accentSoftPill,
+            in: RoundedRectangle(cornerRadius: QiankunjieRadius.card)
+        )
     }
 
     private func noteCard(icon: String, title: String, text: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Image(systemName: icon)
-                .foregroundStyle(WorkspacePalette.primary(for: colorScheme))
+                .foregroundStyle(palette.accentGold)
             Text(title).font(.headline)
             Text(text)
                 .font(.callout)
-                .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                .foregroundStyle(palette.inkSecondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
-        .background(QiankunjieColors.surface(for: colorScheme), in: RoundedRectangle(cornerRadius: 12))
+        .background(palette.elevatedSurface, in: RoundedRectangle(cornerRadius: QiankunjieRadius.card))
         .overlay {
-            RoundedRectangle(cornerRadius: 12)
-                .strokeBorder(QiankunjieColors.outline(for: colorScheme))
+            RoundedRectangle(cornerRadius: QiankunjieRadius.card)
+                .strokeBorder(palette.hairlineStrong)
         }
     }
 
     private func toolRow(name: String, detail: String) -> some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: "wrench.and.screwdriver")
-                .foregroundStyle(WorkspacePalette.primary(for: colorScheme))
+                .foregroundStyle(palette.accentGold)
             VStack(alignment: .leading, spacing: 2) {
                 Text(name).font(.system(.callout, design: .monospaced).weight(.semibold))
                 Text(detail)
                     .font(.callout)
-                    .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                    .foregroundStyle(palette.inkSecondary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(10)
-        .background(QiankunjieColors.surfaceVariant(for: colorScheme), in: RoundedRectangle(cornerRadius: 8))
+        .background(palette.listBackground, in: RoundedRectangle(cornerRadius: QiankunjieRadius.control))
     }
 
     private func copyRow(
@@ -1106,7 +1113,7 @@ private struct MCPGuideView: View {
                 .buttonStyle(.bordered)
         }
         .padding(10)
-        .background(QiankunjieColors.surfaceVariant(for: colorScheme), in: RoundedRectangle(cornerRadius: 8))
+        .background(palette.listBackground, in: RoundedRectangle(cornerRadius: QiankunjieRadius.control))
     }
 
     private func codeBlock(title: String, value: String, copyKey: String) -> some View {
@@ -1127,7 +1134,7 @@ private struct MCPGuideView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(10)
-            .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
+            .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: QiankunjieRadius.control))
         }
     }
 
@@ -1152,16 +1159,16 @@ private struct MCPClientCard: View {
     let onToggle: () -> Void
     let onRotate: () -> Void
     let onDelete: () -> Void
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.qiankunjiePalette) private var palette
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top, spacing: 12) {
                 Image(systemName: "key.horizontal.fill")
                     .font(.system(size: 18))
-                    .foregroundStyle(QiankunjieColors.accent(for: colorScheme))
+                    .foregroundStyle(palette.accentGold)
                     .frame(width: 34, height: 34)
-                    .background(QiankunjieColors.accent(for: colorScheme).opacity(0.1), in: RoundedRectangle(cornerRadius: 9))
+                    .background(palette.accentGold.opacity(0.1), in: RoundedRectangle(cornerRadius: QiankunjieRadius.control))
 
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 8) {
@@ -1174,14 +1181,14 @@ private struct MCPClientCard: View {
                     if showsOwner {
                         Text("Owner：\(client.ownerUsername ?? "用户 #\(client.ownerUserID)")")
                             .qiankunjieFont(.labelMedium)
-                            .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                            .foregroundStyle(palette.inkSecondary)
                     }
                     Text("权限：\(client.scopes.joined(separator: " · "))")
                         .qiankunjieFont(.labelMedium)
-                        .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                        .foregroundStyle(palette.inkSecondary)
                     Text(limitText)
                         .qiankunjieFont(.labelMedium)
-                        .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                        .foregroundStyle(palette.inkSecondary)
                 }
 
                 Spacer()
@@ -1200,10 +1207,10 @@ private struct MCPClientCard: View {
             }
         }
         .padding(16)
-        .background(QiankunjieColors.surface(for: colorScheme), in: RoundedRectangle(cornerRadius: 12))
+        .background(palette.elevatedSurface, in: RoundedRectangle(cornerRadius: QiankunjieRadius.card))
         .overlay {
-            RoundedRectangle(cornerRadius: 12)
-                .strokeBorder(QiankunjieColors.outline(for: colorScheme))
+            RoundedRectangle(cornerRadius: QiankunjieRadius.card)
+                .strokeBorder(palette.hairlineStrong)
         }
     }
 
@@ -1223,7 +1230,7 @@ private struct MCPDefaultLimitsEditor: View {
     @State private var minute = 20
     @State private var day = 500
     @State private var concurrent = 3
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.qiankunjiePalette) private var palette
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -1232,7 +1239,7 @@ private struct MCPDefaultLimitsEditor: View {
                     .qiankunjieFont(.titleMedium)
                 Text("仅影响之后由普通用户自助创建的 MCP 连接，已有连接保留原配额。")
                     .font(.callout)
-                    .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                    .foregroundStyle(palette.inkSecondary)
             }
 
             HStack(spacing: 18) {
@@ -1259,14 +1266,14 @@ private struct MCPDefaultLimitsEditor: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
             if showsContainer {
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(QiankunjieColors.surface(for: colorScheme))
+                RoundedRectangle(cornerRadius: QiankunjieRadius.card)
+                    .fill(palette.elevatedSurface)
             }
         }
         .overlay {
             if showsContainer {
-                RoundedRectangle(cornerRadius: 12)
-                    .strokeBorder(QiankunjieColors.outline(for: colorScheme))
+                RoundedRectangle(cornerRadius: QiankunjieRadius.card)
+                    .strokeBorder(palette.hairlineStrong)
             }
         }
         .onAppear {
@@ -1460,7 +1467,7 @@ private struct MCPAPIKeySheet: View {
                 .textSelection(.enabled)
                 .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+                .background(.quaternary, in: RoundedRectangle(cornerRadius: QiankunjieRadius.control))
 
             Text("已启用权限：\(result.scopes.joined(separator: " · "))")
                 .qiankunjieFont(.labelMedium)

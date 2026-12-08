@@ -12,6 +12,7 @@ enum AppDestination: String, CaseIterable, Hashable, Sendable {
     case inbox
     case favorites
     case archive
+    case deepAnalysis
     case published
     case categories
     case collectHistory
@@ -23,9 +24,10 @@ enum AppDestination: String, CaseIterable, Hashable, Sendable {
         case .inbox: "收件箱"
         case .favorites: "收藏"
         case .archive: "归档"
+        case .deepAnalysis: "深度解析"
         case .published: "已发布"
         case .categories: "分类管理"
-        case .collectHistory: "历史任务"
+        case .collectHistory: "采集历史"
         case .admin: "管理员设置"
         case .settings: "设置"
         }
@@ -36,6 +38,7 @@ enum AppDestination: String, CaseIterable, Hashable, Sendable {
         case .inbox: "tray"
         case .favorites: "star"
         case .archive: "archivebox"
+        case .deepAnalysis: "sparkles"
         case .published: "globe.americas"
         case .categories: "folder"
         case .collectHistory: "clock"
@@ -50,12 +53,12 @@ enum AppDestination: String, CaseIterable, Hashable, Sendable {
         case .favorites: .favorites
         case .archive: .archive
         case .published: .published
-        case .categories, .collectHistory, .admin, .settings: nil
+        case .deepAnalysis, .categories, .collectHistory, .admin, .settings: nil
         }
     }
 
     var requiresAuthentication: Bool {
-        [.inbox, .favorites, .archive, .categories, .admin].contains(self)
+        [.inbox, .favorites, .archive, .deepAnalysis, .categories, .admin].contains(self)
     }
 
     var isAdminOnly: Bool {
@@ -63,19 +66,16 @@ enum AppDestination: String, CaseIterable, Hashable, Sendable {
     }
 
     static var sidebarDestinations: [AppDestination] {
-        [.inbox, .favorites, .archive, .published]
+        [.inbox, .favorites, .archive, .deepAnalysis, .published]
     }
 
-    /// 系统管理分组：分类管理下面是历史任务。
+    /// 侧栏底部实用入口：采集历史与设置。
     static var utilitySidebarDestinations: [AppDestination] {
-        [.categories, .collectHistory, .settings, .admin]
+        [.collectHistory, .settings]
     }
 
-    /// 主侧栏中的管理员入口只对管理员展示；设置是所有用户都能进入的系统管理入口。
     static func visibleUtilitySidebarDestinations(isAdmin: Bool) -> [AppDestination] {
-        utilitySidebarDestinations.filter { destination in
-            !destination.isAdminOnly || isAdmin
-        }
+        utilitySidebarDestinations
     }
 
     /// 未选中用空心符号、选中用实心符号；两者成对，保证切换时图标一定变化。
@@ -85,6 +85,7 @@ enum AppDestination: String, CaseIterable, Hashable, Sendable {
         case .inbox: "tray.fill"
         case .favorites: "star.fill"
         case .archive: "archivebox.fill"
+        case .deepAnalysis: "sparkles"
         case .published: "globe.americas.fill"
         case .categories: "folder.fill"
         case .collectHistory: "clock.fill"
@@ -95,37 +96,57 @@ enum AppDestination: String, CaseIterable, Hashable, Sendable {
 }
 
 enum SettingsTool: String, CaseIterable, Hashable, Identifiable, Sendable {
+    case appearance
     case general
     case aiModel
-    case myMCP
-    case resetPassword
+    case categories
+    case sync
+    case update
+    case admin
 
     var id: String { rawValue }
 
+    var isAdminOnly: Bool {
+        self == .admin
+    }
+
+    static func visibleTools(isAdmin: Bool) -> [SettingsTool] {
+        allCases.filter { !$0.isAdminOnly || isAdmin }
+    }
+
     var title: String {
         switch self {
-        case .general: "通用"
-        case .aiModel: "AI 模型"
-        case .myMCP: "我的 MCP"
-        case .resetPassword: "重置密码"
+        case .appearance: "外观与主题"
+        case .general: "通用与快捷键"
+        case .aiModel: "AI 模型与整理"
+        case .categories: "分类管理"
+        case .sync: "同步与缓存"
+        case .update: "更新与关于"
+        case .admin: "管理员"
         }
     }
 
     var systemImage: String {
         switch self {
-        case .general: "switch.2"
+        case .appearance: "sparkles"
+        case .general: "keyboard"
         case .aiModel: "sparkles"
-        case .myMCP: "point.3.connected.trianglepath.dotted"
-        case .resetPassword: "lock.rotation"
+        case .categories: "square.grid.2x2"
+        case .sync: "arrow.triangle.2.circlepath.icloud"
+        case .update: "arrow.down.circle"
+        case .admin: "shield"
         }
     }
 
     var subtitle: String {
         switch self {
-        case .general: "偏好、更新与账号"
-        case .aiModel: "模型配置与生成任务"
-        case .myMCP: "连接、密钥与调用"
-        case .resetPassword: "账号密码安全"
+        case .appearance: "双主题、明暗与质感"
+        case .general: "快捷键、采集与账号"
+        case .aiModel: "模型、整理与 MCP"
+        case .categories: "归档分类与规则"
+        case .sync: "缓存、设备与安全"
+        case .update: "版本、更新与关于"
+        case .admin: "用户、MCP 与回收站"
         }
     }
 }
@@ -193,7 +214,11 @@ final class AppModel {
     }
     var isLoginPresented = false
     var isSearchPresented = false
+    var isCommandPalettePresented = false
+    private(set) var isFocusMode = false
     private(set) var updateCheckRequestID = 0
+    private(set) var knownDeepAnalysisCount: Int?
+    private var knownDeepAnalysisArticleIDs: Set<Int> = []
 
     init(
         authModel: AuthModel = AuthModel(repository: AuthRepository()),
@@ -292,6 +317,65 @@ final class AppModel {
         user != nil
     }
 
+    var hasUnresolvedFailedCollectJobs: Bool {
+        guard isAuthenticated, collectModel.userID == user?.id else { return false }
+        return Self.hasUnresolvedFailedJobs(
+            collectModel.jobs,
+            mutatingJobIDs: collectModel.mutatingJobIDs
+        )
+    }
+
+    static func hasUnresolvedFailedJobs(
+        _ jobs: [CollectJob],
+        mutatingJobIDs: Set<Int> = []
+    ) -> Bool {
+        var latestByURL: [String: CollectJob] = [:]
+        for job in jobs {
+            let key = job.normalizedURL.isEmpty ? job.url : job.normalizedURL
+            if let existing = latestByURL[key] {
+                let existingDate = existing.updatedAt ?? existing.createdAt ?? .distantPast
+                let jobDate = job.updatedAt ?? job.createdAt ?? .distantPast
+                if jobDate > existingDate || (jobDate == existingDate && job.id > existing.id) {
+                    latestByURL[key] = job
+                }
+            } else {
+                latestByURL[key] = job
+            }
+        }
+        return latestByURL.values.contains { job in
+            job.status == "failed" && !mutatingJobIDs.contains(job.id)
+        }
+    }
+
+    /// 在加载或切换栏目时保持上次已知的深度解析数量，避免闪烁归零。
+    func syncDeepAnalysisSidebarCount() {
+        guard isAuthenticated else {
+            knownDeepAnalysisArticleIDs = []
+            knownDeepAnalysisCount = nil
+            return
+        }
+        guard
+            !libraryModel.isLoading,
+            libraryModel.view == .inbox,
+            libraryModel.appliedSearchText.isEmpty,
+            libraryModel.categoryId == nil,
+            libraryModel.source == nil,
+            libraryModel.errorMessage == nil
+        else {
+            return
+        }
+
+        let loadedIDs = Set(libraryModel.articles.map(\.id))
+        let deepIDsInPage = Set(libraryModel.articles.filter(\.hasDeepAnalysisEntry).map(\.id))
+        if libraryModel.page >= max(1, libraryModel.totalPages) {
+            knownDeepAnalysisArticleIDs = deepIDsInPage
+        } else {
+            knownDeepAnalysisArticleIDs.subtract(loadedIDs)
+            knownDeepAnalysisArticleIDs.formUnion(deepIDsInPage)
+        }
+        knownDeepAnalysisCount = knownDeepAnalysisArticleIDs.count
+    }
+
     func start() async {
         if weChatImportCoordinator == nil {
             weChatImportCoordinator = WeChatImportCoordinator(
@@ -347,14 +431,59 @@ final class AppModel {
         }
     }
 
+    /// ⌘K 是叠加在现有工作区上的 Spotlight 浮窗，不销毁当前阅读上下文。
     func openSearch() {
         isSearchPresented = true
-        selectArticle(nil)
+        isCommandPalettePresented = true
     }
 
     func closeSearch() {
         isSearchPresented = false
-        selectArticle(nil)
+        isCommandPalettePresented = false
+    }
+
+    /// 选择搜索结果后只关闭浮窗，保留刚选中的阅读器。
+    func dismissCommandPalette() {
+        isSearchPresented = false
+        isCommandPalettePresented = false
+    }
+
+    func selectAdjacentArticle(offset: Int) {
+        let articles = libraryModel.articles
+        guard !articles.isEmpty else { return }
+
+        guard
+            let selectedArticleID,
+            let index = articles.firstIndex(where: { $0.id == selectedArticleID })
+        else {
+            selectArticle(articles.first?.id)
+            return
+        }
+
+        let nextIndex = min(max(index + offset, 0), articles.count - 1)
+        guard nextIndex != index else { return }
+        selectArticle(articles[nextIndex].id)
+    }
+
+    func toggleFocusMode() {
+        guard selectedArticleID != nil else { return }
+        isFocusMode.toggle()
+    }
+
+    func setFocusMode(_ enabled: Bool) {
+        isFocusMode = enabled && selectedArticleID != nil
+    }
+
+    func toggleThemeStyle() {
+        settingsModel.setThemeStyle(
+            settingsModel.themeStyle == .classicJade ? .obsidianGold : .classicJade
+        )
+    }
+
+    func toggleAppearanceMode() {
+        settingsModel.setAppearance(
+            settingsModel.resolvedColorScheme == .dark ? .light : .dark
+        )
     }
 
     /// 侧栏搜索会取消分类筛选，必须与共享导航状态一起清空分类 ID。
@@ -432,6 +561,14 @@ final class AppModel {
         } else if let view = destination.libraryView {
             libraryModel.select(view: view)
             if isAuthenticated || view == .published {
+                Task {
+                    await libraryModel.load(reset: true)
+                }
+            }
+        } else if destination == .deepAnalysis {
+            // 后端暂无“已生成深度报告”列表视图，这里以收件箱为数据源做本地筛选视图。
+            libraryModel.select(view: .inbox)
+            if isAuthenticated {
                 Task {
                     await libraryModel.load(reset: true)
                 }
@@ -521,6 +658,7 @@ final class AppModel {
         selectedArticleID = articleID
         guard let articleID else {
             selectedReaderSelection = nil
+            isFocusMode = false
             return
         }
 
@@ -576,6 +714,9 @@ final class AppModel {
     private func synchronizeWithAuthentication() async {
         let previousLibraryUserID = libraryModel.userID
         user = authModel.user
+        selectedCategoryID = nil
+        knownDeepAnalysisArticleIDs = []
+        knownDeepAnalysisCount = nil
         selectArticle(nil)
         isSearchPresented = false
         searchModel.prepareUser(
@@ -602,11 +743,12 @@ final class AppModel {
             await categoryCatalog.load()
         }
         await libraryModel.load(reset: true)
+        syncDeepAnalysisSidebarCount()
     }
 
     private func refreshInboxAfterArticleImport() {
-        guard destination == .inbox else { return }
-
+        // 采集可能从菜单栏浮窗发起，此时主窗口未必停在收件箱；
+        // 仍要刷新资料库，确保侧栏收件箱计数与新文章一起更新。
         Task {
             await libraryModel.load(reset: true)
         }

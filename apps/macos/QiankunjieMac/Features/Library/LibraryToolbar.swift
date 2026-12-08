@@ -44,10 +44,16 @@ struct LibraryToolbar: View {
     let selectedCategoryID: Int?
     let onSelectCategory: (Int?) -> Void
     @Binding var presentationMode: ArticleListPresentationMode
+    var title: String = "收件箱"
+    var displayedCount: Int? = nil
+    var showsTrafficLightClearance: Bool = false
+    var onShowSidebar: (() -> Void)? = nil
+    var onSearch: () -> Void = {}
     /// 复制当前批量选择里所有文章的原文链接。
     var onCopyOriginalLinks: () -> Void = {}
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.qiankunjiePalette) private var palette
     @State private var isRefreshButtonHovered = false
+    @State private var isSearchButtonHovered = false
     @State private var pendingBulkAction: BulkToolbarAction?
     @State private var bulkCategoryRequest: BulkCategoryRequest?
     @State private var isBulkObsidianSheetPresented = false
@@ -56,17 +62,39 @@ struct LibraryToolbar: View {
         Group {
             if model.isSearching {
                 searchResultsHeader
+                    .frame(height: 48)
             } else {
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 0) {
                     header
-                    controls
+                        .frame(height: 48)
+                    if model.isSourceFilterAvailable,
+                       model.availableSources.isEmpty,
+                       let message = model.sourceErrorMessage {
+                        HStack(spacing: 6) {
+                            Image(systemName: "exclamationmark.triangle")
+                            Text(message)
+                                .lineLimit(1)
+                        }
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(palette.semanticError)
+                        .padding(.bottom, 8)
+                    }
                 }
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 14)
-        .padding(.bottom, 12)
-        .background(QiankunjieColors.surfaceVariant(for: colorScheme))
+        .padding(.leading, showsTrafficLightClearance ? 78 : 12)
+        .padding(.trailing, 12)
+        .frame(minHeight: 48)
+        .background {
+            // 列表表头不再使用 MainWindowDragArea / WindowDragGesture：
+            // 拖拽层会与搜索、筛选按钮争夺命中测试，导致点击无响应。
+            palette.listBackground
+        }
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(palette.hairline)
+                .frame(height: 1)
+        }
         .confirmationDialog(
             pendingBulkConfirmation?.title ?? "确认批量操作",
             isPresented: isBulkActionDialogPresented,
@@ -119,17 +147,21 @@ struct LibraryToolbar: View {
 
     private var searchResultsHeader: some View {
         HStack(spacing: 10) {
+            if let onShowSidebar {
+                sidebarRevealButton(onShowSidebar)
+            }
+
             Image(systemName: "magnifyingglass")
-                .foregroundStyle(QiankunjieColors.accent(for: colorScheme))
+                .foregroundStyle(palette.accentGold)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text("搜索结果")
-                    .qiankunjieFont(.titleMedium)
-                    .foregroundStyle(QiankunjieColors.onSurface(for: colorScheme))
+                    .qiankunjieFont(.listTitle)
+                    .foregroundStyle(palette.inkPrimary)
 
                 Text("“\(model.appliedSearchText)” · 全部资料库")
-                    .qiankunjieFont(.labelMedium)
-                    .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                    .qiankunjieFont(.metaCaption)
+                    .foregroundStyle(palette.inkMuted)
                     .lineLimit(1)
             }
 
@@ -150,10 +182,6 @@ struct LibraryToolbar: View {
             .buttonStyle(QiankunjiePlainButtonStyle())
             .help("清除搜索")
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 14)
-        .padding(.bottom, 12)
-        .background(QiankunjieColors.surfaceVariant(for: colorScheme))
     }
 
     private var isBulkActionDialogPresented: Binding<Bool> {
@@ -168,89 +196,206 @@ struct LibraryToolbar: View {
     }
 
     private var header: some View {
-        HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(model.view.title)
-                    .qiankunjieFont(.titleMedium)
-                    .foregroundStyle(QiankunjieColors.onSurface(for: colorScheme))
-                subtitle
+        HStack(spacing: 8) {
+            if let onShowSidebar {
+                sidebarRevealButton(onShowSidebar)
             }
+
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(title)
+                    .qiankunjieFont(.listTitle)
+                    .foregroundStyle(palette.inkPrimary)
+
+                Text(countText)
+                    .qiankunjieFont(.metaCaption)
+                    .foregroundStyle(palette.inkMuted)
+                    .monospacedDigit()
+
+                if model.isShowingCache {
+                    Image(systemName: "wifi.slash")
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(palette.inkMuted)
+                        .help("离线缓存")
+                }
+            }
+            .lineLimit(1)
             .layoutPriority(1)
 
-            Spacer(minLength: 12)
+            Spacer(minLength: 8)
 
             if model.isBulkSelecting {
                 bulkControls
             } else {
-                bulkEntryButton
-
-                presentationModeButton
-
-                refreshButton
+                searchCapsule
+                sortMenu
             }
         }
     }
 
-    private var subtitle: some View {
-        HStack(spacing: 8) {
-            if let count = model.count(for: model.view) {
-                Text("共 \(count) 篇")
+    private func sidebarRevealButton(_ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: "sidebar.left")
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(palette.inkSecondary)
+                .frame(width: 26, height: 26)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(QiankunjiePlainButtonStyle())
+        .help("显示侧栏")
+        .accessibilityLabel("显示侧栏")
+    }
+
+    private var countText: String {
+        if let displayedCount {
+            return "共 \(displayedCount) 篇"
+        }
+        if let count = model.count(for: model.view) {
+            return "共 \(count) 篇"
+        }
+        return "共 \(model.total) 篇"
+    }
+
+    private var searchCapsule: some View {
+        Button(action: onSearch) {
+            HStack(spacing: 5) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 11, weight: .medium))
+                Text("搜索")
+                    .font(.system(size: 11.5, weight: .medium))
+                Text("⌘K")
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .foregroundStyle(palette.inkMuted)
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 1)
+                    .background(palette.subtleFill, in: RoundedRectangle(cornerRadius: QiankunjieRadius.control))
             }
-            if model.isShowingCache {
-                Label("离线缓存", systemImage: "wifi.slash")
+            .foregroundStyle(isSearchButtonHovered ? palette.accentGold : palette.inkSecondary)
+            .padding(.horizontal, 8)
+            .frame(height: 26)
+            .background {
+                RoundedRectangle(cornerRadius: QiankunjieRadius.control)
+                    .fill(isSearchButtonHovered ? palette.accentSoftPill : palette.subtleFill)
             }
-            if let errorMessage = model.loadMoreErrorMessage {
-                Text(errorMessage)
-                    .foregroundStyle(
-                        colorScheme == .dark
-                            ? QiankunjieColors.darkError
-                            : QiankunjieColors.lightError
+            .overlay {
+                RoundedRectangle(cornerRadius: QiankunjieRadius.control)
+                    .strokeBorder(
+                        isSearchButtonHovered ? palette.accentBorder : palette.hairline
                     )
             }
+            .contentShape(Rectangle())
         }
-        .qiankunjieFont(.labelMedium)
-        .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
-        .lineLimit(1)
+        .buttonStyle(QiankunjiePlainButtonStyle())
+        .onHover { hovering in
+            isSearchButtonHovered = hovering
+        }
+        .animation(.easeOut(duration: 0.16), value: isSearchButtonHovered)
+        .help("搜索资料库（⌘K）")
+        .accessibilityLabel("搜索资料库")
     }
 
-    private var controls: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if model.isSourceFilterAvailable {
-                HStack(spacing: 8) {
-                    sortPicker
-                    orderButton
-                    sourcePicker
-                    categoryPicker
+    private var sortMenu: some View {
+        Menu {
+            Section("排序") {
+                ForEach(model.availableSorts, id: \.self) { sort in
+                    Button {
+                        model.selectSort(sort)
+                        reload()
+                    } label: {
+                        if model.sort == sort {
+                            Label(sort.title, systemImage: "checkmark")
+                        } else {
+                            Text(sort.title)
+                        }
+                    }
                 }
-            } else {
-                HStack(spacing: 8) {
-                    sortPicker
-                    orderButton
+                Button {
+                    model.toggleOrder()
+                    reload()
+                } label: {
+                    Label(
+                        model.order == .asc ? "改为降序" : "改为升序",
+                        systemImage: model.order == .asc ? "arrow.down" : "arrow.up"
+                    )
                 }
             }
 
-            if model.isSourceFilterAvailable, model.availableSources.isEmpty, let message = model.sourceErrorMessage {
-                HStack(spacing: 6) {
-                    Image(systemName: "exclamationmark.triangle")
-                    Text(message)
-                        .lineLimit(1)
+            Divider()
+
+            if model.isSourceFilterAvailable {
+                Menu("来源：\(model.source ?? "全部")") {
+                    Button("全部来源") {
+                        model.selectSource(nil)
+                        reload()
+                    }
+                    ForEach(model.availableSources) { source in
+                        Button("\(source.source)（\(source.count)）") {
+                            model.selectSource(source.source)
+                            reload()
+                        }
+                    }
                 }
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(
-                    colorScheme == .dark
-                        ? QiankunjieColors.darkError
-                        : QiankunjieColors.lightError
-                )
+
+                // 归档页的左侧栏已经提供完整分类树，中栏不再重复。
+                if model.view != .archive {
+                    Menu("分类：\(selectedCategoryName)") {
+                        Button("全部文章") {
+                            onSelectCategory(nil)
+                        }
+                        ForEach(categoryCatalog.activeCategories) { category in
+                            Button("\(category.name)（\(categoryCatalog.count(for: category.id))）") {
+                                onSelectCategory(category.id)
+                            }
+                        }
+                    }
+                }
             }
+
+            Divider()
+
+            Menu("列表样式") {
+                ForEach(ArticleListPresentationMode.allCases) { mode in
+                    Button {
+                        presentationMode = mode
+                    } label: {
+                        if presentationMode == mode {
+                            Label(mode.title, systemImage: "checkmark")
+                        } else {
+                            Text(mode.title)
+                        }
+                    }
+                }
+            }
+
+            Button {
+                guard !model.isRefreshing else { return }
+                reload(reset: false)
+            } label: {
+                Label("刷新", systemImage: "arrow.clockwise")
+            }
+            .disabled(model.isRefreshing)
+
+            Button {
+                model.toggleBulkMode()
+            } label: {
+                Label("批量操作", systemImage: "checklist")
+            }
+            .disabled(model.articles.isEmpty)
+        } label: {
+            // 悬停状态留在独立的标签子视图里，避免菜单打开期间重算 Menu 内容。
+            SortMenuLabel(isRefreshing: model.isRefreshing)
         }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .help("排序与筛选")
+        .accessibilityLabel("排序与筛选")
     }
 
     private var controlSurface: some View {
         RoundedRectangle(cornerRadius: QiankunjieRadius.control)
-            .fill(QiankunjieColors.surface(for: colorScheme))
+            .fill(palette.elevatedSurface)
             .overlay {
                 RoundedRectangle(cornerRadius: QiankunjieRadius.control)
-                    .strokeBorder(QiankunjieColors.outline(for: colorScheme))
+                    .strokeBorder(palette.hairline)
             }
     }
 
@@ -275,13 +420,13 @@ struct LibraryToolbar: View {
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(
                     isSelected
-                        ? QiankunjieColors.accent(for: colorScheme)
-                        : QiankunjieColors.onSurfaceVariant(for: colorScheme)
+                        ? palette.accentGold
+                        : palette.inkMuted
                 )
                 .frame(width: 27, height: 24)
                 .background {
-                    RoundedRectangle(cornerRadius: 6)
-                        .fill(isSelected ? QiankunjieColors.accent(for: colorScheme).opacity(0.14) : .clear)
+                    RoundedRectangle(cornerRadius: QiankunjieRadius.control)
+                        .fill(isSelected ? palette.accentSoftPill : .clear)
                 }
                 .contentShape(Rectangle())
         }
@@ -307,12 +452,13 @@ struct LibraryToolbar: View {
                     .font(.system(size: 12, weight: .medium))
                     .lineLimit(1)
             }
+            .foregroundStyle(palette.inkSecondary)
             .frame(width: 104, height: 28)
             .padding(.horizontal, 7)
             .contentShape(Rectangle())
         }
         .menuStyle(.button)
-        .menuIndicator(.hidden)
+        .menuIndicator(.visible)
         .buttonStyle(QiankunjiePlainButtonStyle())
         .disabled(!model.appliedSearchText.isEmpty)
         .background { controlSurface }
@@ -324,7 +470,9 @@ struct LibraryToolbar: View {
             model.toggleOrder()
             reload()
         } label: {
-            LibrarySortOrderIcon(ascending: model.order == .asc)
+            Image(systemName: model.order == .asc ? "arrow.up" : "arrow.down")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(palette.inkSecondary)
                 .frame(width: 28, height: 28)
                 .contentShape(Rectangle())
         }
@@ -354,13 +502,14 @@ struct LibraryToolbar: View {
                     .font(.system(size: 12, weight: .medium))
                     .lineLimit(1)
             }
+            .foregroundStyle(palette.inkSecondary)
             .frame(maxWidth: 128, alignment: .leading)
             .frame(height: 28)
             .padding(.horizontal, 7)
             .contentShape(Rectangle())
         }
         .menuStyle(.button)
-        .menuIndicator(.hidden)
+        .menuIndicator(.visible)
         .buttonStyle(QiankunjiePlainButtonStyle())
         .background { controlSurface }
         .help("选择来源")
@@ -399,6 +548,7 @@ struct LibraryToolbar: View {
                     .font(.system(size: 12, weight: .medium))
                     .lineLimit(1)
             }
+            .foregroundStyle(palette.inkSecondary)
             .frame(maxWidth: 128, alignment: .leading)
             .frame(height: 28)
             .padding(.horizontal, 7)
@@ -443,11 +593,10 @@ struct LibraryToolbar: View {
                 } else {
                     Image(systemName: "arrow.clockwise")
                         .font(.system(size: 12, weight: .medium))
-                        .scaleEffect(isRefreshButtonHovered ? 1.08 : 1)
                         .foregroundStyle(
                             isRefreshButtonHovered
-                                ? QiankunjieColors.accent(for: colorScheme)
-                                : QiankunjieColors.onSurfaceVariant(for: colorScheme)
+                                ? palette.accentGold
+                                : palette.inkMuted
                         )
                 }
             }
@@ -455,13 +604,7 @@ struct LibraryToolbar: View {
             .background {
                 if isRefreshButtonHovered {
                     RoundedRectangle(cornerRadius: QiankunjieRadius.control)
-                        .fill(QiankunjieColors.accent(for: colorScheme).opacity(0.12))
-                        .overlay {
-                            RoundedRectangle(cornerRadius: QiankunjieRadius.control)
-                                .strokeBorder(
-                                    QiankunjieColors.accent(for: colorScheme).opacity(0.32)
-                                )
-                        }
+                        .fill(palette.accentSoftPill)
                 } else {
                     controlSurface
                 }
@@ -476,7 +619,6 @@ struct LibraryToolbar: View {
             isRefreshButtonHovered = isHovered
         }
         .animation(.easeOut(duration: 0.16), value: isRefreshButtonHovered)
-        .background { controlSurface }
         .help("刷新资料库")
     }
 
@@ -494,14 +636,15 @@ struct LibraryToolbar: View {
     private var bulkControls: some View {
         HStack(spacing: 8) {
             Text("已选 \(model.bulkSelection.count) 篇")
-                .qiankunjieFont(.labelMedium)
-                .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                .qiankunjieFont(.metaCaption)
+                .foregroundStyle(palette.inkMuted)
 
             Button {
                 model.selectAllLoadedForBulk()
             } label: {
                 Text("全选")
-                    .qiankunjieFont(.labelMedium)
+                    .qiankunjieFont(.metaCaption)
+                    .foregroundStyle(palette.inkSecondary)
                     .padding(.horizontal, 9)
                     .frame(height: 28)
             }
@@ -513,7 +656,8 @@ struct LibraryToolbar: View {
                 model.invertBulkSelection()
             } label: {
                 Text("反选")
-                    .qiankunjieFont(.labelMedium)
+                    .qiankunjieFont(.metaCaption)
+                    .foregroundStyle(palette.inkSecondary)
                     .padding(.horizontal, 9)
                     .frame(height: 28)
             }
@@ -565,7 +709,7 @@ struct LibraryToolbar: View {
             bulkButtonLabel("批量操作", systemImage: "chevron.up.chevron.down")
         }
         .menuStyle(.button)
-        .menuIndicator(.hidden)
+        .menuIndicator(.visible)
         .buttonStyle(QiankunjiePlainButtonStyle())
         .disabled(model.bulkSelection.isEmpty || model.bulkRunningAction != nil)
         .help("选择批量操作")
@@ -594,17 +738,13 @@ struct LibraryToolbar: View {
                 .font(.system(size: 12, weight: .medium))
                 .lineLimit(1)
         }
-        .foregroundStyle(QiankunjieColors.accent(for: colorScheme))
+        .foregroundStyle(palette.inkSecondary)
         .padding(.horizontal, 9)
         .frame(height: 28)
         .background(
             RoundedRectangle(cornerRadius: QiankunjieRadius.control)
-                .fill(QiankunjieColors.accent(for: colorScheme).opacity(0.14))
+                .fill(palette.subtleFill)
         )
-        .overlay {
-            RoundedRectangle(cornerRadius: QiankunjieRadius.control)
-                .strokeBorder(QiankunjieColors.accent(for: colorScheme).opacity(0.28))
-        }
     }
 
     private var pendingBulkConfirmation: BulkConfirmationCopy? {
@@ -655,7 +795,45 @@ struct LibraryToolbar: View {
     }
 }
 
-private extension LibraryView {
+/// 排序与筛选菜单的独立标签：悬停态只影响本视图，
+/// 不会在 NSMenu 跟踪期间驱动 Menu 内容重建。
+private struct SortMenuLabel: View {
+    let isRefreshing: Bool
+    @State private var isSortMenuHovered = false
+    @Environment(\.qiankunjiePalette) private var palette
+
+    var body: some View {
+        ZStack {
+            if isRefreshing {
+                ProgressView()
+                    .controlSize(.mini)
+            } else {
+                Image(systemName: "line.3.horizontal.decrease")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(
+                        isSortMenuHovered ? palette.accentGold : palette.inkSecondary
+                    )
+            }
+        }
+        .frame(width: 28, height: 26)
+        .background {
+            RoundedRectangle(cornerRadius: QiankunjieRadius.control)
+                .fill(isSortMenuHovered ? palette.accentSoftPill : palette.elevatedSurface)
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: QiankunjieRadius.control)
+                .strokeBorder(isSortMenuHovered ? palette.accentBorder : palette.hairline)
+        }
+        .contentShape(Rectangle())
+        .onHover { hovering in
+            guard hovering != isSortMenuHovered else { return }
+            isSortMenuHovered = hovering
+        }
+        .animation(.easeOut(duration: 0.16), value: isSortMenuHovered)
+    }
+}
+
+extension LibraryView {
     var title: String {
         switch self {
         case .inbox: "收件箱"
@@ -673,27 +851,6 @@ private extension ArticleSort {
         case .published: "最新发布"
         case .favorited: "最近收藏"
         case .archived: "最近归档"
-        }
-    }
-}
-
-private struct LibrarySortOrderIcon: View {
-    let ascending: Bool
-
-    var body: some View {
-        HStack(alignment: .center, spacing: 1.5) {
-            Image(systemName: ascending ? "arrow.up" : "arrow.down")
-                .resizable()
-                .scaledToFit()
-                .frame(width: 8, height: 18)
-
-            VStack(spacing: 0) {
-                Text(ascending ? "A" : "Z")
-                Text(ascending ? "Z" : "A")
-            }
-            .font(.system(size: 8, weight: .semibold, design: .rounded))
-                .lineSpacing(-1)
-                .frame(height: 18, alignment: .center)
         }
     }
 }

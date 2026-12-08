@@ -8,15 +8,18 @@ struct CompactArticleListLayoutTests {
     @Test func 左右布局封面方形并保留卡片内边距() {
         let metrics = CompactArticleListLayoutMetrics()
 
-        #expect(metrics.rowHeight == 132)
-        #expect(metrics.rowCoverSize == 104)
+        #expect(metrics.rowHeight == 78)
+        #expect(metrics.rowMinHeight(hasSummary: false) == 78)
+        #expect(metrics.rowMinHeight(hasSummary: true) == 94)
+        #expect(metrics.rowCoverSize == 56)
+        #expect(metrics.rowCoverCornerRadius == 9)
     }
 
     @Test func 左右布局封面使用一比一比例() {
         let metrics = CompactArticleListLayoutMetrics()
 
         #expect(metrics.rowCoverAspectRatio == 1)
-        #expect(metrics.rowCoverSize == 104)
+        #expect(metrics.rowCoverSize == 56)
     }
 
     @Test func 卡片封面使用微信头条比例() {
@@ -24,6 +27,57 @@ struct CompactArticleListLayoutTests {
 
         #expect(metrics.cardCoverAspectRatio == 2.35)
         #expect(metrics.cardCoverAspectRatio != metrics.rowCoverAspectRatio)
+    }
+
+    @Test func 列表日期优先标注发布时间否则标注采集时间() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let published = now.addingTimeInterval(-3 * 24 * 60 * 60)
+        let collected = now.addingTimeInterval(-2 * 60 * 60)
+        let locale = Locale(identifier: "zh_CN")
+
+        let publishedPresentation = try #require(
+            ArticleListDatePresentation.make(
+                publishTime: published,
+                createdAt: collected,
+                relativeTo: now,
+                locale: locale
+            )
+        )
+        #expect(publishedPresentation.kind == .published)
+        #expect(publishedPresentation.text.hasPrefix("发布 · "))
+        #expect(publishedPresentation.help.hasPrefix("发布时间："))
+
+        let collectedPresentation = try #require(
+            ArticleListDatePresentation.make(
+                publishTime: nil,
+                createdAt: collected,
+                relativeTo: now,
+                locale: locale
+            )
+        )
+        #expect(collectedPresentation.kind == .collected)
+        #expect(collectedPresentation.text.hasPrefix("采集 · "))
+        #expect(collectedPresentation.help.hasPrefix("采集时间："))
+
+        #expect(
+            ArticleListDatePresentation.make(
+                publishTime: nil,
+                createdAt: nil
+            ) == nil
+        )
+    }
+
+    @Test func 列表摘要使用单行展示() throws {
+        let source = try String(
+            contentsOf: URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .appendingPathComponent("QiankunjieMac/Features/Library/CompactArticleListView.swift"),
+            encoding: .utf8
+        )
+
+        #expect(source.contains(".lineLimit(1)"))
+        #expect(!source.contains(".lineLimit(2)\n                                .multilineTextAlignment(.leading)\n                        }\n\n                        rowMetaLine"))
     }
 
     @Test func 文章列表右侧保留紧凑边距() throws {
@@ -172,7 +226,7 @@ struct CompactArticleListLayoutTests {
         #expect(!source.contains("for window in NSApp.windows"))
     }
 
-    @Test func 标签完整展示且不截断() {
+    @Test func 标签最多展示两个精选项() {
         let metrics = CompactArticleListLayoutMetrics()
         let longTag = String(repeating: "长", count: 80)
 
@@ -183,9 +237,9 @@ struct CompactArticleListLayoutTests {
             "第四个也完整展示",
         ])
 
-        #expect(visibleTags.count == 4)
+        #expect(visibleTags.count == 2)
         #expect(visibleTags.first?.text == longTag)
-        #expect(visibleTags.last?.text == "第四个也完整展示")
+        #expect(visibleTags.last?.text == "Swift")
     }
 
     @Test func 相同截断前缀的不同标签保持独立身份() {
@@ -199,18 +253,62 @@ struct CompactArticleListLayoutTests {
             "离线",
         ])
 
-        #expect(visibleTags.map(\.id) == [firstTag, secondTag, "离线"])
-        #expect(visibleTags.map(\.text) == [firstTag, secondTag, "离线"])
+        #expect(visibleTags.map(\.id) == [firstTag, secondTag])
+        #expect(visibleTags.map(\.text) == [firstTag, secondTag])
     }
 
-    @Test func 微信转发与公众号文章都使用微信来源图标() {
-        #expect(CompactArticleListView.sourceSystemImage("微信") == "person.2")
-        #expect(CompactArticleListView.sourceSystemImage("微信公众号") == "person.2")
+    @Test func 收件箱列表不再渲染暂无摘要占位() throws {
+        let source = try String(
+            contentsOf: URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .appendingPathComponent(
+                    "QiankunjieMac/Features/Library/CompactArticleListView.swift"
+                ),
+            encoding: .utf8
+        )
+
+        #expect(!source.contains("暂无摘要"))
+        #expect(!source.contains("HorizontalTagScrollView"))
+        #expect(source.contains("tags.map(\\.text).joined(separator: \" · \")"))
+    }
+
+    @Test func 微信转发与公众号文章都使用微信品牌图标() {
+        #expect(CompactArticleListView.isWeChatSource("微信"))
+        #expect(CompactArticleListView.isWeChatSource("微信公众号"))
+        #expect(CompactArticleListView.sourceSystemImage("微信") == "message")
     }
 
     @Test func 非微信来源继续使用通用文档图标() {
+        #expect(!CompactArticleListView.isWeChatSource("少数派"))
+        #expect(!CompactArticleListView.isWeChatSource(nil))
         #expect(CompactArticleListView.sourceSystemImage("少数派") == "doc.text")
         #expect(CompactArticleListView.sourceSystemImage(nil) == "doc.text")
+    }
+
+    @Test func 公众号名称来源按微信原文链接识别为微信图标() {
+        #expect(
+            CompactArticleListView.isWeChatArticle(
+                source: "AI探索者",
+                originalURL: "https://mp.weixin.qq.com/s/abc123"
+            )
+        )
+        #expect(
+            !CompactArticleListView.isWeChatArticle(
+                source: "普通博客",
+                originalURL: "https://example.com/post"
+            )
+        )
+    }
+
+    @Test func 封面地址校验会过滤空值与非HTTP链接() {
+        #expect(CompactArticleListView.validCoverURL(from: nil) == nil)
+        #expect(CompactArticleListView.validCoverURL(from: "   ") == nil)
+        #expect(CompactArticleListView.validCoverURL(from: "file:///tmp/cover.png") == nil)
+        #expect(
+            CompactArticleListView.validCoverURL(from: "https://cdn.example.com/cover.png")?.absoluteString
+                == "https://cdn.example.com/cover.png"
+        )
     }
 
     @Test func 搜索结果展示文章所属栏目() {

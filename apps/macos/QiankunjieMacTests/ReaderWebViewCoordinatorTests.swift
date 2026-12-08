@@ -1,3 +1,4 @@
+import QiankunjieDesignSystem
 import QiankunjieReader
 import Testing
 import WebKit
@@ -14,9 +15,74 @@ struct ReaderWebViewCoordinatorTests {
 
         #expect(output.contains("--reader-font-size: 17px"))
         #expect(output.contains("--reader-content-width: 95%"))
+        #expect(output.contains("--reader-measure: 95%"))
         #expect(output.contains("readerImage"))
         #expect(output.contains("cursor: zoom-in"))
         #expect(output.localizedCaseInsensitiveContains("</head><body>正文</body></html>"))
+    }
+
+    @Test func 阅读器注入阅读进度与测量偏好() {
+        let output = ReaderContentStyle.applying(
+            to: "<html><head><title>文章</title></head><body>正文</body></html>",
+            font: .standard,
+            contentWidth: .normal
+        )
+
+        #expect(output.contains("readerProgress"))
+        #expect(output.contains("--reader-measure: 62ch"))
+        #expect(output.contains("max-width: var(--reader-measure)"))
+        #expect(output.contains("line-height: 1.8"))
+        #expect(output.contains("storing-ai-card"))
+    }
+
+    @Test func 正文宽度切换在舒适与宽松列宽下均生效() {
+        let html = "<html><head><title>文章</title></head><body>正文</body></html>"
+        let normalComfortable = ReaderContentStyle(
+            font: .standard,
+            contentWidth: .normal,
+            measure: .comfortable
+        )
+        let normalRelaxed = ReaderContentStyle(
+            font: .standard,
+            contentWidth: .normal,
+            measure: .relaxed
+        )
+        let wideComfortable = ReaderContentStyle(
+            font: .standard,
+            contentWidth: .wide,
+            measure: .comfortable
+        )
+        let wideRelaxed = ReaderContentStyle(
+            font: .standard,
+            contentWidth: .wide,
+            measure: .relaxed
+        )
+
+        #expect(normalComfortable.effectiveMeasure == "62ch")
+        #expect(normalComfortable.applying(to: html).contains("--reader-measure: 62ch"))
+        #expect(normalComfortable.dynamicJavaScript.contains("root.setProperty('--reader-measure', '62ch')"))
+
+        #expect(normalRelaxed.effectiveMeasure == "72ch")
+        #expect(normalRelaxed.applying(to: html).contains("--reader-measure: 72ch"))
+        #expect(normalRelaxed.dynamicJavaScript.contains("root.setProperty('--reader-measure', '72ch')"))
+
+        #expect(wideComfortable.effectiveMeasure == "95%")
+        #expect(wideComfortable.applying(to: html).contains("--reader-measure: 95%"))
+        #expect(wideComfortable.dynamicJavaScript.contains("root.setProperty('--reader-measure', '95%')"))
+
+        #expect(wideRelaxed.effectiveMeasure == "95%")
+        #expect(wideRelaxed.applying(to: html).contains("--reader-measure: 95%"))
+        #expect(wideRelaxed.dynamicJavaScript.contains("root.setProperty('--reader-measure', '95%')"))
+
+        #expect(normalComfortable.token != wideComfortable.token)
+        #expect(normalRelaxed.token != wideRelaxed.token)
+        #expect(wideRelaxed.effectiveMeasure != normalRelaxed.effectiveMeasure)
+    }
+
+    @Test func 自定义深度解析链接不会交给系统浏览器() {
+        let url = URL(string: "qiankunjie://deep-analysis")!
+        #expect(url.scheme == "qiankunjie")
+        #expect(url.host == "deep-analysis")
     }
 
     @Test func 阅读器兼容旧微信缓存并恢复内嵌图片顺序() {
@@ -44,8 +110,22 @@ struct ReaderWebViewCoordinatorTests {
         #expect(output.contains("setAttribute('data-storing-reader-theme', 'dark')"))
         #expect(output.contains("color-scheme: dark"))
         #expect(output.contains("html[data-storing-reader-theme=\"dark\"] body"))
-        #expect(output.contains("--reader-dark-background: #071A12"))
+        #expect(output.contains("--reader-dark-background: #0B1211"))
         #expect(output.contains("__storingReaderTheme"))
+    }
+
+    @Test func 星曜鎏金深色正文注入对应主题色板() {
+        let output = ReaderContentStyle.applying(
+            to: "<html><head><title>文章</title></head><body>正文</body></html>",
+            font: .standard,
+            contentWidth: .normal,
+            colorScheme: .dark,
+            themeStyle: .obsidianGold
+        )
+
+        #expect(output.contains("--reader-dark-background: #0C0F15"))
+        #expect(output.contains("--reader-dark-text: #F2F4F8"))
+        #expect(output.contains("--reader-dark-accent: #F5C469"))
     }
 
     @Test func 浅色外观不写入暗色主题属性() {

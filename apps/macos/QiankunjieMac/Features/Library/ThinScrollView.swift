@@ -29,6 +29,7 @@ private struct ThinScrollContent<Content: View>: View {
             }
             .scrollContentBackground(.hidden)
             .scrollIndicators(.hidden)
+            .scrollEdgeEffectHidden(true, for: .top)
             .contentMargins(.horizontal, 0, for: .scrollContent)
             .scrollPosition($scrollPosition)
             .onScrollGeometryChange(for: ScrollGeometry.self) { geometry in

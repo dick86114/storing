@@ -1,6 +1,30 @@
 import Foundation
 import QiankunjieCore
 
+enum CollectDiagnosticsStepStatus: Equatable, Sendable {
+    case success
+    case skipped
+    case failure
+}
+
+/// 抓取阶段时间线的一步。服务端把诊断轨迹写成
+/// `阶段名（14 ms）：结果`，这里解析成可直接渲染的卡片数据。
+struct CollectDiagnosticsStep: Identifiable, Equatable, Sendable {
+    let id: Int
+    let name: String
+    let durationMilliseconds: Double?
+    let outcome: String?
+    let status: CollectDiagnosticsStepStatus
+
+    var durationText: String? {
+        guard let durationMilliseconds else { return nil }
+        if durationMilliseconds < 1_000 {
+            return "\(Int(durationMilliseconds.rounded()))ms"
+        }
+        return String(format: "%.1fs", durationMilliseconds / 1_000)
+    }
+}
+
 struct CollectFailureDiagnostics {
     let job: CollectJob
 
@@ -32,7 +56,94 @@ struct CollectFailureDiagnostics {
     }
 
     var displayTitle: String {
-        nonempty(job.title).map(Self.redact) ?? displayURL ?? "采集任务"
+        nonempty(job.title).map { Self.redact($0).decodingHTMLEntities } ?? displayURL ?? "采集任务"
+    }
+
+    /// 失败诊断的时间线步骤。详情里的阶段/耗时行会被拆成卡片；
+    /// 无法解析的杂项仍作为一条记录展示，最后补一条总耗时。
+    var steps: [CollectDiagnosticsStep] {
+        var parsed = details.enumerated().map { index, line in
+            Self.step(from: line, id: index)
+        }
+        if parsed.isEmpty {
+            parsed = [
+                CollectDiagnosticsStep(
+                    id: 0,
+                    name: "采集失败",
+                    durationMilliseconds: nil,
+                    outcome: summary,
+                    status: .failure
+                ),
+            ]
+        }
+        if
+            let startedAt = job.startedAt,
+            let finishedAt = job.finishedAt,
+            finishedAt >= startedAt
+        {
+            parsed.append(
+                CollectDiagnosticsStep(
+                    id: parsed.count,
+                    name: "任务结束",
+                    durationMilliseconds: finishedAt.timeIntervalSince(startedAt) * 1_000,
+                    outcome: summary,
+                    status: .failure
+                )
+            )
+        }
+        return parsed
+    }
+
+    private static let stepPattern = try? NSRegularExpression(
+        pattern: #"^\s*(.+?)\s*[（(]\s*([\d.]+)\s*(ms|毫秒|s|秒)\s*[）)]\s*[：:]\s*(.*)$"#
+    )
+
+    static func step(from line: String, id: Int) -> CollectDiagnosticsStep {
+        let redacted = redact(line)
+        if
+            let match = stepPattern?.firstMatch(
+                in: redacted,
+                range: NSRange(redacted.startIndex..., in: redacted)
+            ),
+            let nameRange = Range(match.range(at: 1), in: redacted),
+            let valueRange = Range(match.range(at: 2), in: redacted),
+            let unitRange = Range(match.range(at: 3), in: redacted),
+            let outcomeRange = Range(match.range(at: 4), in: redacted),
+            let value = Double(redacted[valueRange])
+        {
+            let unit = redacted[unitRange].lowercased()
+            let milliseconds = unit == "s" || unit == "秒" ? value * 1_000 : value
+            let outcome = String(redacted[outcomeRange])
+            return CollectDiagnosticsStep(
+                id: id,
+                name: String(redacted[nameRange]),
+                durationMilliseconds: milliseconds,
+                outcome: outcome,
+                status: status(for: outcome)
+            )
+        }
+
+        return CollectDiagnosticsStep(
+            id: id,
+            name: "抓取记录",
+            durationMilliseconds: nil,
+            outcome: redacted,
+            status: status(for: redacted)
+        )
+    }
+
+    private static func status(for outcome: String) -> CollectDiagnosticsStepStatus {
+        if outcome.contains("已取得") || outcome.contains("成功") || outcome.contains("HTTP 2") {
+            return .success
+        }
+        let failureHints = [
+            "失败", "超时", "不可用", "缺少", "未取得", "未通过", "未返回",
+            "拒绝", "错误", "异常", "为空", "不足", "HTTP 4", "HTTP 5",
+        ]
+        if failureHints.contains(where: outcome.contains) {
+            return .failure
+        }
+        return .skipped
     }
 
     var suggestedFilename: String { "storing-collect-error-\(job.id).txt" }

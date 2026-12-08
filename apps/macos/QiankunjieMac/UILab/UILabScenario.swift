@@ -35,19 +35,48 @@ enum UILabAppearance: String, Sendable {
     }
 }
 
+/// UI Lab 专用的主题选择参数，便于分别截图两套主题。
+enum UILabTheme: String, Sendable {
+    case classicJade = "classic-jade"
+    case obsidianGold = "obsidian-gold"
+
+    var style: AppThemeStyle {
+        switch self {
+        case .classicJade: .classicJade
+        case .obsidianGold: .obsidianGold
+        }
+    }
+
+    static func commandLineStyle(arguments: [String] = CommandLine.arguments) -> AppThemeStyle {
+        guard
+            let index = arguments.firstIndex(of: "--ui-lab-theme"),
+            arguments.indices.contains(index + 1),
+            let theme = UILabTheme(rawValue: arguments[index + 1])
+        else {
+            return .classicJade
+        }
+        return theme.style
+    }
+}
+
 /// UI Lab 仅服务 Debug 视觉验收；Release 构建不包含这些类型和入口。
 enum UILabScenario: String, CaseIterable, Hashable, Identifiable, Sendable {
     case login
     case library
+    case deepAnalysisLibrary = "deep-analysis-library"
     case empty
     case loading
     case offline
     case reader
+    case readerWelcome = "reader-welcome"
     case deepAnalysisConfirmation = "deep-analysis-confirmation"
     case deepAnalysisReport = "deep-analysis-report"
+    case deepAnalysisWorkspace = "deep-analysis-workspace"
     case deepAnalysisInline = "deep-analysis-inline"
     case collect
+    case commandPalette = "command-palette"
     case tasks
+    case collectFailure = "collect-failure"
     case settings
     case aiSettings = "ai-settings"
     case update
@@ -64,15 +93,20 @@ enum UILabScenario: String, CaseIterable, Hashable, Identifiable, Sendable {
         switch self {
         case .login: "登录"
         case .library: "三栏资料库"
+        case .deepAnalysisLibrary: "深度解析栏目"
         case .empty: "空态"
         case .loading: "加载"
         case .offline: "离线"
         case .reader: "阅读器"
+        case .readerWelcome: "欢迎画布"
         case .deepAnalysisConfirmation: "深度报告确认"
         case .deepAnalysisReport: "深度报告预览"
+        case .deepAnalysisWorkspace: "三栏深度报告"
         case .deepAnalysisInline: "深度报告内嵌"
         case .collect: "快速采集"
+        case .commandPalette: "命令与搜索"
         case .tasks: "任务"
+        case .collectFailure: "采集失败诊断"
         case .settings: "设置"
         case .aiSettings: "AI 模型设置"
         case .update: "更新"
@@ -110,13 +144,27 @@ enum UILabScenario: String, CaseIterable, Hashable, Identifiable, Sendable {
 @MainActor
 struct UILabRootView: View {
     let scenario: UILabScenario
+    private let themeStyle: AppThemeStyle
     @State private var stateLibraryModel: LibraryModel?
     @State private var presentationMode: ArticleListPresentationMode = .compactList
     @State private var selectedCollectJobID: Int?
     @Environment(\.colorScheme) private var colorScheme
 
+    init(scenario: UILabScenario) {
+        self.scenario = scenario
+        self.themeStyle = UILabTheme.commandLineStyle()
+        _selectedCollectJobID = State(
+            initialValue: scenario == .collectFailure ? UILabFixtures.failedCollectJobID : nil
+        )
+    }
+
     var body: some View {
-        Group {
+        let resolvedColorScheme = UILabAppearance.commandLineColorScheme() ?? colorScheme
+        let palette = ResolvedThemePalette.resolve(
+            style: themeStyle,
+            colorScheme: resolvedColorScheme
+        )
+        let content = Group {
             switch scenario {
             case .login:
                 LoginView(
@@ -125,6 +173,11 @@ struct UILabRootView: View {
                 )
             case .library:
                 library
+            case .deepAnalysisLibrary:
+                library
+                    .onAppear {
+                        UILabFixtures.appModel.selectDestination(.deepAnalysis)
+                    }
             case .empty:
                 productionLibrary(.empty)
             case .loading:
@@ -132,7 +185,17 @@ struct UILabRootView: View {
             case .offline:
                 productionLibrary(.offline)
             case .reader:
-                reader
+                reader(networkClient: UILabFixtures.readerDeepAnalysisClient)
+            case .readerWelcome:
+                ReaderWelcomeView(
+                    pendingCount: 12,
+                    lastRead: UILabFixtures.readingActivity.lastRead,
+                    onOpenLastRead: { _ in },
+                    onCollect: {},
+                    onSearch: {},
+                    onCollectHistory: {},
+                    onOpenSettings: {}
+                )
             case .deepAnalysisConfirmation:
                 reader(showsDeepAnalysisConfirmation: true)
             case .deepAnalysisReport:
@@ -146,39 +209,83 @@ struct UILabRootView: View {
                     onRetry: {},
                     onDelete: {}
                 )
+            case .deepAnalysisWorkspace:
+                deepAnalysisWorkspace
             case .deepAnalysisInline:
                 reader(
                     networkClient: UILabFixtures.readerDeepAnalysisClient,
                     showsDeepAnalysisReport: true
                 )
             case .collect:
-                CollectQuickPopoverView(model: UILabFixtures.collectModel)
-            case .tasks:
+                QuickCollectCard(
+                    model: UILabFixtures.collectModel,
+                    authModel: UILabFixtures.authModel,
+                    readsSystemClipboard: false,
+                    initialURL: "https://mp.weixin.qq.com/s/uilab-collect"
+                )
+            case .commandPalette:
+                CommandPaletteOverlay(
+                    searchModel: UILabFixtures.paletteSearchModel,
+                    commands: [
+                        CommandPaletteCommand(
+                            id: "collect",
+                            title: "快速采集",
+                            subtitle: "粘贴链接收纳入戒",
+                            systemImage: "plus.rectangle.on.rectangle",
+                            shortcut: "⌥⌘S",
+                            action: {}
+                        ),
+                        CommandPaletteCommand(
+                            id: "theme",
+                            title: "切换主题",
+                            subtitle: "黛青墨玉 / 星曜鎏金",
+                            systemImage: "paintpalette",
+                            shortcut: nil,
+                            action: {}
+                        ),
+                        CommandPaletteCommand(
+                            id: "appearance",
+                            title: "切换深浅色",
+                            subtitle: "浅色 / 深色",
+                            systemImage: "circle.lefthalf.filled",
+                            shortcut: nil,
+                            action: {}
+                        ),
+                        CommandPaletteCommand(
+                            id: "focus",
+                            title: "专注模式",
+                            subtitle: "隐藏侧栏与列表",
+                            systemImage: "arrow.up.left.and.arrow.down.right",
+                            shortcut: "⌘\\",
+                            action: {}
+                        ),
+                        CommandPaletteCommand(
+                            id: "settings",
+                            title: "打开设置",
+                            subtitle: "外观、AI 与通用设置",
+                            systemImage: "gearshape",
+                            shortcut: "⌘,",
+                            action: {}
+                        ),
+                    ],
+                    initialQuery: "macOS",
+                    onSelectArticle: { _ in },
+                    onClose: {}
+                )
+            case .tasks, .collectFailure:
                 tasks
             case .settings:
-                SettingsGeneralView(
-                    model: UILabFixtures.appModel.settingsModel,
-                    shortcutSettings: UILabFixtures.appModel.shortcutSettings,
+                SettingsView(
+                    model: UILabFixtures.appModel,
                     menuBarController: nil,
-                    isAuthenticated: true,
                     onLogin: {},
-                    readerArticleCache: UILabFixtures.appModel.readerArticleCache,
-                    readerWebCache: UILabFixtures.appModel.readerWebCache,
-                    updateService: UILabFixtures.updateService,
-                    updateDefaults: UILabFixtures.preferences
+                    updateCheckRequestID: 0
                 )
             case .aiSettings:
                 AiSettingsView(previewModel: UILabFixtures.aiSettingsModel)
             case .update:
-                SettingsGeneralView(
-                    model: UILabFixtures.appModel.settingsModel,
-                    shortcutSettings: UILabFixtures.appModel.shortcutSettings,
-                    menuBarController: nil,
-                    isAuthenticated: true,
-                    onLogin: {},
+                UpdateAndAboutSettingsPanel(
                     updateCheckRequestID: 1,
-                    readerArticleCache: UILabFixtures.appModel.readerArticleCache,
-                    readerWebCache: UILabFixtures.appModel.readerWebCache,
                     updateService: UILabFixtures.updateService,
                     updateDefaults: UILabFixtures.preferences
                 )
@@ -209,11 +316,15 @@ struct UILabRootView: View {
                 CategoryManagementView(catalog: UILabFixtures.categoryCreateCancelCatalog)
             }
         }
-        .frame(minWidth: 960, minHeight: 620)
-        .background(QiankunjieColors.background(for: colorScheme))
-        .foregroundStyle(QiankunjieColors.onBackground(for: colorScheme))
-        .preferredColorScheme(UILabAppearance.commandLineColorScheme())
-        .navigationTitle("UI Lab · \(scenario.displayName)")
+
+        QiankunjieTheme(style: themeStyle, colorScheme: resolvedColorScheme) {
+            content
+                .frame(minWidth: 960, minHeight: 620)
+                .background(palette.canvasBackground)
+                .foregroundStyle(palette.inkPrimary)
+                .preferredColorScheme(UILabAppearance.commandLineColorScheme())
+                .navigationTitle("UI Lab · \(scenario.displayName)")
+        }
     }
 
     private var tasks: some View {
@@ -228,8 +339,15 @@ struct UILabRootView: View {
             )
         } reader: {
             if let selectedJob, selectedJob.status == "failed" {
-                CollectFailureDetailView(job: selectedJob) { selectedCollectJobID = nil }
-                    .id(selectedJob.id)
+                CollectFailureDetailView(
+                    job: selectedJob,
+                    isRetrying: model.mutatingJobIDs.contains(selectedJob.id),
+                    onRetry: {
+                        Task { await model.retry(jobID: selectedJob.id) }
+                    },
+                    onClose: { selectedCollectJobID = nil }
+                )
+                .id(selectedJob.id)
             } else {
                 ContentUnavailableView("请选择采集任务", systemImage: "clock")
             }
@@ -238,33 +356,60 @@ struct UILabRootView: View {
     }
 
     private var library: some View {
+        libraryWorkspace {
+            reader
+        }
+    }
+
+    private var deepAnalysisWorkspace: some View {
+        libraryWorkspace {
+            reader(
+                networkClient: UILabFixtures.readerDeepAnalysisClient,
+                showsDeepAnalysisReport: true
+            )
+        }
+    }
+
+    private func libraryWorkspace<Detail: View>(
+        @ViewBuilder detail: () -> Detail
+    ) -> some View {
         NavigationSplitView {
             SidebarView(
                 model: UILabFixtures.appModel,
                 destinationSelection: Binding(
                     get: { UILabFixtures.appModel.destination },
                     set: { UILabFixtures.appModel.selectDestination($0) }
-                )
+                ),
+                readingActivity: UILabFixtures.readingActivity
             )
-            .navigationSplitViewColumnWidth(min: 180, ideal: 220, max: 280)
+            .navigationSplitViewColumnWidth(min: 196, ideal: 220, max: 260)
         } content: {
             CompactArticleListView(
                 model: UILabFixtures.appModel.libraryModel,
                 categoryCatalog: UILabFixtures.categoryCatalog,
+                readingActivity: UILabFixtures.readingActivity,
                 selectedCategoryID: UILabFixtures.appModel.selectedCategoryID,
                 onSelectCategory: { UILabFixtures.appModel.selectCategory($0) },
                 selection: .constant(UILabFixtures.article.id),
-                presentationMode: $presentationMode
+                presentationMode: $presentationMode,
+                listTitle: UILabFixtures.appModel.destination == .deepAnalysis
+                    ? "深度解析"
+                    : UILabFixtures.appModel.destination.title,
+                contentFilter: UILabFixtures.appModel.destination == .deepAnalysis
+                    ? .deepAnalysis
+                    : .all
             )
             .task {
                 await UILabFixtures.libraryModel.load(reset: true)
             }
-            .navigationSplitViewColumnWidth(min: 280, ideal: 390, max: .infinity)
+            .navigationSplitViewColumnWidth(min: 300, ideal: 360, max: 460)
         } detail: {
-            reader
+            detail()
         }
         .navigationSplitViewStyle(.balanced)
         .task {
+            UILabFixtures.appModel.collectModel.prepareUser(userID: UILabFixtures.user.id)
+            await UILabFixtures.appModel.collectModel.refreshJobs()
             await UILabFixtures.categoryCatalog.load()
         }
     }
@@ -296,6 +441,9 @@ struct UILabRootView: View {
                 articleCache: UILabFixtures.appModel.readerArticleCache,
                 webCache: UILabFixtures.appModel.readerWebCache,
                 networkClient: networkClient,
+                readingActivity: UILabFixtures.readingActivity,
+                breadcrumbTitle: "收件箱",
+                inboxCount: 12,
                 onClose: {},
                 onLibraryDidChange: {},
                 showsDeepAnalysisConfirmationOnAppear: showsDeepAnalysisConfirmation,
@@ -309,6 +457,7 @@ struct UILabRootView: View {
                 CompactArticleListView(
                     model: model,
                     categoryCatalog: UILabFixtures.categoryCatalog,
+                    readingActivity: UILabFixtures.readingActivity,
                     selectedCategoryID: nil,
                     onSelectCategory: { _ in },
                     selection: .constant(nil),
@@ -319,6 +468,7 @@ struct UILabRootView: View {
                 CompactArticleListView(
                     model: model,
                     categoryCatalog: UILabFixtures.categoryCatalog,
+                    readingActivity: UILabFixtures.readingActivity,
                     selectedCategoryID: nil,
                     onSelectCategory: { _ in },
                     selection: .constant(nil),
@@ -339,7 +489,7 @@ struct UILabRootView: View {
 @MainActor
 private struct UILabCategoryPickerScene: View {
     @State private var model: CategoryPickerModel
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.qiankunjiePalette) private var palette
 
     init() {
         _model = State(initialValue: CategoryPickerModel(
@@ -363,7 +513,7 @@ private struct UILabCategoryPickerScene: View {
             onDismiss: {}
         )
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(QiankunjieColors.surfaceVariant(for: colorScheme))
+        .background(palette.listBackground)
     }
 
     /// 固定场景用不同分类触发成功与部分成功，便于人工检查完整文案和布局。

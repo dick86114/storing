@@ -1,4 +1,5 @@
 import QiankunjieAuth
+import QiankunjieDesignSystem
 import AppKit
 import SwiftUI
 
@@ -14,7 +15,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        AppInteractionCoordinator.shared.start()
         NotificationCenter.default.addObserver(
             self,
             selector: #selector(windowWillClose(_:)),
@@ -24,7 +24,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        AppInteractionCoordinator.shared.stop()
         NotificationCenter.default.removeObserver(self)
     }
 
@@ -83,12 +82,21 @@ struct QiankunjieMacApp: App {
     var body: some Scene {
         Window(QiankunjieMacMetadata.displayName, id: "main") {
             mainContent
-                // 标题由根视图内容列的工具栏项提供，这里不再设置 navigationTitle。
         }
+        .windowStyle(.hiddenTitleBar)
+        .defaultSize(
+            width: MainWindowMetrics.defaultSize.width,
+            height: MainWindowMetrics.defaultSize.height
+        )
 
         Window("关于 \(QiankunjieMacMetadata.displayName)", id: "about") {
-            AboutView()
-                .preferredColorScheme(model?.settingsModel.resolvedColorScheme)
+            QiankunjieTheme(
+                style: model?.settingsModel.themeStyle ?? .classicJade,
+                colorScheme: model?.settingsModel.resolvedColorScheme
+            ) {
+                AboutView()
+                    .preferredColorScheme(model?.settingsModel.resolvedColorScheme)
+            }
         }
         .windowResizability(.contentSize)
         .defaultPosition(.center)
@@ -106,7 +114,7 @@ struct QiankunjieMacApp: App {
                 Button("设置") {
                     menuBarController?.performOpenSettings()
                 }
-                .keyboardShortcut(",", modifiers: .command)
+                .keyboardShortcut(settingsShortcut)
             }
 
             CommandGroup(after: .appSettings) {
@@ -115,12 +123,57 @@ struct QiankunjieMacApp: App {
                 }
 
                 Button("退出登录") {
-                    guard let model else { return }
-                    Task {
-                        await model.settingsModel.logout()
-                    }
+                    model?.settingsModel.requestLogout()
                 }
                 .disabled(model?.user == nil)
+            }
+
+            CommandMenu("阅读") {
+                Button("命令面板…") {
+                    model?.openSearch()
+                }
+                .keyboardShortcut(commandPaletteShortcut)
+                .disabled(model == nil)
+
+                Button("快速采集（⌥⌘S）") {
+                    menuBarController?.presentCollectPanel()
+                }
+                .disabled(menuBarController == nil)
+
+                Button("专注阅读") {
+                    model?.toggleFocusMode()
+                }
+                .keyboardShortcut(focusModeShortcut)
+                .disabled(model?.selectedArticleID == nil)
+
+                Divider()
+
+                Button("上一篇文章（K）") {
+                    model?.selectAdjacentArticle(offset: -1)
+                }
+                .disabled(model?.selectedArticleID == nil)
+
+                Button("下一篇文章（J）") {
+                    model?.selectAdjacentArticle(offset: 1)
+                }
+                .disabled(model?.selectedArticleID == nil)
+
+                Divider()
+
+                Button("收藏文章（S）") {
+                    NotificationCenter.default.post(name: .qiankunjieToggleFavorite, object: nil)
+                }
+                .disabled(model?.selectedArticleID == nil)
+
+                Button("归档文章（E）") {
+                    NotificationCenter.default.post(name: .qiankunjieArchiveArticle, object: nil)
+                }
+                .disabled(model?.selectedArticleID == nil)
+
+                Button("重新抓取正文（R）") {
+                    NotificationCenter.default.post(name: .qiankunjieRefetchArticle, object: nil)
+                }
+                .disabled(model?.selectedArticleID == nil)
             }
         }
     }
@@ -138,6 +191,23 @@ struct QiankunjieMacApp: App {
             productionContent(model: model)
         }
         #endif
+    }
+
+    /// 快捷键总开关关闭时不给菜单项注册键位，系统标准编辑快捷键不受影响。
+    private var shortcutSettingsEnabled: Bool {
+        model?.shortcutSettings.isEnabled ?? true
+    }
+
+    private var commandPaletteShortcut: KeyboardShortcut? {
+        shortcutSettingsEnabled ? KeyboardShortcut("k", modifiers: .command) : nil
+    }
+
+    private var focusModeShortcut: KeyboardShortcut? {
+        shortcutSettingsEnabled ? KeyboardShortcut("\\", modifiers: .command) : nil
+    }
+
+    private var settingsShortcut: KeyboardShortcut? {
+        shortcutSettingsEnabled ? KeyboardShortcut(",", modifiers: .command) : nil
     }
 
     private func productionContent(model: AppModel) -> some View {

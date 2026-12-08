@@ -496,37 +496,37 @@ private struct AiMetricCard: View {
     let value: String
     let detail: String
     let systemImage: String
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.qiankunjiePalette) private var palette
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 7) {
                 Image(systemName: systemImage)
-                    .foregroundStyle(QiankunjieColors.accent(for: colorScheme))
+                    .foregroundStyle(palette.accentGold)
                 Text(title)
                     .qiankunjieFont(.labelMedium)
-                    .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                    .foregroundStyle(palette.inkSecondary)
             }
 
             Text(value)
                 .qiankunjieFont(.headlineSmall)
-                .foregroundStyle(QiankunjieColors.onSurface(for: colorScheme))
+                .foregroundStyle(palette.inkPrimary)
                 .monospacedDigit()
 
             Text(detail)
                 .qiankunjieFont(.labelMedium)
-                .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                .foregroundStyle(palette.inkSecondary)
                 .lineLimit(1)
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            QiankunjieColors.surfaceVariant(for: colorScheme).opacity(0.44),
-            in: RoundedRectangle(cornerRadius: 10)
+            palette.listBackground.opacity(0.44),
+            in: RoundedRectangle(cornerRadius: QiankunjieRadius.card)
         )
         .overlay {
-            RoundedRectangle(cornerRadius: 10)
-                .strokeBorder(QiankunjieColors.outline(for: colorScheme))
+            RoundedRectangle(cornerRadius: QiankunjieRadius.card)
+                .strokeBorder(palette.hairlineStrong)
         }
     }
 }
@@ -535,6 +535,7 @@ private struct AiMessageBanner: View {
     let text: String
     let isError: Bool
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.qiankunjiePalette) private var palette
 
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
@@ -545,7 +546,7 @@ private struct AiMessageBanner: View {
                 .foregroundStyle(
                     isError
                         ? errorColor
-                        : QiankunjieColors.onSurfaceVariant(for: colorScheme)
+                        : palette.inkSecondary
                 )
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
@@ -553,16 +554,16 @@ private struct AiMessageBanner: View {
         .padding(10)
         .background(
             (isError ? errorColor : successColor).opacity(colorScheme == .dark ? 0.12 : 0.08),
-            in: RoundedRectangle(cornerRadius: 9)
+            in: RoundedRectangle(cornerRadius: QiankunjieRadius.control)
         )
         .overlay {
-            RoundedRectangle(cornerRadius: 9)
+            RoundedRectangle(cornerRadius: QiankunjieRadius.control)
                 .strokeBorder((isError ? errorColor : successColor).opacity(0.28))
         }
     }
 
     private var errorColor: Color {
-        colorScheme == .dark ? QiankunjieColors.darkError : QiankunjieColors.lightError
+        palette.semanticError
     }
 
     private var successColor: Color {
@@ -594,6 +595,7 @@ struct AiSettingsView: View {
     @State private var modelSearch = ""
     private let loadsInitialData: Bool
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.qiankunjiePalette) private var palette
 
     init(repository: AuthRepository) {
         _model = State(initialValue: AiSettingsModel(repository: repository))
@@ -691,7 +693,7 @@ struct AiSettingsView: View {
 
             SettingsRow(title: "自动触发", subtitle: "归档文章时自动生成 AI 摘要、标签，并按需分类。") {
                 Toggle("自动触发", isOn: $model.autoTriggerOnArchive)
-                    .toggleStyle(.switch)
+                    .toggleStyle(QiankunjieSwitchToggleStyle())
                     .labelsHidden()
             }
 
@@ -757,11 +759,11 @@ struct AiSettingsView: View {
                 if let savedKeyText {
                     Label(savedKeyText, systemImage: "checkmark.shield")
                         .qiankunjieFont(.labelMedium)
-                        .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                        .foregroundStyle(palette.inkSecondary)
                         .padding(.horizontal, 9)
                         .padding(.vertical, 6)
                         .background(
-                            QiankunjieColors.surfaceVariant(for: colorScheme).opacity(0.62),
+                            palette.listBackground.opacity(0.62),
                             in: Capsule()
                         )
                         .fixedSize()
@@ -807,7 +809,7 @@ struct AiSettingsView: View {
                 if !model.hasAvailableAPIKey {
                     Text("填写 API Key 后可获取模型清单。")
                         .qiankunjieFont(.labelMedium)
-                        .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                        .foregroundStyle(palette.inkSecondary)
                 }
 
                 if model.isDiscovering {
@@ -815,7 +817,7 @@ struct AiSettingsView: View {
                         ProgressView().controlSize(.small)
                         Text("正在读取模型服务返回的清单…")
                             .qiankunjieFont(.labelMedium)
-                            .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                            .foregroundStyle(palette.inkSecondary)
                     }
                     .padding(.vertical, 4)
                 }
@@ -831,7 +833,7 @@ struct AiSettingsView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass")
-                    .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                    .foregroundStyle(palette.inkSecondary)
 
                 TextField("筛选模型", text: $modelSearch)
                     .textFieldStyle(.plain)
@@ -843,26 +845,26 @@ struct AiSettingsView: View {
                         Image(systemName: "xmark.circle.fill")
                     }
                     .buttonStyle(QiankunjiePlainButtonStyle())
-                    .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                    .foregroundStyle(palette.inkSecondary)
                     .help("清除筛选")
                 }
 
                 Text("\(filteredModels.count) / \(model.models.count)")
                     .qiankunjieFont(.labelMedium)
-                    .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                    .foregroundStyle(palette.inkSecondary)
                     .monospacedDigit()
             }
             .padding(.horizontal, 9)
             .padding(.vertical, 7)
             .background(
-                QiankunjieColors.surfaceVariant(for: colorScheme).opacity(0.5),
-                in: RoundedRectangle(cornerRadius: 8)
+                palette.listBackground.opacity(0.5),
+                in: RoundedRectangle(cornerRadius: QiankunjieRadius.control)
             )
 
             if filteredModels.isEmpty {
                 Text("没有匹配的模型，可直接在上方手动输入。")
                     .qiankunjieFont(.labelMedium)
-                    .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                    .foregroundStyle(palette.inkSecondary)
                     .padding(.vertical, 10)
                     .frame(maxWidth: .infinity)
             } else {
@@ -878,12 +880,12 @@ struct AiSettingsView: View {
         }
         .padding(10)
         .background(
-            QiankunjieColors.surfaceVariant(for: colorScheme).opacity(0.26),
-            in: RoundedRectangle(cornerRadius: 10)
+            palette.listBackground.opacity(0.26),
+            in: RoundedRectangle(cornerRadius: QiankunjieRadius.card)
         )
         .overlay {
-            RoundedRectangle(cornerRadius: 10)
-                .strokeBorder(QiankunjieColors.outline(for: colorScheme))
+            RoundedRectangle(cornerRadius: QiankunjieRadius.card)
+                .strokeBorder(palette.hairlineStrong)
         }
     }
 
@@ -897,20 +899,20 @@ struct AiSettingsView: View {
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                     .foregroundStyle(
                         isSelected
-                            ? QiankunjieColors.accent(for: colorScheme)
-                            : QiankunjieColors.onSurfaceVariant(for: colorScheme)
+                            ? palette.accentGold
+                            : palette.inkSecondary
                     )
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(option.name ?? option.id)
                         .qiankunjieFont(.bodyMedium)
-                        .foregroundStyle(QiankunjieColors.onSurface(for: colorScheme))
+                        .foregroundStyle(palette.inkPrimary)
                         .lineLimit(1)
 
                     if let name = option.name, name != option.id {
                         Text(option.id)
                             .qiankunjieFont(.labelMedium)
-                            .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                            .foregroundStyle(palette.inkSecondary)
                             .lineLimit(1)
                     }
                 }
@@ -920,7 +922,7 @@ struct AiSettingsView: View {
                 if isSelected {
                     Text("已选择")
                         .qiankunjieFont(.labelMedium)
-                        .foregroundStyle(QiankunjieColors.accent(for: colorScheme))
+                        .foregroundStyle(palette.accentGold)
                 }
             }
             .padding(.horizontal, 10)
@@ -928,16 +930,16 @@ struct AiSettingsView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
                 isSelected
-                    ? QiankunjieColors.accent(for: colorScheme).opacity(0.11)
-                    : QiankunjieColors.surface(for: colorScheme),
-                in: RoundedRectangle(cornerRadius: 8)
+                    ? palette.accentGold.opacity(0.11)
+                    : palette.elevatedSurface,
+                in: RoundedRectangle(cornerRadius: QiankunjieRadius.control)
             )
             .overlay {
-                RoundedRectangle(cornerRadius: 8)
+                RoundedRectangle(cornerRadius: QiankunjieRadius.control)
                     .strokeBorder(
                         isSelected
-                            ? QiankunjieColors.accent(for: colorScheme).opacity(0.45)
-                            : QiankunjieColors.outline(for: colorScheme)
+                            ? palette.accentGold.opacity(0.45)
+                            : palette.hairlineStrong
                     )
             }
             .contentShape(Rectangle())
@@ -959,7 +961,7 @@ struct AiSettingsView: View {
                     ProgressView().controlSize(.small)
                     Text("正在统计任务数据…")
                         .qiankunjieFont(.labelMedium)
-                        .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                        .foregroundStyle(palette.inkSecondary)
                 }
                 .frame(maxWidth: .infinity, minHeight: 110)
             } else {
@@ -1038,11 +1040,11 @@ struct AiSettingsView: View {
                 VStack(spacing: 2) {
                     Text(successRateText(usage))
                         .qiankunjieFont(.headlineSmall)
-                        .foregroundStyle(QiankunjieColors.onSurface(for: colorScheme))
+                        .foregroundStyle(palette.inkPrimary)
                         .monospacedDigit()
                     Text("成功率")
                         .qiankunjieFont(.labelMedium)
-                        .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                        .foregroundStyle(palette.inkSecondary)
                 }
             }
 
@@ -1054,11 +1056,11 @@ struct AiSettingsView: View {
                             .frame(width: 8, height: 8)
                         Text(slice.label)
                             .qiankunjieFont(.labelMedium)
-                            .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                            .foregroundStyle(palette.inkSecondary)
                         Spacer(minLength: 8)
                         Text(slice.count.formatted())
                             .qiankunjieFont(.labelMedium)
-                            .foregroundStyle(QiankunjieColors.onSurface(for: colorScheme))
+                            .foregroundStyle(palette.inkPrimary)
                             .monospacedDigit()
                     }
                 }
@@ -1083,7 +1085,7 @@ struct AiSettingsView: View {
                     .annotation(position: .trailing, alignment: .leading) {
                         Text(item.jobs.formatted())
                             .qiankunjieFont(.labelMedium)
-                            .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                            .foregroundStyle(palette.inkSecondary)
                             .monospacedDigit()
                     }
                 }
@@ -1091,7 +1093,7 @@ struct AiSettingsView: View {
                 .chartYAxis {
                     AxisMarks { _ in
                         AxisValueLabel()
-                            .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                            .foregroundStyle(palette.inkSecondary)
                     }
                 }
                 .frame(height: max(132, CGFloat(usage.byType.count) * 42))
@@ -1113,8 +1115,8 @@ struct AiSettingsView: View {
                     .foregroundStyle(
                         LinearGradient(
                             colors: [
-                                QiankunjieColors.accent(for: colorScheme).opacity(0.24),
-                                QiankunjieColors.accent(for: colorScheme).opacity(0.02),
+                                palette.accentGold.opacity(0.24),
+                                palette.accentGold.opacity(0.02),
                             ],
                             startPoint: .top,
                             endPoint: .bottom
@@ -1126,7 +1128,7 @@ struct AiSettingsView: View {
                         x: .value("日期", shortChartDate(item.date)),
                         y: .value("任务数", item.jobs)
                     )
-                    .foregroundStyle(QiankunjieColors.accent(for: colorScheme))
+                    .foregroundStyle(palette.accentGold)
                     .lineStyle(StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
                     .interpolationMethod(.catmullRom)
 
@@ -1134,23 +1136,23 @@ struct AiSettingsView: View {
                         x: .value("日期", shortChartDate(item.date)),
                         y: .value("任务数", item.jobs)
                     )
-                    .foregroundStyle(QiankunjieColors.accent(for: colorScheme))
+                    .foregroundStyle(palette.accentGold)
                     .symbolSize(24)
                 }
                 .chartXAxis {
                     AxisMarks(values: .automatic(desiredCount: 5)) { _ in
                         AxisGridLine()
-                            .foregroundStyle(QiankunjieColors.outline(for: colorScheme).opacity(0.5))
+                            .foregroundStyle(palette.hairlineStrong.opacity(0.5))
                         AxisValueLabel()
-                            .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                            .foregroundStyle(palette.inkSecondary)
                     }
                 }
                 .chartYAxis {
                     AxisMarks { _ in
                         AxisGridLine()
-                            .foregroundStyle(QiankunjieColors.outline(for: colorScheme).opacity(0.55))
+                            .foregroundStyle(palette.hairlineStrong.opacity(0.55))
                         AxisValueLabel()
-                            .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                            .foregroundStyle(palette.inkSecondary)
                     }
                 }
                 .frame(height: 190)
@@ -1167,10 +1169,10 @@ struct AiSettingsView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .qiankunjieFont(.labelLarge)
-                    .foregroundStyle(QiankunjieColors.onSurface(for: colorScheme))
+                    .foregroundStyle(palette.inkPrimary)
                 Text(subtitle)
                     .qiankunjieFont(.labelMedium)
-                    .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                    .foregroundStyle(palette.inkSecondary)
             }
 
             content()
@@ -1178,12 +1180,12 @@ struct AiSettingsView: View {
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            QiankunjieColors.surfaceVariant(for: colorScheme).opacity(0.24),
-            in: RoundedRectangle(cornerRadius: 10)
+            palette.listBackground.opacity(0.24),
+            in: RoundedRectangle(cornerRadius: QiankunjieRadius.card)
         )
         .overlay {
-            RoundedRectangle(cornerRadius: 10)
-                .strokeBorder(QiankunjieColors.outline(for: colorScheme))
+            RoundedRectangle(cornerRadius: QiankunjieRadius.card)
+                .strokeBorder(palette.hairlineStrong)
         }
     }
 
@@ -1220,7 +1222,7 @@ struct AiSettingsView: View {
                     ProgressView().controlSize(.small)
                     Text("正在加载任务记录…")
                         .qiankunjieFont(.labelMedium)
-                        .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                        .foregroundStyle(palette.inkSecondary)
                 }
                 .frame(maxWidth: .infinity, minHeight: 120)
             } else if model.jobs.isEmpty {
@@ -1248,14 +1250,14 @@ struct AiSettingsView: View {
                 max(Self.jobTableMinimumWidth, length)
             }
             .background(
-                QiankunjieColors.surface(for: colorScheme),
-                in: RoundedRectangle(cornerRadius: 10)
+                palette.elevatedSurface,
+                in: RoundedRectangle(cornerRadius: QiankunjieRadius.card)
             )
             .overlay {
-                RoundedRectangle(cornerRadius: 10)
-                    .strokeBorder(QiankunjieColors.outline(for: colorScheme))
+                RoundedRectangle(cornerRadius: QiankunjieRadius.card)
+                    .strokeBorder(palette.hairlineStrong)
             }
-            .clipShape(RoundedRectangle(cornerRadius: 10))
+            .clipShape(RoundedRectangle(cornerRadius: QiankunjieRadius.card))
         }
     }
 
@@ -1273,7 +1275,7 @@ struct AiSettingsView: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 9)
-        .background(QiankunjieColors.surfaceVariant(for: colorScheme).opacity(0.54))
+        .background(palette.listBackground.opacity(0.54))
     }
 
     private func jobTableRow(_ job: AiJobSummary, index: Int) -> some View {
@@ -1281,7 +1283,7 @@ struct AiSettingsView: View {
             HStack(alignment: .top, spacing: 8) {
                 Text(compactDisplayDate(job.createdAt))
                     .qiankunjieFont(.labelMedium)
-                    .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                    .foregroundStyle(palette.inkSecondary)
                     .monospacedDigit()
                     .frame(width: 94, alignment: .leading)
                     .help(displayDate(job.createdAt))
@@ -1291,44 +1293,44 @@ struct AiSettingsView: View {
 
                 Text(callTypeName(job.callType))
                     .qiankunjieFont(.labelMedium)
-                    .foregroundStyle(QiankunjieColors.onSurface(for: colorScheme))
+                    .foregroundStyle(palette.inkPrimary)
                     .lineLimit(1)
                     .frame(width: 104, alignment: .leading)
 
                 Text(triggerName(job.triggerType))
                     .qiankunjieFont(.labelMedium)
-                    .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                    .foregroundStyle(palette.inkSecondary)
                     .frame(width: 56, alignment: .leading)
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(articleTitle(job))
                         .qiankunjieFont(.labelMedium)
-                        .foregroundStyle(QiankunjieColors.onSurface(for: colorScheme))
+                        .foregroundStyle(palette.inkPrimary)
                         .lineLimit(2)
                     Text("#\(job.articleId)")
                         .qiankunjieFont(.labelMedium)
-                        .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                        .foregroundStyle(palette.inkSecondary)
                         .monospacedDigit()
                 }
                 .frame(minWidth: 140, maxWidth: .infinity, alignment: .leading)
 
                 Text(job.model)
                     .qiankunjieFont(.labelMedium)
-                    .foregroundStyle(QiankunjieColors.onSurface(for: colorScheme))
+                    .foregroundStyle(palette.inkPrimary)
                     .lineLimit(2)
                     .frame(width: 96, alignment: .leading)
                     .help("\(job.provider) · \(job.model)")
 
                 Text(job.totalTokens?.formatted() ?? "—")
                     .qiankunjieFont(.labelMedium)
-                    .foregroundStyle(QiankunjieColors.onSurface(for: colorScheme))
+                    .foregroundStyle(palette.inkPrimary)
                     .monospacedDigit()
                     .frame(width: 62, alignment: .leading)
                     .help(tokenDetail(job))
 
                 Text(job.durationMs.map(formatMilliseconds) ?? "—")
                     .qiankunjieFont(.labelMedium)
-                    .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                    .foregroundStyle(palette.inkSecondary)
                     .monospacedDigit()
                     .frame(width: 58, alignment: .leading)
 
@@ -1363,11 +1365,7 @@ struct AiSettingsView: View {
                     Spacer(minLength: 0)
                 }
                 .qiankunjieFont(.labelMedium)
-                .foregroundStyle(
-                    colorScheme == .dark
-                        ? QiankunjieColors.darkError
-                        : QiankunjieColors.lightError
-                )
+                .foregroundStyle(palette.semanticError)
                 .padding(.leading, 108)
                 .padding(.trailing, 10)
                 .padding(.bottom, 9)
@@ -1375,7 +1373,7 @@ struct AiSettingsView: View {
         }
         .background(
             index.isMultiple(of: 2)
-                ? QiankunjieColors.surfaceVariant(for: colorScheme).opacity(0.18)
+                ? palette.listBackground.opacity(0.18)
                 : Color.clear
         )
     }
@@ -1384,7 +1382,7 @@ struct AiSettingsView: View {
         HStack(spacing: 10) {
             Text("共 \(model.totalJobs) 条 · 第 \(model.currentPage) / \(model.totalPages) 页")
                 .qiankunjieFont(.labelMedium)
-                .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                .foregroundStyle(palette.inkSecondary)
                 .monospacedDigit()
 
             Spacer(minLength: 12)
@@ -1413,14 +1411,14 @@ struct AiSettingsView: View {
     private func headerCell(_ title: String, width: CGFloat) -> some View {
         Text(title)
             .qiankunjieFont(.labelMedium)
-            .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+            .foregroundStyle(palette.inkSecondary)
             .frame(width: width, alignment: .leading)
     }
 
     private func headerCell(_ title: String, minWidth: CGFloat) -> some View {
         Text(title)
             .qiankunjieFont(.labelMedium)
-            .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+            .foregroundStyle(palette.inkSecondary)
             .frame(minWidth: minWidth, maxWidth: minWidth, alignment: .leading)
     }
 
@@ -1439,11 +1437,11 @@ struct AiSettingsView: View {
     private func emptyMessage(_ text: String) -> some View {
         Text(text)
             .qiankunjieFont(.labelMedium)
-            .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+            .foregroundStyle(palette.inkSecondary)
             .frame(maxWidth: .infinity, minHeight: 110)
             .background(
-                QiankunjieColors.surfaceVariant(for: colorScheme).opacity(0.2),
-                in: RoundedRectangle(cornerRadius: 9)
+                palette.listBackground.opacity(0.2),
+                in: RoundedRectangle(cornerRadius: QiankunjieRadius.control)
             )
     }
 
@@ -1484,9 +1482,7 @@ struct AiSettingsView: View {
                 id: "failed",
                 label: "失败",
                 count: usage.failedJobs,
-                color: colorScheme == .dark
-                    ? QiankunjieColors.darkError
-                    : QiankunjieColors.lightError
+                color: palette.semanticError
             ),
             AiStatusSlice(
                 id: "pending",
@@ -1504,7 +1500,7 @@ struct AiSettingsView: View {
         case "mcp_summary":
             Color(hex: colorScheme == .dark ? 0xD9B85C : 0xB5812E)
         default:
-            QiankunjieColors.accent(for: colorScheme)
+            palette.accentGold
         }
     }
 
@@ -1513,11 +1509,11 @@ struct AiSettingsView: View {
         case "succeeded":
             Color(hex: colorScheme == .dark ? 0x78C89A : 0x3F8C63)
         case "failed":
-            colorScheme == .dark ? QiankunjieColors.darkError : QiankunjieColors.lightError
+            palette.semanticError
         case "running":
             Color(hex: colorScheme == .dark ? 0xD9B85C : 0xB5812E)
         default:
-            QiankunjieColors.onSurfaceVariant(for: colorScheme)
+            palette.inkSecondary
         }
     }
 

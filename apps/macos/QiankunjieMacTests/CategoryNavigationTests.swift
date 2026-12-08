@@ -66,6 +66,30 @@ struct CategoryNavigationTests {
         #expect(model.libraryModel.view == .favorites)
     }
 
+    @Test func 非归档栏目下分类项不保持选中高亮() {
+        #expect(
+            SidebarArchiveCategoryGroup.isCategorySelected(
+                21,
+                destination: .archive,
+                selectedCategoryID: 21
+            )
+        )
+        #expect(
+            !SidebarArchiveCategoryGroup.isCategorySelected(
+                21,
+                destination: .inbox,
+                selectedCategoryID: 21
+            )
+        )
+        #expect(
+            !SidebarArchiveCategoryGroup.isCategorySelected(
+                21,
+                destination: .archive,
+                selectedCategoryID: 99
+            )
+        )
+    }
+
     @Test func 分类中提交和清除搜索会同步清空分类筛选() async {
         let 分类目录 = 创建分类目录(列表响应: [
             CategoriesResponse(

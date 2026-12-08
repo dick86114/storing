@@ -1,4 +1,5 @@
 import CoreGraphics
+import QiankunjieDesignSystem
 
 enum ArticleListPresentationMode: String, CaseIterable, Identifiable, Sendable {
     case compactList
@@ -22,21 +23,30 @@ enum ArticleListPresentationMode: String, CaseIterable, Identifiable, Sendable {
 }
 
 struct CompactArticleListLayoutMetrics: Equatable, Sendable {
+    /// 无摘要行 78pt；单行摘要行 94pt，摘要收紧为单行后整体更紧凑。
     let rowHeight: CGFloat
     let rowCoverSize: CGFloat
+    let rowCoverCornerRadius: CGFloat
     let rowCoverAspectRatio: CGFloat
     let cardCoverAspectRatio: CGFloat
 
     init() {
-        self.rowHeight = 132
-        // 左右布局用内嵌方形封面，卡片视图保留微信公众号头条封面比例。
-        self.rowCoverSize = 104
+        self.rowHeight = 78
+        // 左右布局用 56pt 小封面，卡片视图保留微信公众号头条封面比例。
+        self.rowCoverSize = 56
+        self.rowCoverCornerRadius = QiankunjieRadius.thumbnail
         self.rowCoverAspectRatio = 1
         self.cardCoverAspectRatio = 2.35
     }
 
+    /// 摘要改为单行后，有摘要行收紧到 94pt；无摘要行维持 78pt。
+    func rowMinHeight(hasSummary: Bool) -> CGFloat {
+        hasSummary ? 94 : rowHeight
+    }
+
+    /// 列表与卡片最多展示 2 个精选标签，避免胶囊与描边堆砌。
     func visibleTags(_ tags: [String]) -> [CompactArticleTagDisplay] {
-        tags.map { tag in
+        tags.prefix(2).map { tag in
             CompactArticleTagDisplay(
                 id: tag,
                 text: tag

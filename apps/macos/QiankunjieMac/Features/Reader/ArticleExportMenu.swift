@@ -1,4 +1,5 @@
 import AppKit
+import QiankunjieDesignSystem
 import QiankunjieReader
 import SwiftUI
 import UniformTypeIdentifiers
@@ -80,20 +81,25 @@ struct ArticleExportAlert: Identifiable {
     }
 }
 
+/// 纯菜单内容：只包含菜单项与回调，不持有弹窗状态。
+///
+/// macOS 会把 `Menu` 内容桥接成 `NSMenu`，子菜单里挂载 `.alert`/`.sheet`
+/// 或带状态的按钮样式会让二级菜单在跟踪期间被重建而无法点击。
+/// 导出结果弹窗由 `ReaderPaneView` 统一承载。
 struct ArticleExportMenu: View {
     let article: ReaderArticle
-    @State private var alert: ArticleExportAlert?
-    @State private var obsidianDraft: ObsidianExportDraft?
-    @State private var isExporting = false
-
-    private let notificationService = ArticleExportNotificationService()
+    /// 作为「更多」菜单里的子菜单时必须带文字，否则菜单行只剩一个图标。
+    var showsTitleInMenu = false
+    var isExporting = false
+    var onSelectAction: (ArticleExportAction) -> Void = { _ in }
+    var onSelectObsidian: () -> Void = {}
 
     var body: some View {
         Menu {
             Section("文件") {
                 ForEach([ArticleExportAction.markdown, .html, .pdf, .word, .plainText, .epub]) { action in
                     Button {
-                        perform(action)
+                        onSelectAction(action)
                     } label: {
                         Label(action.title, systemImage: action.systemImage)
                     }
@@ -102,7 +108,7 @@ struct ArticleExportMenu: View {
 
             Section("笔记") {
                 Button {
-                    prepareObsidianExport()
+                    onSelectObsidian()
                 } label: {
                     Label(ArticleExportAction.obsidian.title, systemImage: ArticleExportAction.obsidian.systemImage)
                 }
@@ -110,107 +116,32 @@ struct ArticleExportMenu: View {
 
             Section("复制") {
                 Button {
-                    perform(.copyMarkdown)
+                    onSelectAction(.copyMarkdown)
                 } label: {
                     Label(ArticleExportAction.copyMarkdown.title, systemImage: ArticleExportAction.copyMarkdown.systemImage)
                 }
                 Button {
-                    perform(.copyPlainText)
+                    onSelectAction(.copyPlainText)
                 } label: {
                     Label(ArticleExportAction.copyPlainText.title, systemImage: ArticleExportAction.copyPlainText.systemImage)
                 }
             }
         } label: {
-            if isExporting {
+            if showsTitleInMenu {
+                Label("导出文章", systemImage: "square.and.arrow.up")
+            } else if isExporting {
                 ProgressView()
                     .controlSize(.small)
             } else {
                 Image(systemName: "square.and.arrow.up")
             }
         }
-        .menuStyle(.borderlessButton)
         .help("导出文章")
         .accessibilityLabel("导出文章")
         .disabled(isExporting)
-        .alert(item: $alert) { alert in
-            if let openURL = alert.openURL {
-                return Alert(
-                    title: Text(alert.title),
-                    message: Text(alert.detail),
-                    primaryButton: .default(Text("立即打开")) {
-                        NSWorkspace.shared.open(openURL)
-                    },
-                    secondaryButton: .cancel(Text("取消"))
-                )
-            }
-
-            return Alert(
-                title: Text(alert.title),
-                message: Text(alert.detail),
-                dismissButton: .default(Text("好"))
-            )
-        }
-        .sheet(item: $obsidianDraft) { draft in
-            ObsidianExportSheet(
-                initialDraft: draft,
-                onCancel: {
-                    obsidianDraft = nil
-                },
-                onConfirm: { confirmedDraft in
-                    obsidianDraft = nil
-                    exportToObsidian(confirmedDraft)
-                }
-            )
-        }
-    }
-
-    private func perform(_ action: ArticleExportAction) {
-        isExporting = true
-        Task { @MainActor in
-            defer { isExporting = false }
-            do {
-                let completion = try await ArticleExportCoordinator().perform(action, article: article)
-                if let completion {
-                    await handle(completion)
-                }
-            } catch is CancellationError {
-                return
-            } catch {
-                alert = .error(error.localizedDescription)
-            }
-        }
-    }
-
-    private func prepareObsidianExport() {
-        let store = ObsidianExportSettingsStore()
-        obsidianDraft = .lastUsed(articleTitle: article.title, settingsStore: store)
-    }
-
-    private func exportToObsidian(_ draft: ObsidianExportDraft) {
-        isExporting = true
-        Task { @MainActor in
-            defer { isExporting = false }
-            do {
-                let completion = try await ArticleExportCoordinator()
-                    .exportToObsidian(draft, article: article)
-                await handle(completion)
-            } catch is CancellationError {
-                return
-            } catch {
-                alert = .error(error.localizedDescription)
-            }
-        }
-    }
-
-    private func handle(_ completion: ArticleExportCompletion) async {
-        switch completion.presentation {
-        case .openPrompt(let url):
-            alert = .success(url)
-        case .notification(_, let body):
-            await notificationService.notifyCopySuccess(body)
-        }
     }
 }
+
 
 @MainActor
 final class ArticleExportCoordinator {
@@ -478,11 +409,11 @@ struct ObsidianExportSheet: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 7)
             .background {
-                RoundedRectangle(cornerRadius: 8)
+                RoundedRectangle(cornerRadius: QiankunjieRadius.control)
                     .fill(Color(nsColor: .controlBackgroundColor))
             }
             .overlay {
-                RoundedRectangle(cornerRadius: 8)
+                RoundedRectangle(cornerRadius: QiankunjieRadius.control)
                     .strokeBorder(Color(nsColor: .separatorColor).opacity(0.65))
             }
         }
@@ -503,7 +434,7 @@ struct ObsidianExportSheet: View {
             }
             .padding(8)
             .background {
-                RoundedRectangle(cornerRadius: 8)
+                RoundedRectangle(cornerRadius: QiankunjieRadius.control)
                     .fill(.quaternary)
             }
 
@@ -618,7 +549,7 @@ struct ObsidianExportSheet: View {
         .padding(.vertical, 5)
         .background {
             if isSelected(item) {
-                RoundedRectangle(cornerRadius: 6)
+                RoundedRectangle(cornerRadius: QiankunjieRadius.control)
                     .fill(Color.accentColor.opacity(0.16))
             }
         }
@@ -674,7 +605,7 @@ struct ObsidianExportSheet: View {
         .padding(.vertical, 5)
         .background {
             if isSelected(item) || isHovered {
-                RoundedRectangle(cornerRadius: 6)
+                RoundedRectangle(cornerRadius: QiankunjieRadius.control)
                     .fill(Color.accentColor.opacity(isSelected(item) ? 0.16 : 0.08))
             }
         }

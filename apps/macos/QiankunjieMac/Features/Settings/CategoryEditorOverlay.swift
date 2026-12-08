@@ -8,6 +8,7 @@ struct CategoryEditorOverlay: View {
     let category: ArticleCategory?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.qiankunjiePalette) private var palette
     @State private var draft: CategoryDraft
 
     init(model: CategoryManagementModel, category: ArticleCategory?) {
@@ -36,7 +37,7 @@ struct CategoryEditorOverlay: View {
                         .foregroundStyle(.secondary)
                     }
                     .padding(10)
-                    .background(Color.red.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+                    .background(Color.red.opacity(0.08), in: RoundedRectangle(cornerRadius: QiankunjieRadius.control))
                 }
 
                 VStack(alignment: .leading, spacing: 8) {
@@ -113,11 +114,11 @@ struct CategoryEditorOverlay: View {
             .padding(28)
         }
         .frame(width: 780, height: 680)
-        .background(QiankunjieColors.surface(for: colorScheme))
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(palette.elevatedSurface)
+        .clipShape(RoundedRectangle(cornerRadius: QiankunjieRadius.card, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(QiankunjieColors.outline(for: colorScheme))
+            RoundedRectangle(cornerRadius: QiankunjieRadius.card, style: .continuous)
+                .strokeBorder(palette.hairlineStrong)
         }
         .navigationTitle(category == nil ? "新增分类" : "编辑分类")
     }
@@ -127,7 +128,7 @@ struct CategoryEditorOverlay: View {
             VStack(alignment: .leading, spacing: 7) {
                 Text(category == nil ? "建立归档边界" : "调整归档规则")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(WorkspacePalette.primary(for: colorScheme))
+                    .foregroundStyle(palette.accentGold)
                 Text(category == nil ? "新增分类" : "编辑分类")
                     .font(.title.weight(.semibold))
             }
@@ -151,7 +152,7 @@ struct CategoryEditorOverlay: View {
                 Text("显示颜色").font(.headline)
                 Text("用于归档导航和文章分类标识。")
                     .font(.callout)
-                    .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                    .foregroundStyle(palette.inkSecondary)
             }
             Spacer()
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(28)), count: 6), spacing: 10) {
@@ -167,7 +168,7 @@ struct CategoryEditorOverlay: View {
                 }
             }
             ColorPicker(selection: Binding(
-                get: { color(fromHex: draft.color) ?? QiankunjieColors.accent(for: colorScheme) },
+                get: { color(fromHex: draft.color) ?? palette.accentGold },
                 set: { draft.color = hexString(from: $0) ?? categoryPresetColors[0] }
             )) {
                 Label("调色盘", systemImage: "paintpalette")
@@ -190,15 +191,15 @@ struct CategoryEditorOverlay: View {
             .frame(minHeight: 108)
             .scrollContentBackground(.hidden)
             .padding(6)
-            .background(QiankunjieColors.surfaceVariant(for: colorScheme), in: RoundedRectangle(cornerRadius: 8))
+            .background(palette.listBackground, in: RoundedRectangle(cornerRadius: QiankunjieRadius.control))
             .overlay {
-                RoundedRectangle(cornerRadius: 8)
-                    .strokeBorder(QiankunjieColors.outline(for: colorScheme))
+                RoundedRectangle(cornerRadius: QiankunjieRadius.control)
+                    .strokeBorder(palette.hairlineStrong)
             }
             .disabled(isBusy)
             Text(footer)
                 .font(.callout)
-                .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                .foregroundStyle(palette.inkSecondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -231,8 +232,8 @@ struct CategoryEditorOverlay: View {
     }
 
     private func colorSwatch(_ hex: String, isSelected: Bool) -> some View {
-        let fillColor = color(fromHex: hex) ?? QiankunjieColors.accent(for: colorScheme)
-        let selectedColor = WorkspacePalette.primary(for: colorScheme)
+        let fillColor = color(fromHex: hex) ?? palette.accentGold
+        let selectedColor = palette.accentGold
 
         return ZStack {
             Circle()

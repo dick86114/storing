@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import QiankunjieCore
 import QiankunjieDesignSystem
 import QiankunjieNetworking
@@ -13,28 +14,51 @@ struct ReaderPaneView: View {
     let appFont: AppFontPreference
     let readerContentWidth: ReaderContentWidthPreference
     let onReaderContentWidthChange: (ReaderContentWidthPreference) -> Void
+    let readerMeasure: ReaderMeasurePreference
     let positionStore: any ReaderPositionStoring
     let articleCache: any ReaderArticleCaching
     let webCache: ReaderWebCache
     let networkClient: any ReaderNetworkClient
+    let readingActivity: ReadingActivityStore?
+    let showReadingProgressBar: Bool
+    let breadcrumbTitle: String
+    let inboxCount: Int
+    let isFocusMode: Bool
+    let isCollectHistoryContext: Bool
+    let showsTrafficLightClearance: Bool
+    let onShowSidebar: (() -> Void)?
+    let onToggleFocus: () -> Void
+    let onOpenLastRead: (Int) -> Void
+    let onCollect: () -> Void
+    let onSearch: () -> Void
+    let onCollectHistory: () -> Void
+    let onOpenSettings: () -> Void
     let onClose: () -> Void
     let onLibraryDidChange: () -> Void
 
     @State private var model: ReaderModel
     @State private var pendingAction: ReaderArticleAction?
     @State private var selectedImageURL: URL?
-    @State private var titleHovered = false
     @State private var isRenaming = false
     @State private var isPurgeConfirming = false
     @State private var renameDraft = ""
-    @State private var titleCopied = false
-    @State private var showCategoryReason = false
-    @State private var isCategoryPickerPresented = false
     @State private var categorySheetMode: ReaderCategorySheetMode?
     @State private var isDeepAnalysisPresented = false
     @State private var isDeepAnalysisConfirming = false
-    @State private var showsArticleLoadingPlaceholder = false
+    @State private var isDeleteDeepAnalysisConfirming = false
+    @State private var isWebContentReady = false
+    @State private var webReadyFallbackTask: Task<Void, Never>?
+    @State private var readingProgress: Double = 0
+    @State private var lastPersistedProgress: Double = -1
+    @State private var deepAnalysisObsidianDraft: ObsidianExportDraft?
+    @State private var exportErrorMessage: String?
+    @State private var articleExportAlert: ArticleExportAlert?
+    @State private var articleExportObsidianDraft: ObsidianExportDraft?
+    @State private var isExportingArticle = false
+    @State private var categoryReasonAlert: CategoryReasonAlert?
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.qiankunjieThemeStyle) private var themeStyle
+    @Environment(\.qiankunjiePalette) private var palette
 
     init(
         selection: ReaderSelection?,
@@ -43,10 +67,25 @@ struct ReaderPaneView: View {
         appFont: AppFontPreference = .standard,
         readerContentWidth: ReaderContentWidthPreference = .normal,
         onReaderContentWidthChange: @escaping (ReaderContentWidthPreference) -> Void = { _ in },
+        readerMeasure: ReaderMeasurePreference = .comfortable,
         positionStore: any ReaderPositionStoring,
         articleCache: any ReaderArticleCaching = EmptyReaderArticleCache(),
         webCache: ReaderWebCache = ReaderWebCache(),
         networkClient: any ReaderNetworkClient = APIClient(),
+        readingActivity: ReadingActivityStore? = nil,
+        showReadingProgressBar: Bool = true,
+        breadcrumbTitle: String = "收件箱",
+        inboxCount: Int = 0,
+        isFocusMode: Bool = false,
+        isCollectHistoryContext: Bool = false,
+        showsTrafficLightClearance: Bool = false,
+        onShowSidebar: (() -> Void)? = nil,
+        onToggleFocus: @escaping () -> Void = {},
+        onOpenLastRead: @escaping (Int) -> Void = { _ in },
+        onCollect: @escaping () -> Void = {},
+        onSearch: @escaping () -> Void = {},
+        onCollectHistory: @escaping () -> Void = {},
+        onOpenSettings: @escaping () -> Void = {},
         onClose: @escaping () -> Void,
         onLibraryDidChange: @escaping () -> Void,
         onCategoryAffectingChange: @escaping () -> Void = {},
@@ -59,10 +98,25 @@ struct ReaderPaneView: View {
         self.appFont = appFont
         self.readerContentWidth = readerContentWidth
         self.onReaderContentWidthChange = onReaderContentWidthChange
+        self.readerMeasure = readerMeasure
         self.positionStore = positionStore
         self.articleCache = articleCache
         self.webCache = webCache
         self.networkClient = networkClient
+        self.readingActivity = readingActivity
+        self.showReadingProgressBar = showReadingProgressBar
+        self.breadcrumbTitle = breadcrumbTitle
+        self.inboxCount = inboxCount
+        self.isFocusMode = isFocusMode
+        self.isCollectHistoryContext = isCollectHistoryContext
+        self.showsTrafficLightClearance = showsTrafficLightClearance
+        self.onShowSidebar = onShowSidebar
+        self.onToggleFocus = onToggleFocus
+        self.onOpenLastRead = onOpenLastRead
+        self.onCollect = onCollect
+        self.onSearch = onSearch
+        self.onCollectHistory = onCollectHistory
+        self.onOpenSettings = onOpenSettings
         self.onClose = onClose
         self.onLibraryDidChange = onLibraryDidChange
         let readerModel = ReaderModel(
@@ -84,21 +138,45 @@ struct ReaderPaneView: View {
                     reader(article)
                 } else if let errorMessage = model.errorMessage {
                     errorView(errorMessage)
-                } else if let article = model.article {
-                    reader(article)
-                        .allowsHitTesting(false)
-                } else if showsArticleLoadingPlaceholder, model.isLoading {
-                    stateView(title: "正在加载文章", systemImage: "doc.text")
                 } else {
-                    Color.clear
+                    // 切换文章时立即展示鱼骨动画，绝不再回退显示上一篇旧文。
+                    loadingReader
                 }
             } else {
-                stateView(title: "未选择文章", systemImage: "doc.text")
+                ReaderWelcomeView(
+                    pendingCount: inboxCount,
+                    lastRead: readingActivity?.lastRead,
+                    onOpenLastRead: onOpenLastRead,
+                    onCollect: onCollect,
+                    onSearch: onSearch,
+                    onCollectHistory: onCollectHistory,
+                    onOpenSettings: onOpenSettings
+                )
+                .overlay(alignment: .topLeading) {
+                    HStack(spacing: 8) {
+                        if let onShowSidebar {
+                            Button(action: onShowSidebar) {
+                                Image(systemName: "sidebar.left")
+                                    .font(.system(size: 13, weight: .medium))
+                                    .foregroundStyle(palette.inkSecondary)
+                                    .frame(width: 26, height: 26)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(QiankunjiePlainButtonStyle())
+                            .help("显示侧栏")
+                            .accessibilityLabel("显示侧栏")
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.leading, showsTrafficLightClearance ? 78 : 14)
+                    .padding(.trailing, 14)
+                    .frame(height: 48)
+                    .background(MainWindowDragArea())
+                }
             }
         }
-        .background(QiankunjieColors.background(for: colorScheme))
+        .background(palette.canvasBackground)
         .onChange(of: userID, initial: true) { _, newValue in
-            isCategoryPickerPresented = false
             categorySheetMode = nil
             model.prepareUser(userID: newValue)
         }
@@ -106,26 +184,16 @@ struct ReaderPaneView: View {
             isDeepAnalysisPresented = false
         }
         .onChange(of: selection) { _, _ in
-            showsArticleLoadingPlaceholder = false
             isDeepAnalysisPresented = false
+            readingProgress = 0
+            lastPersistedProgress = -1
+            markWebContentLoading()
         }
-        .onChange(of: model.isLoading) { _, isLoading in
-            let expectedArticleID = selection?.articleID
-            guard isLoading else {
-                showsArticleLoadingPlaceholder = false
-                return
-            }
-            Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(250))
-                guard
-                    !Task.isCancelled,
-                    model.isLoading,
-                    model.articleID == expectedArticleID
-                else {
-                    return
-                }
-                showsArticleLoadingPlaceholder = true
-            }
+        .onChange(of: model.contentToken) { _, _ in
+            markWebContentLoading()
+        }
+        .onDisappear {
+            webReadyFallbackTask?.cancel()
         }
         .overlay {
             if let selectedImageURL {
@@ -137,35 +205,172 @@ struct ReaderPaneView: View {
         }
         .animation(.easeOut(duration: 0.16), value: selectedImageURL)
         .task(id: selection) {
-            isCategoryPickerPresented = false
             categorySheetMode = nil
             if let selection {
                 await model.open(selection)
                 if !selection.isGuest {
                     await model.loadDeepAnalysisForCurrentArticle()
+                    readingActivity?.markRead(articleID: selection.articleID)
+                    if let article = model.article {
+                        readingActivity?.recordLastRead(
+                            articleID: selection.articleID,
+                            title: displayTitle(for: article),
+                            coverURL: article.coverImage,
+                            progress: 0
+                        )
+                    }
                 }
             }
         }
         .onChange(of: model.deepAnalysis?.summary?.status) { oldValue, newValue in
             handleDeepAnalysisStatusChange(from: oldValue, to: newValue)
         }
+        .onReceive(NotificationCenter.default.publisher(for: .qiankunjieToggleFavorite)) { _ in
+            guard selection != nil else { return }
+            requestAction(.favorite)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .qiankunjieArchiveArticle)) { _ in
+            guard selection != nil else { return }
+            isDeepAnalysisPresented = false
+            requestAction(.archive)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .qiankunjieRefetchArticle)) { _ in
+            guard selection != nil else { return }
+            requestAction(.refetch)
+        }
+    }
+
+    private func displayTitle(for article: ReaderArticle) -> String {
+        (model.titleOverride ?? article.decodedTitle)?.decodingHTMLEntities ?? "未命名文章"
+    }
+
+    /// 顶部 48pt 工具栏保持就位，仅下方画布播放鱼骨动画。
+    private var loadingReader: some View {
+        VStack(spacing: 0) {
+            ReaderLoadingToolbar(
+                breadcrumb: breadcrumbTitle,
+                isFocusMode: isFocusMode,
+                showsTrafficLightClearance: showsTrafficLightClearance,
+                onShowSidebar: onShowSidebar,
+                onToggleFocus: onToggleFocus
+            )
+            ReaderArticleSkeletonView()
+        }
+    }
+
+    private func markWebContentLoading() {
+        webReadyFallbackTask?.cancel()
+        isWebContentReady = false
+        // WKWebView 首帧兜底：极端情况下 didFinish 未回调也不能永远停在骨架。
+        webReadyFallbackTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(3))
+            guard !Task.isCancelled else { return }
+            isWebContentReady = true
+        }
+    }
+
+    private func markWebContentReady() {
+        webReadyFallbackTask?.cancel()
+        webReadyFallbackTask = nil
+        isWebContentReady = true
     }
 
     private func reader(_ article: ReaderArticle) -> some View {
-        ZStack {
-            if isDeepAnalysisPresented {
-                deepAnalysisPage(article)
-                    .transition(.move(edge: .trailing).combined(with: .opacity))
-            } else {
-                articleReader(article)
-                    .transition(.opacity)
+        VStack(spacing: 0) {
+            ReaderToolbar(
+                article: article,
+                breadcrumb: "\(breadcrumbTitle) / \(displayTitle(for: article))",
+                isGuest: selection?.isGuest == true,
+                isDeepAnalysisPresented: isDeepAnalysisPresented,
+                deepAnalysisSummary: model.deepAnalysis?.summary,
+                hasDeepAnalysisReport: model.deepAnalysis?.report != nil
+                    || model.deepAnalysis?.summary?.hasDeepAnalysis == true,
+                isDeepAnalysisRunning: isDeepAnalysisRunning,
+                isFocusMode: isFocusMode,
+                contentWidth: readerContentWidth,
+                onContentWidthChange: onReaderContentWidthChange,
+                showsReadingControls: !isCollectHistoryContext,
+                showsTrafficLightClearance: showsTrafficLightClearance,
+                isExportingArticle: isExportingArticle,
+                onExportArticle: { action in
+                    handleArticleExport(action, article: article)
+                },
+                onPrepareExportObsidian: {
+                    prepareArticleObsidianExport(article: article)
+                },
+                onShowSidebar: onShowSidebar,
+                onToggleFocus: onToggleFocus,
+                onShowArticle: {
+                    isDeepAnalysisPresented = false
+                },
+                onShowDeepAnalysis: showDeepAnalysisFromToolbar,
+                onRegenerateDeepAnalysis: beginDeepAnalysisGeneration,
+                onAction: handleToolbarAction,
+                onRename: beginRenaming,
+                onCopyTitle: copyCurrentTitle,
+                onChangeCategory: beginCategoryChange,
+                onShowCategoryReason: presentCategoryReason,
+                onExportDeepAnalysis: {
+                    prepareDeepAnalysisObsidianExport(article: article)
+                },
+                onDeleteDeepAnalysis: {
+                    isDeleteDeepAnalysisConfirming = true
+                }
+            )
+            // 导出弹窗提升到菜单外部，避免 NSMenu 跟踪期间挂载 alert/sheet。
+            .alert(item: $articleExportAlert) { alert in
+                if let openURL = alert.openURL {
+                    return Alert(
+                        title: Text(alert.title),
+                        message: Text(alert.detail),
+                        primaryButton: .default(Text("立即打开")) {
+                            NSWorkspace.shared.open(openURL)
+                        },
+                        secondaryButton: .cancel(Text("取消"))
+                    )
+                }
+                return Alert(
+                    title: Text(alert.title),
+                    message: Text(alert.detail),
+                    dismissButton: .default(Text("好"))
+                )
             }
+            .sheet(item: $articleExportObsidianDraft) { draft in
+                ObsidianExportSheet(
+                    initialDraft: draft,
+                    onCancel: {
+                        articleExportObsidianDraft = nil
+                    },
+                    onConfirm: { confirmed in
+                        articleExportObsidianDraft = nil
+                        exportArticleToObsidian(confirmed, article: article)
+                    }
+                )
+            }
+
+            if showReadingProgressBar, !isDeepAnalysisPresented {
+                ReadingProgressTrack(progress: readingProgress)
+            }
+
+            ZStack {
+                articleReader(article)
+                    .opacity(isDeepAnalysisPresented ? 0 : 1)
+                    .allowsHitTesting(!isDeepAnalysisPresented)
+                    .accessibilityHidden(isDeepAnalysisPresented)
+
+                if isDeepAnalysisPresented {
+                    deepAnalysisPage(article)
+                        .transition(.opacity)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .clipped()
         }
         .animation(.easeOut(duration: 0.18), value: isDeepAnalysisPresented)
         .overlay {
             if isDeepAnalysisConfirming {
                 DeepAnalysisConfirmationView(
-                    articleTitle: model.titleOverride ?? article.title,
+                    articleTitle: displayTitle(for: article),
                     onCancel: { isDeepAnalysisConfirming = false },
                     onConfirm: {
                         isDeepAnalysisConfirming = false
@@ -176,121 +381,6 @@ struct ReaderPaneView: View {
             }
         }
         .animation(.easeOut(duration: 0.16), value: isDeepAnalysisConfirming)
-    }
-
-    private func deepAnalysisPage(_ article: ReaderArticle) -> some View {
-        DeepAnalysisInspector.Root(
-            record: model.deepAnalysis?.reportRecord,
-            summary: model.deepAnalysis?.summary,
-            article: DeepAnalysisArticleContext(
-                title: model.titleOverride ?? article.title,
-                author: article.author,
-                source: article.source,
-                publishTime: article.publishTime,
-                coverImageURL: article.coverImage.flatMap(URL.init(string:))
-            ),
-            offline: false,
-            onClose: {
-                isDeepAnalysisPresented = false
-            },
-            onGenerate: {
-                beginDeepAnalysisGeneration()
-            },
-            onRetry: {
-                beginDeepAnalysisGeneration()
-            },
-            onDelete: {
-                Task {
-                    let deleted = await model.deleteDeepAnalysis()
-                    if deleted {
-                        isDeepAnalysisPresented = false
-                        onLibraryDidChange()
-                    }
-                }
-            }
-        )
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(QiankunjieColors.background(for: colorScheme))
-    }
-
-    private func articleReader(_ article: ReaderArticle) -> some View {
-        VStack(spacing: 0) {
-            header(article, displayTitle: model.titleOverride ?? article.title)
-            Divider()
-            ArticleActionBar(
-                model: model,
-                isGuest: selection?.isGuest == true,
-                contentWidth: readerContentWidth,
-                onContentWidthChange: onReaderContentWidthChange
-            ) { action in
-                requestAction(action)
-            }
-            Divider()
-
-            let aiSummary = article.aiSummary?.trimmingCharacters(in: .whitespacesAndNewlines)
-            let aiStatusPresentation = ReaderAISummaryStatusPresentation(status: article.detail.aiStatus)
-            if aiStatusPresentation != nil || !(aiSummary ?? "").isEmpty {
-                ReaderAISummaryCard(
-                    summary: aiSummary,
-                    status: aiStatusPresentation,
-                    errorCode: article.detail.aiErrorCode,
-                    errorMessage: article.detail.aiErrorMessage,
-                    model: article.detail.aiModel,
-                    totalTokens: article.detail.aiTotalTokens,
-                    canRetry: selection?.isGuest == false && article.detail.aiStatus == "failed",
-                    isBusy: model.isPerformingAction,
-                    onRetry: {
-                        Task { await model.regenerateAI() }
-                    }
-                )
-                Divider()
-            }
-
-            if let actionErrorMessage = model.actionErrorMessage {
-                Text(actionErrorMessage)
-                    .qiankunjieFont(.labelMedium)
-                    .foregroundStyle(
-                        colorScheme == .dark
-                            ? QiankunjieColors.darkError
-                            : QiankunjieColors.lightError
-                    )
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 8)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(QiankunjieColors.surfaceVariant(for: colorScheme))
-                Divider()
-            }
-
-            ReaderWebView(
-                html: model.displayHTML,
-                contentToken: model.contentToken,
-                savedReadingState: model.savedReadingState,
-                baseURL: article.originalURL.flatMap(URL.init(string:)),
-                websiteDataStore: webCache.websiteDataStore,
-                displayStyle: ReaderContentStyle(
-                    font: appFont,
-                    contentWidth: readerContentWidth,
-                    colorScheme: colorScheme
-                )
-            ) { state, contentToken in
-                model.updateReadingState(state, contentToken: contentToken)
-            } onImageSelected: { url in
-                selectedImageURL = url
-            }
-            .frame(minHeight: 0)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .clipped()
-        }
-        .sheet(item: $categorySheetMode) { mode in
-            ReaderCategoryPickerContainer(
-                model: model,
-                categoryCatalog: categoryCatalog,
-                userID: userID,
-                currentCategoryID: article.category?.id,
-                mode: mode,
-                onDismiss: { categorySheetMode = nil }
-            )
-        }
         .confirmationDialog(
             pendingAction?.confirmationTitle ?? "",
             isPresented: Binding(
@@ -334,11 +424,369 @@ struct ReaderPaneView: View {
         } message: {
             Text("正文、媒体和元数据会从服务器彻底清除，此操作无法恢复。")
         }
+        .alert("删除深度解析？", isPresented: $isDeleteDeepAnalysisConfirming) {
+            Button("删除", role: .destructive) {
+                Task {
+                    let deleted = await model.deleteDeepAnalysis()
+                    if deleted {
+                        isDeepAnalysisPresented = false
+                        onLibraryDidChange()
+                    }
+                }
+            }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("这篇文章的全部深度报告版本都会删除，需要重新生成才能恢复。")
+        }
+        .alert(
+            "导出失败",
+            isPresented: Binding(
+                get: { exportErrorMessage != nil },
+                set: { if !$0 { exportErrorMessage = nil } }
+            )
+        ) {
+            Button("关闭", role: .cancel) {}
+        } message: {
+            Text(exportErrorMessage ?? "")
+        }
+        .sheet(item: $deepAnalysisObsidianDraft) { draft in
+            ObsidianExportSheet(
+                initialDraft: draft,
+                onCancel: {
+                    deepAnalysisObsidianDraft = nil
+                },
+                onConfirm: { confirmed in
+                    deepAnalysisObsidianDraft = nil
+                    exportToObsidian(confirmed, article: article)
+                }
+            )
+        }
+        .alert(item: $categoryReasonAlert) { alert in
+            Alert(
+                title: Text("AI 分类依据"),
+                message: Text(alert.reason),
+                dismissButton: .default(Text("好"))
+            )
+        }
+    }
+
+    private var isDeepAnalysisRunning: Bool {
+        let status = model.deepAnalysis?.summary?.status
+        return status == "queued" || status == "running"
+    }
+
+    private func deepAnalysisPage(_ article: ReaderArticle) -> some View {
+        DeepAnalysisInspector.Root(
+            record: model.deepAnalysis?.reportRecord,
+            summary: model.deepAnalysis?.summary,
+            article: DeepAnalysisArticleContext(
+                title: displayTitle(for: article),
+                author: article.author,
+                source: article.source,
+                publishTime: article.publishTime,
+                coverImageURL: article.coverImage.flatMap(URL.init(string:))
+            ),
+            offline: false,
+            onClose: {
+                isDeepAnalysisPresented = false
+            },
+            onGenerate: {
+                beginDeepAnalysisGeneration()
+            },
+            onRetry: {
+                beginDeepAnalysisGeneration()
+            },
+            onDelete: {
+                Task {
+                    let deleted = await model.deleteDeepAnalysis()
+                    if deleted {
+                        isDeepAnalysisPresented = false
+                        onLibraryDidChange()
+                    }
+                }
+            },
+            showsToolbar: false,
+            onExportObsidian: {
+                prepareDeepAnalysisObsidianExport(article: article)
+            }
+        )
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(palette.canvasBackground)
+    }
+
+    private func articleReader(_ article: ReaderArticle) -> some View {
+        VStack(spacing: 0) {
+            if let actionErrorMessage = model.actionErrorMessage {
+                Text(actionErrorMessage)
+                    .qiankunjieFont(.labelMedium)
+                    .foregroundStyle(palette.semanticError)
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(palette.subtleFill)
+                Rectangle()
+                    .fill(palette.hairline)
+                    .frame(height: 1)
+            }
+
+            ReaderWebView(
+                html: model.displayHTML,
+                contentToken: model.contentToken,
+                savedReadingState: model.savedReadingState,
+                baseURL: article.originalURL.flatMap(URL.init(string:)),
+                websiteDataStore: webCache.websiteDataStore,
+                displayStyle: ReaderContentStyle(
+                    font: appFont,
+                    contentWidth: readerContentWidth,
+                    measure: readerMeasure,
+                    colorScheme: colorScheme,
+                    themeStyle: themeStyle
+                ),
+                headerHTML: documentHeader(article),
+                onProgressChange: { progress in
+                    handleReadingProgress(progress, article: article)
+                },
+                onDeepAnalysisRequest: {
+                    openDeepAnalysisFromDocument()
+                },
+                onContentReady: markWebContentReady,
+                onReadingStateChange: { state, contentToken in
+                    model.updateReadingState(state, contentToken: contentToken)
+                },
+                onImageSelected: { url in
+                    selectedImageURL = url
+                }
+            )
+            .frame(minHeight: 0)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .clipped()
+            // WKWebView 首帧就绪前覆盖鱼骨动画，150ms 柔和淡出消除空白闪烁。
+            .overlay {
+                if !isWebContentReady {
+                    ReaderArticleSkeletonView()
+                        .transition(.opacity)
+                        .allowsHitTesting(false)
+                }
+            }
+            .animation(.easeOut(duration: 0.15), value: isWebContentReady)
+        }
+        .sheet(item: $categorySheetMode) { mode in
+            ReaderCategoryPickerContainer(
+                model: model,
+                categoryCatalog: categoryCatalog,
+                userID: userID,
+                currentCategoryID: article.category?.id,
+                mode: mode,
+                onDismiss: { categorySheetMode = nil }
+            )
+        }
         .overlay {
             if isRenaming {
                 renameSheet
             }
         }
+    }
+
+    private func documentHeader(_ article: ReaderArticle) -> String {
+        let title = displayTitle(for: article)
+        let summary = article.aiSummary?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let summaryStatus = model.deepAnalysis?.summary?.status
+        let hasReport = model.deepAnalysis?.report != nil
+            || model.deepAnalysis?.summary?.hasDeepAnalysis == true
+        let isGuest = selection?.isGuest == true
+
+        let deepTitle: String?
+        if isGuest {
+            deepTitle = nil
+        } else if hasReport {
+            deepTitle = "查看完整深度解析 →"
+        } else if summaryStatus == "queued" || summaryStatus == "running" {
+            deepTitle = "深度解析生成中…"
+        } else {
+            deepTitle = "生成深度解析 →"
+        }
+
+        return ReaderDocumentComposer.headerHTML(
+            ReaderDocumentComposer.Header(
+                title: title,
+                source: article.source,
+                author: article.author,
+                publishTime: article.publishTime ?? article.createdAt,
+                category: article.category?.name ?? article.aiCategory,
+                readingMinutes: ReaderDocumentComposer.readingMinutes(
+                    html: article.detail.contentHTML ?? ""
+                ),
+                aiSummary: summary?.isEmpty == false ? summary : nil,
+                aiStatus: article.detail.aiStatus,
+                aiTags: article.aiTags,
+                deepAnalysisTitle: deepTitle,
+                deepAnalysisURL: deepTitle == nil ? nil : ReaderDocumentComposer.deepAnalysisLink
+            )
+        )
+    }
+
+    private func handleReadingProgress(_ progress: Double, article: ReaderArticle) {
+        readingProgress = progress
+        guard selection?.isGuest != true,
+              let selection,
+              abs(progress - lastPersistedProgress) >= 0.02
+                || progress == 0
+                || progress == 1
+        else { return }
+
+        lastPersistedProgress = progress
+        readingActivity?.recordLastRead(
+            articleID: selection.articleID,
+            title: displayTitle(for: article),
+            coverURL: article.coverImage,
+            progress: progress
+        )
+    }
+
+    private func openDeepAnalysisFromDocument() {
+        if isDeepAnalysisRunning, model.deepAnalysis?.report == nil {
+            isDeepAnalysisPresented = true
+            return
+        }
+        requestAction(.deepAnalysis)
+    }
+
+    private func showDeepAnalysisFromToolbar() {
+        if isDeepAnalysisPresented {
+            isDeepAnalysisPresented = false
+            return
+        }
+
+        let hasReport = model.deepAnalysis?.report != nil
+            || model.deepAnalysis?.summary?.hasDeepAnalysis == true
+        if hasReport || isDeepAnalysisRunning {
+            isDeepAnalysisPresented = true
+            if model.deepAnalysis?.report == nil {
+                Task { await model.loadDeepAnalysisForCurrentArticle() }
+            }
+        } else {
+            isDeepAnalysisConfirming = true
+        }
+    }
+
+    private func beginRenaming() {
+        guard selection?.isGuest != true else { return }
+        isDeepAnalysisPresented = false
+        renameDraft = (model.titleOverride ?? model.article?.decodedTitle)?.decodingHTMLEntities ?? ""
+        isRenaming = true
+    }
+
+    private func copyCurrentTitle() {
+        let title = (model.titleOverride ?? model.article?.decodedTitle)?.decodingHTMLEntities ?? ""
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(title, forType: .string)
+    }
+
+    private func beginCategoryChange() {
+        guard selection?.isGuest != true, model.article?.isArchived == true else { return }
+        isDeepAnalysisPresented = false
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(60))
+            categorySheetMode = .move
+        }
+    }
+
+    private func presentCategoryReason() {
+        guard let article = model.article else { return }
+        let presentation = ReaderCategoryReasonPresentation(
+            categoryResult: article.categoryResult
+        )
+        guard let reason = presentation.reason else { return }
+        categoryReasonAlert = CategoryReasonAlert(reason: reason)
+    }
+
+    private func handleArticleExport(_ action: ArticleExportAction, article: ReaderArticle) {
+        guard action != .obsidian else {
+            prepareArticleObsidianExport(article: article)
+            return
+        }
+        isExportingArticle = true
+        Task { @MainActor in
+            defer { isExportingArticle = false }
+            do {
+                let completion = try await ArticleExportCoordinator()
+                    .perform(action, article: article)
+                if let completion {
+                    await presentArticleExportCompletion(completion)
+                }
+            } catch is CancellationError {
+                return
+            } catch {
+                articleExportAlert = .error(error.localizedDescription)
+            }
+        }
+    }
+
+    private func prepareArticleObsidianExport(article: ReaderArticle) {
+        articleExportObsidianDraft = .lastUsed(
+            articleTitle: displayTitle(for: article),
+            settingsStore: ObsidianExportSettingsStore()
+        )
+    }
+
+    private func exportArticleToObsidian(_ draft: ObsidianExportDraft, article: ReaderArticle) {
+        isExportingArticle = true
+        Task { @MainActor in
+            defer { isExportingArticle = false }
+            do {
+                let completion = try await ArticleExportCoordinator()
+                    .exportToObsidian(draft, article: article)
+                await presentArticleExportCompletion(completion)
+            } catch is CancellationError {
+                return
+            } catch {
+                articleExportAlert = .error(error.localizedDescription)
+            }
+        }
+    }
+
+    private func presentArticleExportCompletion(_ completion: ArticleExportCompletion) async {
+        switch completion.presentation {
+        case .openPrompt(let url):
+            articleExportAlert = .success(url)
+        case .notification(_, let body):
+            await ArticleExportNotificationService().notifyCopySuccess(body)
+        }
+    }
+
+    private func prepareDeepAnalysisObsidianExport(article: ReaderArticle) {
+        deepAnalysisObsidianDraft = .lastUsed(
+            articleTitle: displayTitle(for: article),
+            settingsStore: ObsidianExportSettingsStore()
+        )
+    }
+
+    private func exportToObsidian(_ draft: ObsidianExportDraft, article: ReaderArticle) {
+        Task { @MainActor in
+            do {
+                let completion = try await ArticleExportCoordinator()
+                    .exportToObsidian(draft, article: article)
+                if case .file(let url) = completion,
+                   let markdown = model.deepAnalysis?.reportRecord?.reportMarkdown?
+                    .trimmingCharacters(in: .whitespacesAndNewlines),
+                   !markdown.isEmpty {
+                    try appendReportMarkdown(markdown, to: url)
+                }
+            } catch is CancellationError {
+                return
+            } catch {
+                exportErrorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    private func appendReportMarkdown(_ markdown: String, to url: URL) throws {
+        let handle = try FileHandle(forWritingTo: url)
+        defer { try? handle.close() }
+        try handle.seekToEnd()
+        let separator = "\n\n---\n\n# 深度解析\n\n"
+        try handle.write(contentsOf: Data(separator.utf8))
+        try handle.write(contentsOf: Data(markdown.utf8))
     }
 
     private var renameSheet: some View {
@@ -351,12 +799,12 @@ struct ReaderPaneView: View {
                 .padding(8)
                 .frame(height: 110)
                 .background(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(QiankunjieColors.surface(for: colorScheme))
+                    RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
+                        .fill(palette.elevatedSurface)
                 )
                 .overlay {
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .strokeBorder(QiankunjieColors.outline(for: colorScheme))
+                    RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
+                        .strokeBorder(palette.hairlineStrong)
                 }
             HStack {
                 Text("\(renameDraft.count)/300")
@@ -381,263 +829,22 @@ struct ReaderPaneView: View {
         .padding(20)
         .frame(width: 480)
         .background {
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(QiankunjieColors.surface(for: colorScheme))
+            RoundedRectangle(cornerRadius: QiankunjieRadius.sheet, style: .continuous)
+                .fill(palette.elevatedSurface)
                 .shadow(color: .black.opacity(0.25), radius: 24)
         }
         .overlay {
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(QiankunjieColors.outline(for: colorScheme))
+            RoundedRectangle(cornerRadius: QiankunjieRadius.sheet, style: .continuous)
+                .strokeBorder(palette.hairlineStrong)
         }
         .padding(40)
-    }
-
-    private func aiSummaryCard(_ summary: String) -> some View {
-        let accent = QiankunjieColors.accent(for: colorScheme)
-
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                Image(systemName: "sparkles")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(accent)
-
-                Text("AI 摘要")
-                    .qiankunjieFont(.labelLarge)
-                    .foregroundStyle(accent)
-            }
-
-            Text(summary)
-                .qiankunjieFont(.bodyMedium)
-                .foregroundStyle(QiankunjieColors.onSurface(for: colorScheme))
-                .lineSpacing(4)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background {
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(accent.opacity(0.08))
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(accent.opacity(0.18))
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-    }
-
-    private func header(_ article: ReaderArticle, displayTitle: String?) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            VStack(alignment: .leading, spacing: 5) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(displayTitle ?? article.title ?? "未命名文章")
-                        .qiankunjieFont(.headlineSmall)
-                        .foregroundStyle(QiankunjieColors.onSurface(for: colorScheme))
-                        .lineLimit(2)
-
-                    if selection?.isGuest == false {
-                        HStack(spacing: 2) {
-                            Button {
-                                renameDraft = displayTitle ?? article.title ?? ""
-                                isRenaming = true
-                            } label: {
-                                Image(systemName: "pencil")
-                                    .font(.system(size: 11))
-                            }
-                            .buttonStyle(QiankunjiePlainButtonStyle())
-                            .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
-                            .help("修改标题")
-
-                            Button {
-                                let title = displayTitle ?? article.title ?? ""
-                                NSPasteboard.general.clearContents()
-                                NSPasteboard.general.setString(title, forType: .string)
-                                titleCopied = true
-                                Task {
-                                    try? await Task.sleep(for: .seconds(1.2))
-                                    titleCopied = false
-                                }
-                            } label: {
-                                Image(systemName: titleCopied ? "checkmark" : "doc.on.doc")
-                                    .font(.system(size: 11))
-                            }
-                            .buttonStyle(QiankunjiePlainButtonStyle())
-                            .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
-                            .help("复制标题")
-                        }
-                        .opacity(titleHovered || isRenaming ? 1 : 0)
-                    }
-                }
-                .onHover { titleHovered = $0 || isRenaming }
-
-                HStack(spacing: 8) {
-                    Text(article.source ?? "乾坤戒")
-                    Text(article.author ?? "未知作者")
-                    if let time = article.publishTime ?? article.createdAt {
-                        Text(time.formatted(date: .abbreviated, time: .omitted))
-                    }
-                    Text(statusText(for: article))
-                }
-                .qiankunjieFont(.labelMedium)
-                .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
-
-                categoryRow(article)
-
-                HStack(alignment: .top, spacing: 8) {
-                    Text("标签")
-                        .qiankunjieFont(.labelMedium)
-                        .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
-
-                    if article.aiTags.isEmpty {
-                        Text("无标签")
-                            .qiankunjieFont(.labelMedium)
-                            .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
-                    } else {
-                        TagFlowLayout(spacing: 6) {
-                            ForEach(article.aiTags, id: \.self) { tag in
-                                Text(tag)
-                                    .qiankunjieFont(.labelMedium)
-                                    .lineLimit(1)
-                                    .padding(.horizontal, 7)
-                                    .padding(.vertical, 2)
-                                    .background(QiankunjieColors.surface(for: colorScheme))
-                                    .clipShape(Capsule())
-                                    .overlay {
-                                        Capsule().strokeBorder(QiankunjieColors.outline(for: colorScheme))
-                                    }
-                            }
-                        }
-                    }
-                }
-            }
-
-            Spacer(minLength: 12)
-
-            Button {
-                onClose()
-            } label: {
-                Image(systemName: "xmark")
-                    .frame(width: 28, height: 28)
-            }
-            .buttonStyle(.borderless)
-            .help("关闭文章")
-            .accessibilityLabel("关闭文章")
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 14)
-        .background(QiankunjieColors.surfaceVariant(for: colorScheme))
-    }
-
-    private func stateView(
-        title: String,
-        systemImage: String
-    ) -> some View {
-        ContentUnavailableView(
-            title,
-            systemImage: systemImage
-        )
-    }
-
-    private func metadataRow(label: String, value: String) -> some View {
-        HStack(spacing: 8) {
-            Text(label)
-            Text(value)
-                .lineLimit(1)
-                .truncationMode(.middle)
-        }
-        .qiankunjieFont(.labelMedium)
-        .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
-    }
-
-    private func categoryReasonPresentation(for article: ReaderArticle) -> ReaderCategoryReasonPresentation {
-        ReaderCategoryReasonPresentation(categoryResult: article.categoryResult)
-    }
-
-    @ViewBuilder
-    private func categoryRow(_ article: ReaderArticle) -> some View {
-        let reasonPresentation = categoryReasonPresentation(for: article)
-
-        HStack(spacing: 8) {
-            Text("分类")
-            if selection?.isGuest == false && article.isArchived {
-                Button {
-                    isCategoryPickerPresented = true
-                } label: {
-                    HStack(spacing: 3) {
-                        Text(article.category?.name ?? article.aiCategory ?? "未分类")
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                        Image(systemName: "chevron.down")
-                            .font(.system(size: 9, weight: .medium))
-                    }
-                }
-                .buttonStyle(QiankunjiePlainButtonStyle())
-                .foregroundStyle(QiankunjieColors.onSurface(for: colorScheme))
-                .help("修改分类")
-                .accessibilityLabel("修改分类，当前\(article.category?.name ?? article.aiCategory ?? "未分类")")
-                .popover(isPresented: $isCategoryPickerPresented, attachmentAnchor: .rect(.bounds), arrowEdge: .leading) {
-                    ReaderCategoryPickerContainer(
-                        model: model,
-                        categoryCatalog: categoryCatalog,
-                        userID: userID,
-                        currentCategoryID: article.category?.id,
-                        mode: .move,
-                        onDismiss: { isCategoryPickerPresented = false }
-                    )
-                }
-            } else {
-                Text(article.category?.name ?? article.aiCategory ?? "未分类")
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
-
-            if reasonPresentation.shouldShowTrigger, let reason = reasonPresentation.reason {
-                Button {
-                    showCategoryReason.toggle()
-                } label: {
-                    Image(systemName: "info.circle")
-                        .font(.system(size: 12))
-                }
-                .buttonStyle(QiankunjiePlainButtonStyle())
-                .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
-                .accessibilityLabel("查看 AI 分类依据")
-                .help("查看 AI 分类依据")
-                .popover(isPresented: $showCategoryReason, arrowEdge: .bottom) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("AI 分类依据")
-                            .qiankunjieFont(.labelLarge)
-                            .foregroundStyle(QiankunjieColors.onSurface(for: colorScheme))
-                        Text(reason)
-                            .qiankunjieFont(.labelMedium)
-                            .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
-                    }
-                    .padding(12)
-                    .frame(maxWidth: 420, alignment: .leading)
-                }
-            }
-        }
-        .qiankunjieFont(.labelMedium)
-        .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
-    }
-
-    private func statusText(for article: ReaderArticle) -> String {
-        var statuses: [String] = []
-        statuses.append(article.isPublished ? "已公开" : "未公开")
-        if article.isFavorited { statuses.append("已收藏") }
-        statuses.append(article.isArchived ? "已归档" : "未归档")
-        return statuses.joined(separator: " · ")
     }
 
     private func errorView(_ message: String) -> some View {
         VStack(spacing: 14) {
             Image(systemName: "exclamationmark.triangle")
                 .font(.title2)
-                .foregroundStyle(
-                    colorScheme == .dark
-                        ? QiankunjieColors.darkError
-                        : QiankunjieColors.lightError
-                )
+                .foregroundStyle(palette.semanticError)
             Text(message)
                 .qiankunjieFont(.bodyMedium)
                 .multilineTextAlignment(.center)
@@ -652,6 +859,19 @@ struct ReaderPaneView: View {
             .buttonStyle(.borderedProminent)
         }
         .padding(24)
+    }
+
+    /// 报告页复用同一条工具栏；归档要先回到文章页，分类弹窗才有宿主视图。
+    private func handleToolbarAction(_ action: ReaderArticleAction) {
+        if action == .archive {
+            isDeepAnalysisPresented = false
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(80))
+                categorySheetMode = .archive
+            }
+            return
+        }
+        requestAction(action)
     }
 
     private func requestAction(_ action: ReaderArticleAction) {
@@ -750,6 +970,73 @@ struct ReaderPaneView: View {
             onLibraryDidChange()
         }
     }
+}
+
+/// 加载态的 48pt 顶栏：保持与正式工具栏一致的高度和交通灯避让，
+/// 只把正文区域交给鱼骨动画，避免切换文章时顶部整条跳动。
+private struct ReaderLoadingToolbar: View {
+    let breadcrumb: String
+    let isFocusMode: Bool
+    let showsTrafficLightClearance: Bool
+    let onShowSidebar: (() -> Void)?
+    let onToggleFocus: () -> Void
+    @Environment(\.qiankunjiePalette) private var palette
+
+    var body: some View {
+        HStack(spacing: 10) {
+            if let onShowSidebar {
+                Button(action: onShowSidebar) {
+                    Image(systemName: "sidebar.left")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(palette.inkSecondary)
+                        .frame(width: 26, height: 26)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(QiankunjiePlainButtonStyle())
+                .help("显示侧栏")
+                .accessibilityLabel("显示侧栏")
+            }
+
+            Button(action: onToggleFocus) {
+                Image(systemName: isFocusMode
+                    ? "arrow.down.right.and.arrow.up.left"
+                    : "arrow.up.left.and.arrow.down.right")
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(palette.inkSecondary)
+                    .frame(width: 26, height: 26)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(QiankunjiePlainButtonStyle())
+            .help(isFocusMode ? "退出专注模式（⌘\\）" : "专注模式（⌘\\）")
+            .accessibilityLabel(isFocusMode ? "退出专注模式" : "进入专注模式")
+
+            Text(breadcrumb)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(palette.inkMuted)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .layoutPriority(1)
+
+            Spacer(minLength: 12)
+
+            ProgressView()
+                .controlSize(.small)
+        }
+        .padding(.leading, showsTrafficLightClearance ? 78 : 14)
+        .padding(.trailing, 14)
+        .frame(height: 48)
+        .background(palette.canvasBackground)
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(palette.hairline)
+                .frame(height: 1)
+        }
+    }
+}
+
+private struct CategoryReasonAlert: Identifiable {
+    let reason: String
+    var id: String { reason }
 }
 
 enum ReaderCategorySheetMode: String, Identifiable {
@@ -960,212 +1247,6 @@ enum ReaderAISummaryClipboard {
     }
 }
 
-private struct ReaderAISummaryCard: View {
-    let summary: String?
-    let status: ReaderAISummaryStatusPresentation?
-    let errorCode: String?
-    let errorMessage: String?
-    let model: String?
-    let totalTokens: Int?
-    let canRetry: Bool
-    let isBusy: Bool
-    let onRetry: () -> Void
-    @State private var isExpanded = false
-    @State private var summaryCopied = false
-    @Environment(\.colorScheme) private var colorScheme
-
-    var body: some View {
-        let accent = QiankunjieColors.accent(for: colorScheme)
-
-        VStack(spacing: 0) {
-            HStack(spacing: 6) {
-                Button {
-                    toggleExpanded()
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "sparkles")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(accent)
-
-                        Text("AI 摘要")
-                            .qiankunjieFont(.labelLarge)
-                            .foregroundStyle(accent)
-
-                        if let status {
-                            HStack(spacing: 3) {
-                                if status.isRunning {
-                                    ProgressView()
-                                        .controlSize(.mini)
-                                } else if let systemImage = status.systemImage {
-                                    Image(systemName: systemImage)
-                                        .font(.system(size: 10, weight: .semibold))
-                                }
-                            }
-                            .foregroundStyle(statusColor(status.tone))
-                            .help("AI 摘要\(status.label)")
-                            .accessibilityLabel("AI 摘要\(status.label)")
-                        }
-
-                        Spacer(minLength: 0)
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(QiankunjiePlainButtonStyle())
-                .accessibilityLabel(isExpanded ? "收起 AI 摘要" : "展开 AI 摘要")
-
-                if let summary, !summary.isEmpty {
-                    Button {
-                        copySummary(summary)
-                    } label: {
-                        Image(systemName: summaryCopied ? "checkmark" : "doc.on.doc")
-                            .font(.system(size: 11))
-                            .frame(width: 18, height: 18)
-                    }
-                    .buttonStyle(QiankunjiePlainButtonStyle())
-                    .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
-                    .help("复制 AI 摘要")
-                    .accessibilityLabel("复制 AI 摘要")
-                }
-
-                Button {
-                    toggleExpanded()
-                } label: {
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
-                        .rotationEffect(.degrees(isExpanded ? 0 : -90))
-                        .frame(width: 18, height: 18)
-                }
-                .buttonStyle(QiankunjiePlainButtonStyle())
-                .accessibilityHidden(true)
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 8)
-
-            if isExpanded {
-                VStack(alignment: .leading, spacing: 8) {
-                    if let summary, !summary.isEmpty {
-                        Text(summary)
-                            .qiankunjieFont(.bodyMedium)
-                            .foregroundStyle(QiankunjieColors.onSurface(for: colorScheme))
-                            .lineSpacing(4)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .textSelection(.enabled)
-                    } else if status?.tone == .pending || status?.tone == .running {
-                        ReaderAISummaryPlaceholder()
-                    } else if let statusMessage = status?.message {
-                        Text(statusMessage)
-                            .qiankunjieFont(.labelMedium)
-                            .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
-                    }
-
-                    if
-                        status?.tone == .failed,
-                        let errorMessage,
-                        !errorMessage.isEmpty
-                    {
-                        Text(errorCode.map { "\($0)：\(errorMessage)" } ?? errorMessage)
-                            .qiankunjieFont(.labelMedium)
-                            .foregroundStyle(
-                                colorScheme == .dark
-                                    ? QiankunjieColors.darkError
-                                    : QiankunjieColors.lightError
-                            )
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-
-                    if model != nil || totalTokens != nil || canRetry {
-                        HStack(alignment: .firstTextBaseline, spacing: 10) {
-                            if let model {
-                                Text("模型：\(model)")
-                            }
-                            if let totalTokens {
-                                Text("Token：\(totalTokens.formatted())")
-                            }
-                            Spacer(minLength: 0)
-                            if canRetry {
-                                Button("重试", action: onRetry)
-                                    .disabled(isBusy)
-                            }
-                        }
-                        .qiankunjieFont(.labelMedium)
-                        .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
-                        .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                .padding(.horizontal, 14)
-                .padding(.bottom, 12)
-            }
-        }
-        .background {
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(accent.opacity(0.08))
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(accent.opacity(0.18))
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-    }
-
-    private func toggleExpanded() {
-        withAnimation(.easeOut(duration: 0.18)) {
-            isExpanded.toggle()
-        }
-    }
-
-    private func copySummary(_ summary: String) {
-        guard ReaderAISummaryClipboard.copy(summary) else { return }
-        summaryCopied = true
-        Task {
-            try? await Task.sleep(for: .seconds(1.2))
-            summaryCopied = false
-        }
-    }
-
-    private func statusColor(_ tone: ReaderAISummaryStatusPresentation.Tone) -> Color {
-        switch tone {
-        case .pending, .running:
-            QiankunjieColors.accent(for: colorScheme)
-        case .failed:
-            colorScheme == .dark ? QiankunjieColors.darkError : QiankunjieColors.lightError
-        case .muted:
-            QiankunjieColors.onSurfaceVariant(for: colorScheme)
-        }
-    }
-}
-
-private struct ReaderAISummaryPlaceholder: View {
-    @Environment(\.colorScheme) private var colorScheme
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            placeholder(width: 132)
-            placeholder(width: 186)
-            placeholder(width: 96)
-        }
-    }
-
-    private func placeholder(width: CGFloat) -> some View {
-        RoundedRectangle(cornerRadius: 4, style: .continuous)
-            .fill(QiankunjieColors.onSurfaceVariant(for: colorScheme).opacity(0.14))
-            .frame(width: width, height: 10)
-    }
-}
-
-private extension Color {
-    init?(hexString: String?) {
-        guard let hexString else { return nil }
-        let cleaned = hexString.trimmingCharacters(in: CharacterSet(charactersIn: "#"))
-        guard cleaned.count == 6, let value = UInt32(cleaned, radix: 16) else {
-            return nil
-        }
-        self.init(hex: value)
-    }
-}
-
 private struct ImageZoomOverlay: View {
     let url: URL
     let onClose: () -> Void
@@ -1221,7 +1302,7 @@ private struct ImageZoomOverlay: View {
                     .foregroundStyle(.white)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
-                    .background(.black.opacity(0.72), in: RoundedRectangle(cornerRadius: 8))
+                    .background(.black.opacity(0.72), in: RoundedRectangle(cornerRadius: QiankunjieRadius.control))
                     .padding(.bottom, 68)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                     .allowsHitTesting(false)
@@ -1231,10 +1312,14 @@ private struct ImageZoomOverlay: View {
                 onClose()
             } label: {
                 Image(systemName: "xmark")
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(colorScheme == .dark ? .white : .black)
-                    .frame(width: 30, height: 30)
-                    .background(.white.opacity(0.9), in: Circle())
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 32, height: 32)
+                    .background(Color.black.opacity(0.65), in: Circle())
+                    .overlay {
+                        Circle()
+                            .strokeBorder(.white.opacity(0.22), lineWidth: 1)
+                    }
             }
             .buttonStyle(QiankunjiePlainButtonStyle())
             .keyboardShortcut(.cancelAction)
@@ -1292,9 +1377,9 @@ private struct ImageZoomOverlay: View {
             .disabled(isDownloading)
         }
         .padding(6)
-        .background(.black.opacity(0.62), in: RoundedRectangle(cornerRadius: 12))
+        .background(.black.opacity(0.62), in: RoundedRectangle(cornerRadius: QiankunjieRadius.card))
         .overlay {
-            RoundedRectangle(cornerRadius: 12)
+            RoundedRectangle(cornerRadius: QiankunjieRadius.card)
                 .strokeBorder(.white.opacity(0.16))
         }
         .padding(.top, 18)
@@ -1319,7 +1404,7 @@ private struct ImageZoomOverlay: View {
         .buttonStyle(QiankunjiePlainButtonStyle())
         .foregroundStyle(.white)
         .frame(width: 28, height: 28)
-        .background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 7))
+        .background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: QiankunjieRadius.control))
         .help(help)
         .accessibilityLabel(help)
     }

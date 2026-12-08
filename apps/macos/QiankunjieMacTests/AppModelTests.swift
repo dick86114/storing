@@ -161,25 +161,42 @@ struct AppModelTests {
     @Test func 导航包含管理员设置但不进入资料库侧栏() {
         #expect(
             AppDestination.allCases == [
-                .inbox, .favorites, .archive, .published,
+                .inbox, .favorites, .archive, .deepAnalysis, .published,
                 .categories, .collectHistory, .admin, .settings,
             ]
         )
         #expect(AppDestination.admin.isAdminOnly)
         #expect(AppDestination.settings.title == "设置")
         #expect(AppDestination.categories.title == "分类管理")
-        #expect(AppDestination.collectHistory.title == "历史任务")
+        #expect(AppDestination.collectHistory.title == "采集历史")
         #expect(AppDestination.admin.title == "管理员设置")
     }
 
     @Test func 侧栏主菜单只显示资料库栏目() {
-        #expect(AppDestination.sidebarDestinations == [.inbox, .favorites, .archive, .published])
-        #expect(AppDestination.utilitySidebarDestinations == [.categories, .collectHistory, .settings, .admin])
-        #expect(AppDestination.visibleUtilitySidebarDestinations(isAdmin: false) == [.categories, .collectHistory, .settings])
+        #expect(
+            AppDestination.sidebarDestinations
+                == [.inbox, .favorites, .archive, .deepAnalysis, .published]
+        )
+        #expect(AppDestination.utilitySidebarDestinations == [.collectHistory, .settings])
+        #expect(AppDestination.visibleUtilitySidebarDestinations(isAdmin: false) == [.collectHistory, .settings])
         #expect(
             AppDestination.visibleUtilitySidebarDestinations(isAdmin: true)
-                == [.categories, .collectHistory, .settings, .admin]
+                == [.collectHistory, .settings]
         )
+    }
+
+    @Test func 深度解析栏目复用收件箱作为本地筛选数据源() {
+        let model = AppModel.fixture(
+            user: AuthenticatedUser(id: 9, username: "local", role: "user", status: "active"),
+            destination: .inbox,
+            selectedArticleID: nil
+        )
+
+        model.selectDestination(.deepAnalysis)
+
+        #expect(model.destination == .deepAnalysis)
+        #expect(model.libraryModel.view == .inbox)
+        #expect(model.destination.requiresAuthentication)
     }
 
     @Test func 侧栏选中状态使用实心图标() {
@@ -193,9 +210,75 @@ struct AppModelTests {
         #expect(AppDestination.collectHistory.selectedSystemImage(isSelected: true) == "clock.fill")
     }
 
-    @Test func 普通设置按固定顺序提供左右工作台菜单() {
-        #expect(SettingsTool.allCases == [.general, .aiModel, .myMCP, .resetPassword])
-        #expect(SettingsTool.allCases.map(\.title) == ["通用", "AI 模型", "我的 MCP", "重置密码"])
+    @Test func 专注模式只在有选中文章时生效并随关闭文章重置() {
+        let model = AppModel.fixture(
+            user: .fixture(id: 9),
+            destination: .inbox,
+            selectedArticleID: 42
+        )
+
+        model.toggleFocusMode()
+        #expect(model.isFocusMode)
+
+        model.closeArticle()
+        #expect(!model.isFocusMode)
+
+        model.toggleFocusMode()
+        #expect(!model.isFocusMode)
+    }
+
+    @Test func 普通设置按固定顺序提供横排标签页() {
+        #expect(
+            SettingsTool.allCases == [
+                .appearance, .general, .aiModel, .categories, .sync, .update, .admin,
+            ]
+        )
+        #expect(
+            SettingsTool.allCases.map(\.title) == [
+                "外观与主题", "通用与快捷键", "AI 模型与整理",
+                "分类管理", "同步与缓存", "更新与关于", "管理员",
+            ]
+        )
+        #expect(
+            SettingsTool.visibleTools(isAdmin: false) == [
+                .appearance, .general, .aiModel, .categories, .sync, .update,
+            ]
+        )
+        #expect(
+            SettingsTool.visibleTools(isAdmin: true) == [
+                .appearance, .general, .aiModel, .categories, .sync, .update, .admin,
+            ]
+        )
+    }
+
+    @Test func 采集历史失败红点只在存在未恢复的最新失败任务时显示() throws {
+        func makeJob(
+            id: Int,
+            url: String = "https://example.com/post",
+            status: String,
+            updatedAt: String
+        ) throws -> CollectJob {
+            let payload: [String: Any] = [
+                "id": id,
+                "url": url,
+                "normalizedUrl": url,
+                "status": status,
+                "stage": status,
+                "createdAt": updatedAt,
+                "updatedAt": updatedAt,
+            ]
+            return try JSONDecoder.qiankunjie.decode(
+                CollectJob.self,
+                from: JSONSerialization.data(withJSONObject: payload)
+            )
+        }
+
+        let failed = try makeJob(id: 1, status: "failed", updatedAt: "2026-12-01T10:00:00Z")
+        let recovered = try makeJob(id: 2, status: "completed", updatedAt: "2026-12-01T10:05:00Z")
+
+        #expect(AppModel.hasUnresolvedFailedJobs([failed]))
+        #expect(!AppModel.hasUnresolvedFailedJobs([failed], mutatingJobIDs: [1]))
+        #expect(!AppModel.hasUnresolvedFailedJobs([failed, recovered]))
     }
 
     @Test func 管理员设置按固定顺序提供用户与MCP管理() {
@@ -221,7 +304,7 @@ struct AppModelTests {
         #expect(regularModel.destination == .published)
     }
 
-    @Test func 打开搜索进入双栏搜索态并清理旧文章选择() {
+    @Test func 命令浮窗叠加打开并保留当前阅读上下文() {
         let model = AppModel.fixture(
             user: .fixture(id: 9),
             destination: .archive,
@@ -231,14 +314,16 @@ struct AppModelTests {
         model.openSearch()
 
         #expect(model.isSearchPresented)
+        #expect(model.isCommandPalettePresented)
         #expect(model.destination == .archive)
-        #expect(model.selectedArticleID == nil)
-        #expect(model.selectedReaderSelection == nil)
+        #expect(model.selectedArticleID == 42)
 
         model.closeSearch()
 
         #expect(!model.isSearchPresented)
+        #expect(!model.isCommandPalettePresented)
         #expect(model.destination == .archive)
+        #expect(model.selectedArticleID == 42)
     }
 
     @Test func 搜索结果选择后加载右侧阅读器() {

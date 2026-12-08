@@ -513,20 +513,20 @@ private struct UpdatePromptView: View {
     let onConfirm: () -> Void
     let onCancel: () -> Void
     let onRetryReleaseNotes: () -> Void
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.qiankunjiePalette) private var palette
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("发现新版本 v\(release.version)")
                 .qiankunjieFont(.titleMedium)
-                .foregroundStyle(QiankunjieColors.onBackground(for: colorScheme))
+                .foregroundStyle(palette.inkPrimary)
 
             HStack(spacing: 8) {
                 Image(systemName: "doc.text")
-                    .foregroundStyle(QiankunjieColors.accent(for: colorScheme))
+                    .foregroundStyle(palette.accentGold)
                 Text("更新内容")
                     .qiankunjieFont(.labelLarge)
-                    .foregroundStyle(QiankunjieColors.onSurface(for: colorScheme))
+                    .foregroundStyle(palette.inkPrimary)
             }
 
             if isLoadingReleaseNotes {
@@ -535,7 +535,7 @@ private struct UpdatePromptView: View {
                         .controlSize(.small)
                     Text("正在读取新版本更新日志…")
                         .qiankunjieFont(.bodyMedium)
-                        .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                        .foregroundStyle(palette.inkSecondary)
                 }
             } else if !releaseNotes.isEmpty {
                 ScrollView {
@@ -552,7 +552,7 @@ private struct UpdatePromptView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(releaseNotesErrorText)
                         .qiankunjieFont(.bodyMedium)
-                        .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                        .foregroundStyle(palette.inkSecondary)
                     Button("重新获取") {
                         onRetryReleaseNotes()
                     }
@@ -560,7 +560,7 @@ private struct UpdatePromptView: View {
             } else {
                 Text("本次更新没有提供说明。")
                     .qiankunjieFont(.bodyMedium)
-                    .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                    .foregroundStyle(palette.inkSecondary)
             }
 
             HStack {
@@ -578,7 +578,7 @@ private struct UpdatePromptView: View {
         }
         .padding(20)
         .frame(width: 480)
-        .background(QiankunjieColors.background(for: colorScheme))
+        .background(palette.canvasBackground)
     }
 
     private var releaseNotes: String {
@@ -591,21 +591,21 @@ private struct UpdatePromptView: View {
         case .heading:
             Text(line.text)
                 .qiankunjieFont(.titleMedium)
-                .foregroundStyle(QiankunjieColors.accent(for: colorScheme))
+                .foregroundStyle(palette.accentGold)
         case .bullet:
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Circle()
-                    .fill(QiankunjieColors.accent(for: colorScheme))
+                    .fill(palette.accentGold)
                     .frame(width: 5, height: 5)
                 Text(line.text)
                     .qiankunjieFont(.bodyMedium)
-                    .foregroundStyle(QiankunjieColors.onSurface(for: colorScheme))
+                    .foregroundStyle(palette.inkPrimary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         case .paragraph:
             Text(line.text)
                 .qiankunjieFont(.bodyMedium)
-                .foregroundStyle(QiankunjieColors.onSurface(for: colorScheme))
+                .foregroundStyle(palette.inkPrimary)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -645,7 +645,7 @@ struct UpdateSettingsView: View {
             HStack(spacing: 10) {
                 Text("v" + currentVersion)
                     .qiankunjieFont(.bodyMedium)
-                    .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                    .foregroundStyle(palette.inkSecondary)
                     .monospacedDigit()
 
                 Button {
@@ -743,7 +743,7 @@ struct UpdateSettingsView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text("GitHub 令牌")
                     .qiankunjieFont(.bodyMedium)
-                    .foregroundStyle(QiankunjieColors.onSurface(for: colorScheme))
+                    .foregroundStyle(palette.inkPrimary)
 
                 InteractiveInlineLinkText(
                     text: "配置后 GitHub API 限额由每小时 60 次提升到 5000 次。令牌只保存在当前设备，仅用于 api.github.com；公开仓库无需勾选权限。",
@@ -762,7 +762,7 @@ struct UpdateSettingsView: View {
                         Text(maskedToken)
                             .qiankunjieFont(.bodyMedium)
                             .monospaced()
-                            .foregroundStyle(QiankunjieColors.onSurface(for: colorScheme))
+                            .foregroundStyle(palette.inkPrimary)
                         Spacer(minLength: 0)
                         Button("移除") {
                             Task {
@@ -804,12 +804,8 @@ struct UpdateSettingsView: View {
                         .qiankunjieFont(.labelMedium)
                         .foregroundStyle(
                             model.gitHubTokenFeedbackIsError
-                                ? (
-                                    colorScheme == .dark
-                                        ? QiankunjieColors.darkError
-                                        : QiankunjieColors.lightError
-                                )
-                                : QiankunjieColors.onSurfaceVariant(for: colorScheme)
+                                ? palette.semanticError
+                                : palette.inkSecondary
                         )
                 }
             }
@@ -820,6 +816,7 @@ struct UpdateSettingsView: View {
     }
 
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.qiankunjiePalette) private var palette
 
     private var updatePromptBinding: Binding<Bool> {
         Binding(
@@ -845,12 +842,12 @@ struct UpdateSettingsView: View {
         case .upToDate:
             Label("已是最新版本", systemImage: "checkmark.circle.fill")
                 .qiankunjieFont(.bodyMedium)
-                .foregroundStyle(QiankunjieColors.onSurface(for: colorScheme))
+                .foregroundStyle(palette.inkPrimary)
         case .available:
             if let release = model.release {
                 Label("发现新版本 v\(release.version)", systemImage: "arrow.down.circle.fill")
                     .qiankunjieFont(.bodyMedium)
-                    .foregroundStyle(QiankunjieColors.onSurface(for: colorScheme))
+                    .foregroundStyle(palette.inkPrimary)
             }
         case .downloading:
             VStack(alignment: .leading, spacing: 8) {
@@ -858,7 +855,7 @@ struct UpdateSettingsView: View {
                     ProgressView(value: progress)
                     Text("已下载 \(Int(progress * 100))%")
                         .qiankunjieFont(.labelMedium)
-                        .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                        .foregroundStyle(palette.inkSecondary)
                 } else {
                     HStack(spacing: 8) {
                         ProgressView()
@@ -877,11 +874,7 @@ struct UpdateSettingsView: View {
         case let .failed(message):
             Text(message)
                 .qiankunjieFont(.labelMedium)
-                .foregroundStyle(
-                    colorScheme == .dark
-                        ? QiankunjieColors.darkError
-                        : QiankunjieColors.lightError
-                )
+                .foregroundStyle(palette.semanticError)
         case .idle:
             EmptyView()
         }

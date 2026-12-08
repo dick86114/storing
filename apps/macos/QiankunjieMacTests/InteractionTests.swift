@@ -1,32 +1,9 @@
-import AppKit
+import Foundation
 import Testing
 @testable import QiankunjieMac
 
 struct InteractionTests {
-    @Test func 可点击控件识别按钮链接和禁用状态() {
-        #expect(InteractiveAccessibilityRole.isClickable(
-            role: NSAccessibility.Role.button.rawValue,
-            actions: [NSAccessibility.Action.press.rawValue],
-            isEnabled: true
-        ))
-        #expect(InteractiveAccessibilityRole.isClickable(
-            role: NSAccessibility.Role.link.rawValue,
-            actions: [],
-            isEnabled: true
-        ))
-        #expect(!InteractiveAccessibilityRole.isClickable(
-            role: NSAccessibility.Role.button.rawValue,
-            actions: [NSAccessibility.Action.press.rawValue],
-            isEnabled: false
-        ))
-        #expect(!InteractiveAccessibilityRole.isClickable(
-            role: NSAccessibility.Role.group.rawValue,
-            actions: [],
-            isEnabled: true
-        ))
-    }
-
-    @Test func 全应用统一点击样式并启用交互协调器() throws {
+    @Test func 全应用统一使用自定义按钮样式() throws {
         let repositoryRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
@@ -45,18 +22,47 @@ struct InteractionTests {
             }
         }
 
-        let app = try String(
-            contentsOf: sourceRoot.appendingPathComponent("App/QiankunjieApp.swift"),
+        #expect(plainButtonFiles.isEmpty)
+    }
+
+    @Test func 交互层不再使用水波纹全局手型光标或缩放洗白() throws {
+        let repositoryRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let interaction = try String(
+            contentsOf: repositoryRoot.appendingPathComponent(
+                "QiankunjieMac/DesignSystem/Interaction.swift"
+            ),
             encoding: .utf8
         )
-        let interaction = try String(
-            contentsOf: sourceRoot.appendingPathComponent("DesignSystem/Interaction.swift"),
+        let app = try String(
+            contentsOf: repositoryRoot.appendingPathComponent(
+                "QiankunjieMac/App/QiankunjieApp.swift"
+            ),
             encoding: .utf8
         )
 
-        #expect(plainButtonFiles.isEmpty)
-        #expect(app.contains("AppInteractionCoordinator.shared.start()"))
-        #expect(app.contains("AppInteractionCoordinator.shared.stop()"))
-        #expect(interaction.contains("window.acceptsMouseMovedEvents = true"))
+        #expect(!interaction.contains("InteractiveClickFeedbackView"))
+        #expect(!interaction.contains("NSCursor.pointingHand"))
+        #expect(!interaction.contains("AXUIElementCopyElementAtPosition"))
+        #expect(!interaction.contains("scaleEffect"))
+        #expect(!interaction.contains(".brightness("))
+        #expect(!app.contains("AppInteractionCoordinator"))
+    }
+
+    @Test func 普通按钮使用柔和主题悬停底色() throws {
+        let repositoryRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let interaction = try String(
+            contentsOf: repositoryRoot.appendingPathComponent(
+                "QiankunjieMac/DesignSystem/Interaction.swift"
+            ),
+            encoding: .utf8
+        )
+
+        #expect(interaction.contains("palette.subtleFill"))
+        #expect(interaction.contains("QiankunjiePlainButtonStyle"))
+        #expect(interaction.contains(".easeOut(duration: 0.16)"))
     }
 }

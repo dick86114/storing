@@ -18,13 +18,14 @@ struct InteractiveInlineLinkText: NSViewRepresentable {
 
     func updateNSView(_ view: InteractiveInlineLinkLabel, context: Context) {
         let scale = context.environment.qiankunjieAppFontScale
+        let palette = context.environment.qiankunjiePalette
         view.configure(
             text: text,
             linkText: linkText,
             destination: destination,
             font: .systemFont(ofSize: 12 * scale, weight: .medium),
-            textColor: NSColor(QiankunjieColors.onSurfaceVariant(for: colorScheme)),
-            accentColor: NSColor(QiankunjieColors.accent(for: colorScheme))
+            textColor: NSColor(palette.inkSecondary),
+            accentColor: NSColor(palette.accentGold)
         )
     }
 

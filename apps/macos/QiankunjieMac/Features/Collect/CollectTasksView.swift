@@ -9,7 +9,7 @@ struct CollectTasksView: View {
     var selectedArticleID: Int?
     var selectedFailedJobID: Int?
     let onSelectJob: @MainActor (CollectJob) -> Void
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.qiankunjiePalette) private var palette
 
     private var deletionConfirmation: Binding<Bool> {
         Binding(
@@ -27,11 +27,7 @@ struct CollectTasksView: View {
             if let message = model.refreshErrorMessage ?? model.actionErrorMessage {
                 Text(message)
                     .qiankunjieFont(.labelMedium)
-                    .foregroundStyle(
-                        colorScheme == .dark
-                            ? QiankunjieColors.darkError
-                            : QiankunjieColors.lightError
-                    )
+                    .foregroundStyle(palette.semanticError)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 18)
                     .padding(.vertical, 10)
@@ -39,7 +35,7 @@ struct CollectTasksView: View {
 
             content
         }
-        .background(QiankunjieColors.background(for: colorScheme))
+        .background(palette.listBackground)
         .confirmationDialog(
             "删除这条采集任务？",
             isPresented: deletionConfirmation,
@@ -154,7 +150,7 @@ struct CollectTasksView: View {
             ProgressView()
             Text("正在加载采集任务")
                 .qiankunjieFont(.bodyMedium)
-                .foregroundStyle(QiankunjieColors.onSurfaceVariant(for: colorScheme))
+                .foregroundStyle(palette.inkSecondary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -171,7 +167,7 @@ struct CollectTasksView: View {
             systemImage: "tray",
             description: Text(
                 model.usesLegacyMobileHistory
-                    ? "当前服务端版本较旧，暂时只能显示旧版移动端采集记录。更新服务端后即可查看完整历史任务。"
+                    ? "当前服务端版本较旧，暂时只能显示旧版移动端采集记录。更新服务端后即可查看完整采集历史。"
                     : "用左下角 + 按钮或全局快捷键粘贴公开链接，采集记录会显示在这里"
             )
         )
@@ -181,15 +177,11 @@ struct CollectTasksView: View {
         VStack(spacing: 12) {
             Image(systemName: "exclamationmark.triangle")
                 .font(.title2)
-                .foregroundStyle(
-                    colorScheme == .dark
-                        ? QiankunjieColors.darkError
-                        : QiankunjieColors.lightError
-                )
+                .foregroundStyle(palette.semanticError)
 
             Text(model.refreshErrorMessage ?? "加载采集任务失败")
                 .qiankunjieFont(.bodyMedium)
-                .foregroundStyle(QiankunjieColors.onSurface(for: colorScheme))
+                .foregroundStyle(palette.inkPrimary)
                 .multilineTextAlignment(.center)
 
             Button {

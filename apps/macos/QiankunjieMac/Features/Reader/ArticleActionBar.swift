@@ -95,7 +95,7 @@ struct ArticleActionBar: View {
     let contentWidth: ReaderContentWidthPreference
     let onContentWidthChange: (ReaderContentWidthPreference) -> Void
     let onAction: (ReaderArticleAction) -> Void
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.qiankunjiePalette) private var palette
 
     private var availability: ReaderActionAvailability {
         ReaderActionPolicy.availability(
@@ -186,7 +186,7 @@ struct ArticleActionBar: View {
             .padding(2)
             .background {
                 RoundedRectangle(cornerRadius: QiankunjieRadius.control)
-                    .fill(.quinary)
+                    .fill(palette.subtleFill)
             }
             .clipShape(RoundedRectangle(cornerRadius: QiankunjieRadius.control))
 
@@ -230,11 +230,13 @@ struct ArticleActionBar: View {
         } label: {
             Image(systemName: systemImage)
                 .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(isSelected ? .white : .primary)
+                .foregroundStyle(
+                    isSelected ? palette.onAccentGold : palette.inkSecondary
+                )
                 .frame(width: 26, height: 24)
                 .background {
-                    RoundedRectangle(cornerRadius: 6)
-                        .fill(isSelected ? QiankunjieColors.lightAccent : .clear)
+                    RoundedRectangle(cornerRadius: QiankunjieRadius.control)
+                        .fill(isSelected ? palette.accentGold : .clear)
                 }
                 .contentShape(Rectangle())
         }
@@ -251,18 +253,18 @@ struct ArticleActionBar: View {
         isSelected: Bool = false,
         action: @escaping () -> Void
     ) -> some View {
-        let accentColor = QiankunjieColors.accent(for: colorScheme)
-
         return Button(role: role) {
             action()
         } label: {
             Image(systemName: systemImage)
-                .foregroundStyle(isSelected ? accentColor : colorScheme == .dark ? .white : .black)
+                .foregroundStyle(
+                    isSelected ? palette.accentGold : palette.inkSecondary
+                )
                 .frame(width: 28, height: 28)
                 .background {
                     if isSelected {
                         Circle()
-                            .fill(accentColor.opacity(0.13))
+                            .fill(palette.accentSoftPill)
                     }
                 }
         }
