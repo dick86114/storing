@@ -82,6 +82,33 @@ struct DetailPolishTests {
         #expect(source.contains("showsTitleInMenu: true"))
     }
 
+    @Test func 阅读器顶栏恢复正文宽度双态切换并与设置双向同步() throws {
+        let toolbar = try 源码("Features/Reader/ReaderToolbar.swift")
+        let reader = try 源码("Features/Reader/ReaderPaneView.swift")
+        let root = try 源码("App/RootWindow.swift")
+
+        #expect(toolbar.contains("var contentWidth: ReaderContentWidthPreference"))
+        #expect(toolbar.contains("var onContentWidthChange: (ReaderContentWidthPreference) -> Void"))
+        #expect(toolbar.contains("arrow.right.and.line.vertical.and.arrow.left"))
+        #expect(toolbar.contains("arrow.left.and.line.vertical.and.arrow.right"))
+        #expect(toolbar.contains("正文宽度：\\(preference.displayName)"))
+        #expect(toolbar.contains("palette.accentGold"))
+        #expect(toolbar.contains("palette.onAccentGold"))
+        #expect(toolbar.contains("QiankunjieRadius.control"))
+
+        let segmentedIndex = try #require(toolbar.range(of: "segmentedControl"))
+        let tail = toolbar[segmentedIndex.upperBound...]
+        let favoriteIndex = try #require(tail.range(of: "favoriteButton"))
+        let between = String(tail[..<favoriteIndex.lowerBound])
+        #expect(between.contains("if !isDeepAnalysisPresented"))
+        #expect(between.contains("contentWidthControl"))
+
+        #expect(reader.contains("contentWidth: readerContentWidth"))
+        #expect(reader.contains("onContentWidthChange: onReaderContentWidthChange"))
+        #expect(root.contains("readerContentWidth: model.settingsModel.readerContentWidth"))
+        #expect(root.contains("model.settingsModel.setReaderContentWidth($0)"))
+    }
+
     @Test func 更多菜单的导出子菜单带文字避免不可见选项() throws {
         let source = try 源码("Features/Reader/ArticleExportMenu.swift")
 

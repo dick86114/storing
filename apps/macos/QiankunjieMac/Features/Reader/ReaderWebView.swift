@@ -178,9 +178,9 @@ struct ReaderContentStyle {
         ResolvedThemePalette.resolve(style: themeStyle, colorScheme: colorScheme)
     }
 
-    /// 正文宽度按钮的“宽”覆盖测量偏好；正常宽度继续使用 62ch/72ch 设置。
-    private var effectiveMeasure: String {
-        contentWidth == .wide ? "72ch" : measure.cssMaxWidth
+    /// 正文宽度按钮的“宽”放宽至 95%；正常宽度继续使用 62ch/72ch 列宽设置。
+    var effectiveMeasure: String {
+        contentWidth == .wide ? contentWidth.cssWidth : measure.cssMaxWidth
     }
 
     private var css: String {
@@ -1143,6 +1143,9 @@ final class ReaderWKWebView: WKWebView {
     }
 
     func apply(_ displayStyle: ReaderContentStyle) {
+        if pendingDisplayStyle != nil {
+            pendingDisplayStyle = displayStyle
+        }
         guard appliedStyleToken != displayStyle.token else { return }
 
         appliedStyleToken = displayStyle.token
@@ -1153,7 +1156,8 @@ final class ReaderWKWebView: WKWebView {
         guard let displayStyle = pendingDisplayStyle else { return }
 
         pendingDisplayStyle = nil
-        apply(displayStyle)
+        appliedStyleToken = displayStyle.token
+        evaluateJavaScript(displayStyle.dynamicJavaScript)
     }
 
     func restoreReadingState() {

@@ -287,6 +287,8 @@ struct ReaderPaneView: View {
                     || model.deepAnalysis?.summary?.hasDeepAnalysis == true,
                 isDeepAnalysisRunning: isDeepAnalysisRunning,
                 isFocusMode: isFocusMode,
+                contentWidth: readerContentWidth,
+                onContentWidthChange: onReaderContentWidthChange,
                 showsReadingControls: !isCollectHistoryContext,
                 showsTrafficLightClearance: showsTrafficLightClearance,
                 isExportingArticle: isExportingArticle,

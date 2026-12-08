@@ -15,6 +15,7 @@ struct ReaderWebViewCoordinatorTests {
 
         #expect(output.contains("--reader-font-size: 17px"))
         #expect(output.contains("--reader-content-width: 95%"))
+        #expect(output.contains("--reader-measure: 95%"))
         #expect(output.contains("readerImage"))
         #expect(output.contains("cursor: zoom-in"))
         #expect(output.localizedCaseInsensitiveContains("</head><body>正文</body></html>"))
@@ -32,6 +33,50 @@ struct ReaderWebViewCoordinatorTests {
         #expect(output.contains("max-width: var(--reader-measure)"))
         #expect(output.contains("line-height: 1.8"))
         #expect(output.contains("storing-ai-card"))
+    }
+
+    @Test func 正文宽度切换在舒适与宽松列宽下均生效() {
+        let html = "<html><head><title>文章</title></head><body>正文</body></html>"
+        let normalComfortable = ReaderContentStyle(
+            font: .standard,
+            contentWidth: .normal,
+            measure: .comfortable
+        )
+        let normalRelaxed = ReaderContentStyle(
+            font: .standard,
+            contentWidth: .normal,
+            measure: .relaxed
+        )
+        let wideComfortable = ReaderContentStyle(
+            font: .standard,
+            contentWidth: .wide,
+            measure: .comfortable
+        )
+        let wideRelaxed = ReaderContentStyle(
+            font: .standard,
+            contentWidth: .wide,
+            measure: .relaxed
+        )
+
+        #expect(normalComfortable.effectiveMeasure == "62ch")
+        #expect(normalComfortable.applying(to: html).contains("--reader-measure: 62ch"))
+        #expect(normalComfortable.dynamicJavaScript.contains("root.setProperty('--reader-measure', '62ch')"))
+
+        #expect(normalRelaxed.effectiveMeasure == "72ch")
+        #expect(normalRelaxed.applying(to: html).contains("--reader-measure: 72ch"))
+        #expect(normalRelaxed.dynamicJavaScript.contains("root.setProperty('--reader-measure', '72ch')"))
+
+        #expect(wideComfortable.effectiveMeasure == "95%")
+        #expect(wideComfortable.applying(to: html).contains("--reader-measure: 95%"))
+        #expect(wideComfortable.dynamicJavaScript.contains("root.setProperty('--reader-measure', '95%')"))
+
+        #expect(wideRelaxed.effectiveMeasure == "95%")
+        #expect(wideRelaxed.applying(to: html).contains("--reader-measure: 95%"))
+        #expect(wideRelaxed.dynamicJavaScript.contains("root.setProperty('--reader-measure', '95%')"))
+
+        #expect(normalComfortable.token != wideComfortable.token)
+        #expect(normalRelaxed.token != wideRelaxed.token)
+        #expect(wideRelaxed.effectiveMeasure != normalRelaxed.effectiveMeasure)
     }
 
     @Test func 自定义深度解析链接不会交给系统浏览器() {

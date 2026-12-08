@@ -4,7 +4,7 @@ import QiankunjieDesignSystem
 import QiankunjieReader
 import SwiftUI
 
-/// 阅读器唯一的 48pt 工具栏：左侧专注与面包屑，中间原文/深度解析分段，右侧收藏、归档与更多。
+/// 阅读器唯一的 48pt 工具栏：左侧专注与面包屑，右侧原文/深度解析分段、正文宽度切换、收藏、归档与更多。
 struct ReaderToolbar: View {
     let article: ReaderArticle
     let breadcrumb: String
@@ -14,6 +14,8 @@ struct ReaderToolbar: View {
     let hasDeepAnalysisReport: Bool
     let isDeepAnalysisRunning: Bool
     let isFocusMode: Bool
+    var contentWidth: ReaderContentWidthPreference = .normal
+    var onContentWidthChange: (ReaderContentWidthPreference) -> Void = { _ in }
     /// 采集历史中的正文由任务详情打开，隐藏分段切换、收藏与归档等阅读专用控件。
     var showsReadingControls = true
     var showsTrafficLightClearance = false
@@ -85,6 +87,12 @@ struct ReaderToolbar: View {
                 segmentedControl
                     .fixedSize()
                     .layoutPriority(2)
+
+                if !isDeepAnalysisPresented {
+                    contentWidthControl
+                        .fixedSize()
+                        .layoutPriority(2)
+                }
 
                 favoriteButton
                     .fixedSize()
@@ -182,6 +190,51 @@ struct ReaderToolbar: View {
             return palette.accentSoftPill
         }
         return colorScheme == .dark ? palette.hairlineStrong : palette.elevatedSurface
+    }
+
+    private var contentWidthControl: some View {
+        HStack(spacing: 2) {
+            contentWidthButton(
+                .normal,
+                systemImage: "arrow.right.and.line.vertical.and.arrow.left"
+            )
+            contentWidthButton(
+                .wide,
+                systemImage: "arrow.left.and.line.vertical.and.arrow.right"
+            )
+        }
+        .padding(3)
+        .background(palette.subtleFill)
+        .clipShape(RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
+                .strokeBorder(palette.hairline)
+        }
+    }
+
+    private func contentWidthButton(
+        _ preference: ReaderContentWidthPreference,
+        systemImage: String
+    ) -> some View {
+        let isSelected = contentWidth == preference
+
+        return Button {
+            onContentWidthChange(preference)
+        } label: {
+            Image(systemName: systemImage)
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(isSelected ? palette.onAccentGold : palette.inkSecondary)
+                .frame(width: 24, height: 24)
+                .background {
+                    RoundedRectangle(cornerRadius: QiankunjieRadius.control, style: .continuous)
+                        .fill(isSelected ? palette.accentGold : .clear)
+                }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(QiankunjiePlainButtonStyle())
+        .accessibilityLabel("\(preference.displayName)正文宽度")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .help("正文宽度：\(preference.displayName)")
     }
 
     private var favoriteButton: some View {
