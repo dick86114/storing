@@ -14,8 +14,11 @@ import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import com.idickies.storing.ApiConfiguration
+import com.idickies.storing.R
 import androidx.core.graphics.withTranslation
+import androidx.compose.ui.graphics.toArgb
 import com.idickies.storing.library.ArticleDetail
+import com.idickies.storing.ui.theme.QiankunjiePalette
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -106,19 +109,19 @@ object SharePosterGenerator {
     context: Context,
     article: ArticleDetail,
     publicUrl: String,
-    isDark: Boolean = false,
+    palette: QiankunjiePalette,
   ): Bitmap = withContext(Dispatchers.Default) {
     val density = context.resources.displayMetrics.density
     val layout = sharePosterLayout(density)
     val bitmap = Bitmap.createBitmap(layout.width, layout.height, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap)
 
-    val bgColor = if (isDark) 0xFF162820.toInt() else 0xFFF3F5F1.toInt()
-    val textPrimary = if (isDark) 0xFFF1F5F0.toInt() else 0xFF162820.toInt()
-    val textSecondary = if (isDark) 0xFFB6C2B8.toInt() else 0xFF65746B.toInt()
-    val accentColor = if (isDark) 0xFF8DB69B.toInt() else 0xFF2F6A4F.toInt()
-    val dividerColor = if (isDark) 0xFF385548.toInt() else 0xFFD9E1DA.toInt()
-    val coverFallback = if (isDark) 0xFF203D2F.toInt() else 0xFF1E4432.toInt()
+    val bgColor = palette.canvasBackground.toArgb()
+    val textPrimary = palette.inkPrimary.toArgb()
+    val textSecondary = palette.inkSecondary.toArgb()
+    val accentColor = palette.accentText.toArgb()
+    val dividerColor = palette.hairlineStrong.toArgb()
+    val coverFallback = palette.elevatedSurface.toArgb()
 
     canvas.drawColor(bgColor)
 
@@ -127,7 +130,7 @@ object SharePosterGenerator {
     val contentWidth = layout.contentRight - layout.contentLeft
     var cursorY = layout.contentTop
 
-    drawBrandHeader(canvas, layout, density, accentColor, textSecondary, dividerColor)
+    drawBrandHeader(context, canvas, layout, density, accentColor, textSecondary, dividerColor)
 
     val metadata = listOfNotNull(article.category?.name, article.source, article.publishTime?.take(10))
       .filter { it.isNotBlank() }
@@ -203,12 +206,13 @@ object SharePosterGenerator {
 
     drawQrSection(canvas, layout, density, publicUrl, textPrimary, textSecondary, accentColor, dividerColor)
     val footerPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = textSecondary; textSize = 8 * density }
-    canvas.drawText("乾坤戒 · 把值得的内容留在手边", contentLeft, layout.height - 8 * density, footerPaint)
+    canvas.drawText("乾坤戒 · 秘境手札", contentLeft, layout.height - 8 * density, footerPaint)
 
     bitmap
   }
 
   private fun drawBrandHeader(
+    context: Context,
     canvas: Canvas,
     layout: SharePosterLayout,
     density: Float,
@@ -219,20 +223,27 @@ object SharePosterGenerator {
     val left = layout.contentLeft.toFloat()
     val right = layout.contentRight.toFloat()
     val brandY = 26 * density
-    val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-      color = accentColor
-      style = Paint.Style.STROKE
-      strokeWidth = 2 * density
+    val logoSize = 20 * density
+    val logoBitmap = BitmapFactory.decodeResource(context.resources, R.drawable.brand_logo)
+    var textLeft = left + 17 * density
+    if (logoBitmap != null) {
+      val logoRect = RectF(left, brandY - logoSize / 2f, left + logoSize, brandY + logoSize / 2f)
+      canvas.drawBitmap(logoBitmap, null, logoRect, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+      textLeft = left + logoSize + (8 * density)
+    } else {
+      val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = accentColor
+        style = Paint.Style.STROKE
+        strokeWidth = 2 * density
+      }
+      canvas.drawCircle(left + 6 * density, brandY, 5 * density, dotPaint)
     }
-    canvas.drawCircle(left + 6 * density, brandY, 5 * density, dotPaint)
     val brandPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
       color = accentColor
       textSize = 13 * density
       typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     }
-    canvas.drawText("乾坤戒", left + 17 * density, brandY + 5 * density, brandPaint)
-    val subPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = textSecondary; textSize = 11 * density }
-    canvas.drawText("稍后阅读与收藏", left + 70 * density, brandY + 5 * density, subPaint)
+    canvas.drawText("乾坤戒 · 秘境手札", textLeft, brandY + 5 * density, brandPaint)
     val publicPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
       color = textSecondary
       textSize = 11 * density

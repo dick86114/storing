@@ -65,16 +65,16 @@ fun SharePosterScreen(
   onBack: () -> Unit,
 ) {
   val context = LocalContext.current
-  val isDark = MaterialTheme.colorScheme.surface == androidx.compose.ui.graphics.Color(0xFF2E3440)
+  val palette = com.idickies.storing.ui.theme.QiankunjieTheme.palette
   var posterBitmap by remember { mutableStateOf<Bitmap?>(null) }
   var isGenerating by remember { mutableStateOf(true) }
   var error by remember { mutableStateOf<String?>(null) }
 
-  LaunchedEffect(article.id, publicUrl) {
+  LaunchedEffect(article.id, publicUrl, palette) {
     isGenerating = true
     error = null
     try {
-      posterBitmap = SharePosterGenerator.generate(context, article, publicUrl, isDark)
+      posterBitmap = SharePosterGenerator.generate(context, article, publicUrl, palette)
     } catch (e: Exception) {
       error = e.message ?: "生成失败"
     } finally {
