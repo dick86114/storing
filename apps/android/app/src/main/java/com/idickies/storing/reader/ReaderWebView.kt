@@ -5,6 +5,21 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import com.idickies.storing.ui.theme.AppThemeStyle
+
+/**
+ * 只有真实用户点击的主框架 http/https 链接才允许跳外部浏览器。
+ * 初始加载、重定向、脚本跳转与 about:blank 一律拦截。
+ */
+internal fun shouldOpenExternalLink(
+  url: String?,
+  isForMainFrame: Boolean,
+  hasGesture: Boolean,
+): Boolean {
+  if (!isForMainFrame || !hasGesture) return false
+  val scheme = url?.substringBefore(':')?.lowercase() ?: return false
+  return scheme == "http" || scheme == "https"
+}
 
 data class ReaderWebViewPolicy(
   val javaScriptEnabled: Boolean,
@@ -55,7 +70,9 @@ object ReaderWebView {
           onCategoryReasonRequested?.invoke()
           return true
         }
-        if (uri.scheme == "http" || uri.scheme == "https") onOpenExternalUrl(uri)
+        if (shouldOpenExternalLink(uri.toString(), request.isForMainFrame, request.hasGesture())) {
+          onOpenExternalUrl(uri)
+        }
         return true
       }
 
@@ -107,7 +124,14 @@ object ReaderWebView {
     preferences: ReaderPreferences = ReaderPreferences.Default,
     headerHtml: String = "",
     documentBaseUrl: String = baseUrl,
+    themeStyle: AppThemeStyle = AppThemeStyle.ClassicJade,
   ) {
-    webView.loadDataWithBaseURL(documentBaseUrl, ReaderDocument.forWebView(capturedHtml, colorScheme, preferences, headerHtml), "text/html", "UTF-8", null)
+    webView.loadDataWithBaseURL(
+      documentBaseUrl,
+      ReaderDocument.forWebView(capturedHtml, colorScheme, preferences, headerHtml, themeStyle),
+      "text/html",
+      "UTF-8",
+      null,
+    )
   }
 }

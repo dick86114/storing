@@ -1,6 +1,7 @@
 package com.idickies.storing.ui.components
 
-import com.idickies.storing.ui.theme.isQiankunjieDarkTheme
+import com.idickies.storing.ui.theme.QiankunjieRadius
+import com.idickies.storing.ui.theme.QiankunjieTheme
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.RepeatMode
@@ -10,7 +11,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.border
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -30,7 +31,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -49,38 +49,39 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/* 底部导航：独立圆角玻璃承托，不使用任何全宽直角底板。 */
+/* 底部导航：悬浮胶囊承托，保持 V1 克制的 0.88–0.92 磨砂层次。 */
 
 data class CompactBottomBarMetrics(
-  val actionHeight: androidx.compose.ui.unit.Dp,
-  val verticalInset: androidx.compose.ui.unit.Dp,
-  val itemVerticalSpacing: androidx.compose.ui.unit.Dp,
-  val cornerRadius: androidx.compose.ui.unit.Dp,
-  val contentVerticalOffset: androidx.compose.ui.unit.Dp,
+  val actionHeight: Dp,
+  val verticalInset: Dp,
+  val itemVerticalSpacing: Dp,
+  val cornerRadius: Dp,
+  val contentVerticalOffset: Dp,
 ) {
-  val totalHeight: androidx.compose.ui.unit.Dp get() = actionHeight + (verticalInset * 2)
+  val totalHeight: Dp get() = actionHeight + (verticalInset * 2)
 }
 
 val compactBottomBarMetrics = CompactBottomBarMetrics(
   actionHeight = 68.dp,
   verticalInset = 0.dp,
   itemVerticalSpacing = 2.dp,
-  cornerRadius = 30.dp,
+  cornerRadius = QiankunjieRadius.Sheet,
   contentVerticalOffset = 12.dp,
 )
 
 data class CompactBottomBarItemMetrics(
-  val itemVerticalSpacing: androidx.compose.ui.unit.Dp,
-  val contentVerticalOffset: androidx.compose.ui.unit.Dp,
-  val shadowElevation: androidx.compose.ui.unit.Dp,
+  val itemVerticalSpacing: Dp,
+  val contentVerticalOffset: Dp,
+  val shadowElevation: Dp,
   val showsSelectionContainer: Boolean,
 )
 
 data class CompactBottomBarBadgeMetrics(
-  val size: androidx.compose.ui.unit.Dp,
+  val size: Dp,
   val fontSize: androidx.compose.ui.unit.TextUnit,
   val lineHeight: androidx.compose.ui.unit.TextUnit,
   val includeFontPadding: Boolean,
@@ -97,68 +98,38 @@ fun compactBottomBarItemMetrics(isDark: Boolean): CompactBottomBarItemMetrics = 
   itemVerticalSpacing = compactBottomBarMetrics.itemVerticalSpacing,
   contentVerticalOffset = compactBottomBarMetrics.contentVerticalOffset,
   shadowElevation = 14.dp,
-  showsSelectionContainer = false,
+  showsSelectionContainer = true,
 )
-
-@Composable
-private fun navSelectedColor(): Color = MaterialTheme.colorScheme.primary
 
 @Composable
 fun QiankunjieCompactBottomBar(
   modifier: Modifier = Modifier,
   content: @Composable () -> Unit,
 ) {
+  val palette = QiankunjieTheme.palette
   val shape = RoundedCornerShape(
     topStart = compactBottomBarMetrics.cornerRadius,
     topEnd = compactBottomBarMetrics.cornerRadius,
   )
-  val isDark = isQiankunjieDarkTheme()
-  val itemMetrics = compactBottomBarItemMetrics(isDark)
-  val barContent: @Composable () -> Unit = {
-    Column {
-      HorizontalDivider(
-        thickness = if (isDark) 0.5.dp else 0.7.dp,
-        color = if (isDark) {
-          MaterialTheme.colorScheme.outline.copy(alpha = 0.42f)
-        } else {
-          Color.White.copy(alpha = 0.78f)
-        },
-      )
-      Row(
-        modifier = Modifier
-          .fillMaxWidth()
-          .windowInsetsPadding(WindowInsets.navigationBars)
-          .padding(horizontal = 12.dp)
-          .height(compactBottomBarMetrics.actionHeight),
-        horizontalArrangement = Arrangement.SpaceEvenly,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        content()
-      }
-    }
-  }
-  if (isDark) {
-    Surface(
-      modifier = modifier.fillMaxWidth(),
-      shape = shape,
-      color = MaterialTheme.colorScheme.surfaceVariant,
-      contentColor = MaterialTheme.colorScheme.onSurface,
-      border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.56f)),
-      tonalElevation = 0.dp,
-      shadowElevation = itemMetrics.shadowElevation,
-      content = barContent,
+  Column(
+    modifier = modifier
+      .fillMaxWidth()
+      .liquidGlass(shape = shape, role = LiquidGlassRole.Chrome),
+  ) {
+    HorizontalDivider(
+      thickness = 0.8.dp,
+      color = palette.hairlineStrong,
     )
-  } else {
-    Box(
-      modifier = modifier
+    Row(
+      modifier = Modifier
         .fillMaxWidth()
-        .liquidGlass(
-          shape = shape,
-          role = LiquidGlassRole.Chrome,
-          tint = MaterialTheme.colorScheme.surface,
-        ),
+        .windowInsetsPadding(WindowInsets.navigationBars)
+        .padding(horizontal = 12.dp)
+        .height(compactBottomBarMetrics.actionHeight),
+      horizontalArrangement = Arrangement.SpaceEvenly,
+      verticalAlignment = Alignment.CenterVertically,
     ) {
-      barContent()
+      content()
     }
   }
 }
@@ -173,11 +144,11 @@ fun CompactBottomBarItem(
   badgeCount: Int? = null,
   onClick: () -> Unit,
 ) {
-  val selectedColor = navSelectedColor()
+  val palette = QiankunjieTheme.palette
   val contentColor = when {
-    !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
-    selected -> selectedColor
-    else -> MaterialTheme.colorScheme.onSurfaceVariant
+    !enabled -> palette.inkMuted.copy(alpha = 0.38f)
+    selected -> palette.accentText
+    else -> palette.inkSecondary
   }
   val iconScale by animateFloatAsState(
     targetValue = if (selected) 1.10f else 1f,
@@ -189,9 +160,8 @@ fun CompactBottomBarItem(
     animationSpec = spring(stiffness = 500f),
     label = "bottomNavLabelAlpha",
   )
-  val isDark = isQiankunjieDarkTheme()
-  val itemMetrics = compactBottomBarItemMetrics(isDark)
-  // 只在当前条目正在刷新时创建无限旋转动画；常驻无限动画会持续驱动帧刷新，白白耗电。
+  val itemMetrics = compactBottomBarItemMetrics(palette.isDark)
+  // 只在当前条目正在刷新时创建无限旋转动画；常驻无限动画会持续驱动帧刷新。
   val refreshRotation: Float = if (selected && refreshing) {
     val refreshTransition = rememberInfiniteTransition(label = "bottomNavRefresh")
     refreshTransition.animateFloat(
@@ -206,6 +176,10 @@ fun CompactBottomBarItem(
   Column(
     modifier = Modifier
       .offset(y = itemMetrics.contentVerticalOffset)
+      .background(
+        color = if (selected) palette.accentSoftPill else Color.Transparent,
+        shape = RoundedCornerShape(16.dp),
+      )
       .semantics {
         stateDescription = when {
           selected && refreshing -> "$label，正在刷新"
@@ -220,7 +194,7 @@ fun CompactBottomBarItem(
         role = Role.Tab,
         onClick = onClick,
       )
-      .padding(horizontal = if (isDark) 10.dp else 12.dp, vertical = 6.dp),
+      .padding(horizontal = if (palette.isDark) 10.dp else 12.dp, vertical = 6.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.spacedBy(itemMetrics.itemVerticalSpacing),
   ) {
@@ -244,8 +218,8 @@ fun CompactBottomBarItem(
           }
         }
         Surface(
-          color = MaterialTheme.colorScheme.primary,
-          contentColor = MaterialTheme.colorScheme.onPrimary,
+          color = palette.accentGold,
+          contentColor = palette.onAccentGold,
           shape = CircleShape,
           modifier = Modifier
             .offset(x = 7.dp, y = (-5).dp)

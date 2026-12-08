@@ -1,6 +1,7 @@
 package com.idickies.storing.ui.components
 
 import com.idickies.storing.R
+import com.idickies.storing.ui.theme.QiankunjieTheme
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -58,9 +59,10 @@ fun ReaderActionBar(
   onShare: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  val palette = QiankunjieTheme.palette
   // 微信导入等内部内容使用 qiankunjie:// 标识，不能当作网页原文打开。
   val originalEnabled = originalUrl?.let { it.startsWith("http://") || it.startsWith("https://") } == true
-  val originalTint = if (originalEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+  val originalTint = if (originalEnabled) palette.accentText else palette.inkMuted.copy(alpha = 0.38f)
   val deepAnalysisGenerating = deepAnalysisStatus == "queued" || deepAnalysisStatus == "running"
   val deepAnalysisSucceeded = deepAnalysisStatus == "succeeded"
   val deepAnalysisFailed = deepAnalysisStatus == "failed"
@@ -72,12 +74,12 @@ fun ReaderActionBar(
   val deepAnalysisLabel = when {
     deepAnalysisGenerating -> "生成中"
     deepAnalysisFailed -> "解析失败"
-    else -> "解析"
+    else -> "✦ 解析"
   }
   val deepAnalysisTint = when {
-    deepAnalysisSucceeded -> MaterialTheme.colorScheme.primary
-    deepAnalysisFailed -> MaterialTheme.colorScheme.error
-    else -> MaterialTheme.colorScheme.onSurfaceVariant
+    deepAnalysisSucceeded -> palette.accentText
+    deepAnalysisFailed -> palette.semanticError
+    else -> palette.inkMuted
   }
   QiankunjieCompactBottomBar(modifier = modifier) {
     Row(
@@ -120,19 +122,19 @@ fun ReaderActionBar(
         ReaderAction(
           icon = if (isFavorited) Icons.Outlined.Favorite else Icons.Outlined.FavoriteBorder,
           label = if (isFavorited) "已收藏" else "收藏",
-          tint = if (isFavorited) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+          tint = if (isFavorited) palette.accentText else palette.inkMuted,
           onClick = onFavorite,
         )
         ReaderAction(
           icon = if (isArchived) Icons.Outlined.MoveToInbox else Icons.Outlined.Archive,
           label = if (isArchived) "移回" else "归档",
-          tint = if (isArchived) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+          tint = if (isArchived) palette.accentText else palette.inkMuted,
           onClick = onArchive,
         )
         ReaderAction(
           icon = Icons.Outlined.IosShare,
           label = "分享",
-          tint = MaterialTheme.colorScheme.onSurfaceVariant,
+          tint = palette.inkMuted,
           enabled = shareEnabled,
           onClick = onShare,
         )

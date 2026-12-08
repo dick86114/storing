@@ -79,6 +79,7 @@ import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.roundToInt
 
 internal data class DeepAnalysisArticleContext(
   val title: String,
@@ -157,6 +158,12 @@ internal fun DeepAnalysisReportContent(
 
     item {
       DeepAnalysisMetrics(report)
+    }
+
+    item {
+      Column(modifier = Modifier.padding(top = 10.dp)) {
+        DeepAnalysisDualGauges(report)
+      }
     }
 
     item {
@@ -456,34 +463,137 @@ private fun DeepAnalysisHero(
 
 @Composable
 private fun ThesisCard(summary: String) {
-  Surface(
-    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.065f),
-    shape = RoundedCornerShape(18.dp),
-    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
-  ) {
-    Row(modifier = Modifier.height(IntrinsicSize.Min)) {
-      Box(
-        modifier = Modifier
-          .width(3.dp)
-          .fillMaxHeight()
-          .background(MaterialTheme.colorScheme.primary),
+  val palette = com.idickies.storing.ui.theme.QiankunjieTheme.palette
+  Column(
+    modifier = Modifier
+      .fillMaxWidth()
+      .clip(RoundedCornerShape(12.dp))
+      .background(
+        androidx.compose.ui.graphics.Brush.verticalGradient(
+          listOf(palette.aiGlowStart, palette.aiGlowEnd, palette.elevatedSurface),
+        ),
       )
+      .border(1.dp, palette.accentBorder, RoundedCornerShape(12.dp)),
+  ) {
+    // 顶缘 1.dp 渐隐金光射线
+    Box(
+      modifier = Modifier
+        .fillMaxWidth()
+        .height(1.dp)
+        .background(
+          androidx.compose.ui.graphics.Brush.horizontalGradient(
+            listOf(Color.Transparent, palette.accentGold, Color.Transparent),
+          ),
+        ),
+    )
+    Column(
+      modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+      verticalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+      Text(
+        "✦ 一段看懂",
+        style = MaterialTheme.typography.labelLarge,
+        color = palette.accentText,
+      )
+      Text(
+        summary,
+        style = MaterialTheme.typography.bodyLarge,
+        color = palette.inkPrimary,
+      )
+    }
+  }
+}
+
+/** 双列仪表：AI 写作倾向环形估算 + 原文依据 10 格玉青能量条。 */
+@Composable
+private fun DeepAnalysisDualGauges(report: DeepAnalysisReport) {
+  val palette = com.idickies.storing.ui.theme.QiankunjieTheme.palette
+  val evidence = remember(report) { DeepAnalysisReportAnalytics.evidenceMix(report) }
+  val writingScore = report.aiWriting?.score?.coerceIn(0, 100) ?: 0
+  val evidenceSegments = (evidence.sourcePercent / 10f).roundToInt().coerceIn(0, 10)
+  Row(
+    modifier = Modifier
+      .fillMaxWidth()
+      .height(IntrinsicSize.Min),
+    horizontalArrangement = Arrangement.spacedBy(10.dp),
+  ) {
+    Surface(
+      modifier = Modifier.weight(1f).fillMaxHeight(),
+      color = palette.elevatedSurface,
+      shape = RoundedCornerShape(12.dp),
+      border = BorderStroke(1.dp, palette.hairline),
+    ) {
       Column(
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 15.dp),
-        verticalArrangement = Arrangement.spacedBy(7.dp),
+        modifier = Modifier.padding(14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
       ) {
+        Text("AI 写作倾向估算", style = MaterialTheme.typography.labelMedium, color = palette.inkMuted)
+        GoldRingGauge(percent = writingScore)
         Text(
-          "一段看懂",
-          style = MaterialTheme.typography.labelLarge,
-          color = MaterialTheme.colorScheme.primary,
-        )
-        Text(
-          summary,
-          style = MaterialTheme.typography.bodyLarge,
-          color = MaterialTheme.colorScheme.onSurface,
+          DeepAnalysisReportAnalytics.aiWritingBand(writingScore)?.label ?: "倾向不明显",
+          style = MaterialTheme.typography.labelMedium,
+          color = palette.accentText,
         )
       }
     }
+    Surface(
+      modifier = Modifier.weight(1f).fillMaxHeight(),
+      color = palette.elevatedSurface,
+      shape = RoundedCornerShape(12.dp),
+      border = BorderStroke(1.dp, palette.hairline),
+    ) {
+      Column(
+        modifier = Modifier.padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        Text("原文依据覆盖度", style = MaterialTheme.typography.labelMedium, color = palette.inkMuted)
+        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+          repeat(10) { index ->
+            Box(
+              modifier = Modifier
+                .weight(1f)
+                .height(18.dp)
+                .clip(RoundedCornerShape(3.dp))
+                .background(if (index < evidenceSegments) palette.accentJade else palette.subtleFill),
+            )
+          }
+        }
+        Text(
+          "${evidence.source} 条锚定 · ${evidence.sourcePercent}%",
+          style = MaterialTheme.typography.labelMedium,
+          color = palette.inkSecondary,
+        )
+        Text(
+          "优先核对有原文依据的条目。",
+          style = MaterialTheme.typography.labelMedium,
+          color = palette.inkMuted,
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun GoldRingGauge(percent: Int) {
+  val palette = com.idickies.storing.ui.theme.QiankunjieTheme.palette
+  Box(modifier = Modifier.size(74.dp), contentAlignment = Alignment.Center) {
+    Canvas(modifier = Modifier.fillMaxSize()) {
+      val stroke = 7.dp.toPx()
+      drawCircle(color = palette.hairline, style = Stroke(stroke))
+      drawArc(
+        color = palette.accentGold,
+        startAngle = -90f,
+        sweepAngle = 360f * percent.coerceIn(0, 100) / 100f,
+        useCenter = false,
+        style = Stroke(stroke, cap = StrokeCap.Round),
+      )
+    }
+    Text(
+      "$percent",
+      style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+      color = palette.inkPrimary,
+    )
   }
 }
 
@@ -704,13 +814,14 @@ private fun LegendRow(color: Color, label: String, count: Int) {
 
 @Composable
 private fun StanceDistribution(mix: com.idickies.storing.reader.DeepAnalysisStanceMix) {
+  val palette = com.idickies.storing.ui.theme.QiankunjieTheme.palette
   Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
     if (mix.total == 0) {
       Box(
         Modifier
           .fillMaxWidth()
           .height(10.dp)
-          .background(MaterialTheme.colorScheme.outline, CircleShape),
+          .background(palette.hairlineStrong, CircleShape),
       )
     } else {
       Row(
@@ -724,7 +835,7 @@ private fun StanceDistribution(mix: com.idickies.storing.reader.DeepAnalysisStan
             Modifier
               .weight(mix.support.toFloat())
               .fillMaxHeight()
-              .background(MaterialTheme.colorScheme.primary),
+              .background(palette.accentGold),
           )
         }
         if (mix.conditional > 0) {
@@ -732,7 +843,7 @@ private fun StanceDistribution(mix: com.idickies.storing.reader.DeepAnalysisStan
             Modifier
               .weight(mix.conditional.toFloat())
               .fillMaxHeight()
-              .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.46f)),
+              .background(palette.accentJade),
           )
         }
         if (mix.oppose > 0) {
@@ -740,25 +851,15 @@ private fun StanceDistribution(mix: com.idickies.storing.reader.DeepAnalysisStan
             Modifier
               .weight(mix.oppose.toFloat())
               .fillMaxHeight()
-              .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.52f)),
+              .background(palette.semanticError.copy(alpha = 0.72f)),
           )
         }
       }
     }
 
-    StanceRow("支持", mix.support, mix.supportPercent, MaterialTheme.colorScheme.primary)
-    StanceRow(
-      "有条件",
-      mix.conditional,
-      mix.conditionalPercent,
-      MaterialTheme.colorScheme.primary.copy(alpha = 0.46f),
-    )
-    StanceRow(
-      "反驳",
-      mix.oppose,
-      mix.opposePercent,
-      MaterialTheme.colorScheme.onSurface.copy(alpha = 0.52f),
-    )
+    StanceRow("支持", mix.support, mix.supportPercent, palette.accentGold)
+    StanceRow("有条件", mix.conditional, mix.conditionalPercent, palette.accentJade)
+    StanceRow("反驳", mix.oppose, mix.opposePercent, palette.semanticError)
     Text(
       "这个条只表示报告整理出的观点数量，不代表文章作者持哪种立场。",
       style = MaterialTheme.typography.labelMedium,
@@ -1157,18 +1258,42 @@ private fun NumberBadge(number: Int) {
 
 @Composable
 private fun ReasoningContent(report: DeepAnalysisReport) {
+  val palette = com.idickies.storing.ui.theme.QiankunjieTheme.palette
   Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
     report.reasoningChain.forEachIndexed { index, step ->
       Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.Top,
       ) {
-        NumberBadge(index + 1)
+        // 金青渐变垂直时间线：发光节点 + 连线
+        Column(
+          modifier = Modifier.width(18.dp).fillMaxHeight(),
+          horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+          Box(
+            modifier = Modifier
+              .padding(top = 6.dp)
+              .size(9.dp)
+              .background(palette.accentGold, CircleShape),
+          )
+          if (index < report.reasoningChain.lastIndex) {
+            Box(
+              modifier = Modifier
+                .weight(1f)
+                .width(1.5.dp)
+                .background(
+                  androidx.compose.ui.graphics.Brush.verticalGradient(
+                    listOf(palette.accentGold, palette.accentJade),
+                  ),
+                ),
+            )
+          }
+        }
         Column(
           modifier = Modifier
             .weight(1f)
-            .padding(top = 3.dp, bottom = 18.dp),
+            .padding(top = 1.dp, bottom = 18.dp),
         ) {
           Text(step, style = MaterialTheme.typography.bodyLarge)
         }
@@ -1351,13 +1476,13 @@ private fun ActionsContent(report: DeepAnalysisReport) {
             verticalAlignment = Alignment.CenterVertically,
           ) {
             Icon(
-              Icons.Outlined.TaskAlt,
+              Icons.Outlined.CheckCircle,
               contentDescription = null,
-              tint = MaterialTheme.colorScheme.primary,
+              tint = com.idickies.storing.ui.theme.QiankunjieTheme.palette.accentText,
               modifier = Modifier.size(19.dp),
             )
             Text(
-              "建议 ${index + 1}",
+              "行动 ${index + 1}",
               style = MaterialTheme.typography.labelMedium,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

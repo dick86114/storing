@@ -241,7 +241,9 @@ import com.idickies.storing.ui.components.QiankunjieArticleCard
 import com.idickies.storing.ui.components.QiankunjieGridArticleCard
 import com.idickies.storing.ui.components.QiankunjieCompactArticleRow
 import com.idickies.storing.ui.components.AndroidBulkActionBar
+import com.idickies.storing.ui.theme.AppThemeStyle
 import com.idickies.storing.ui.theme.ThemeMode
+import com.idickies.storing.ui.theme.UiScalePreset
 
 internal enum class LibraryTabInteraction { Select, ScrollToStart, Refresh }
 
@@ -816,6 +818,12 @@ fun LibraryScreen(
   onRemoveGitHubToken: () -> Unit = {},
   themeMode: ThemeMode,
   onThemeModeChange: (ThemeMode) -> Unit,
+  themeStyle: AppThemeStyle,
+  onThemeStyleChange: (AppThemeStyle) -> Unit,
+  uiScale: UiScalePreset,
+  onUiScaleChange: (UiScalePreset) -> Unit,
+  showReaderProgress: Boolean,
+  onShowReaderProgressChange: (Boolean) -> Unit,
   isAuthenticated: Boolean,
   isAdmin: Boolean,
   biometricAvailable: Boolean,
@@ -833,8 +841,11 @@ fun LibraryScreen(
   jobsViewModel: CollectJobsViewModel = hiltViewModel(),
   readerPreferencesViewModel: ReaderPreferencesViewModel = hiltViewModel(),
   libraryLayoutViewModel: LibraryLayoutViewModel = hiltViewModel(),
+  readingJournalViewModel: ReadingJournalViewModel = hiltViewModel(),
 ) {
   val isDarkAppearance = isQiankunjieDarkTheme()
+  val palette = com.idickies.storing.ui.theme.QiankunjieTheme.palette
+  val readingJournal by readingJournalViewModel.snapshot.collectAsState()
   val state by libraryViewModel.state.collectAsState()
   val readerPreferences by readerPreferencesViewModel.preferences.collectAsState()
   val collectState by collectViewModel.state.collectAsState()
@@ -978,6 +989,7 @@ fun LibraryScreen(
   }
   LaunchedEffect(openArticleId) {
     if (openArticleId != null) {
+      readingJournalViewModel.recordOpen(openArticleId)
       libraryViewModel.open(openArticleId)
       onArticleOpened()
     }
@@ -1032,7 +1044,7 @@ fun LibraryScreen(
   val detail = state.detail
   val detailError = state.detailError
   when {
-    showLibrarySearch -> LibrarySearchScreen(initialQuery = state.searchQuery, state = state, onBack = { libraryViewModel.search(""); showLibrarySearch = false }, onSearch = libraryViewModel::search, onOpen = libraryViewModel::open, onLongPress = { longPressedArticle = it })
+    showLibrarySearch -> LibrarySearchScreen(initialQuery = state.searchQuery, state = state, onBack = { libraryViewModel.search(""); showLibrarySearch = false }, onSearch = libraryViewModel::search, onOpen = { id -> readingJournalViewModel.recordOpen(id); libraryViewModel.open(id) }, onLongPress = { longPressedArticle = it })
 
     showReaderSettings -> ReaderSettingsScreen(onBack = { showReaderSettings = false })
     showSharePoster && detail != null && detail.publicId != null -> SharePosterScreen(
@@ -1065,6 +1077,13 @@ fun LibraryScreen(
       checkingUpdate = updateChecking,
       themeMode = themeMode,
       onThemeModeChange = onThemeModeChange,
+      themeStyle = themeStyle,
+      onThemeStyleChange = onThemeStyleChange,
+      uiScale = uiScale,
+      onUiScaleChange = onUiScaleChange,
+      showReaderProgress = showReaderProgress,
+      onShowReaderProgressChange = onShowReaderProgressChange,
+      readingJournal = readingJournal,
       onCheckUpdate = onManualUpdateCheck,
       updateSource = updateSource,
       onUpdateSourceChange = onUpdateSourceChange,
@@ -1100,6 +1119,8 @@ fun LibraryScreen(
       article = detail,
       onBack = libraryViewModel::closeDetail,
       canManage = canManageArticle(isAuthenticated, state.view),
+      themeStyle = themeStyle,
+      showReaderProgress = showReaderProgress,
       readerColorScheme = readerColorScheme,
       readerPreferences = readerPreferences,
       processingAction = state.processingAction,
@@ -1170,7 +1191,7 @@ fun LibraryScreen(
           colors = TopAppBarDefaults.topAppBarColors(containerColor = liquidGlassSurfaceColor(LiquidGlassRole.Chrome)),
           title = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-              Image(painter = painterResource(R.drawable.brand_logo), contentDescription = null, modifier = Modifier.size(26.dp))
+              Image(painter = painterResource(R.drawable.brand_logo), contentDescription = "乾坤戒品牌标志", modifier = Modifier.size(24.dp))
               Column {
                 Text("乾坤戒", style = MaterialTheme.typography.titleLarge)
                 val selectedArchiveCategory = state.archiveCategories.firstOrNull { it.id == state.archiveCategoryId }
@@ -1244,39 +1265,17 @@ fun LibraryScreen(
             animationSpec = spring(stiffness = 620f),
             label = "collectFabIconRotation",
           )
-          if (isDarkAppearance) {
-            FloatingActionButton(
-              onClick = ::openManualCollect,
-              containerColor = MaterialTheme.colorScheme.primary,
-              contentColor = MaterialTheme.colorScheme.onPrimary,
-              shape = CircleShape,
-            ) {
-              Icon(
-                Icons.Outlined.Add,
-                contentDescription = "采集网页链接",
-                modifier = Modifier.size(32.dp).graphicsLayer { rotationZ = iconRotation },
-              )
-            }
-          } else {
-            Box(
-              modifier = Modifier
-                .size(62.dp)
-                .liquidGlass(
-                  shape = CircleShape,
-                  role = LiquidGlassRole.Accent,
-                  tint = MaterialTheme.colorScheme.primary,
-                ),
-              contentAlignment = Alignment.Center,
-            ) {
-              IconButton(onClick = ::openManualCollect, modifier = Modifier.fillMaxSize()) {
-                Icon(
-                  Icons.Outlined.Add,
-                  contentDescription = "采集网页链接",
-                  tint = MaterialTheme.colorScheme.onPrimary,
-                  modifier = Modifier.size(32.dp).graphicsLayer { rotationZ = iconRotation },
-                )
-              }
-            }
+          FloatingActionButton(
+            onClick = ::openManualCollect,
+            containerColor = palette.accentFill,
+            contentColor = palette.onAccentGold,
+            shape = CircleShape,
+          ) {
+            Icon(
+              Icons.Outlined.Add,
+              contentDescription = "采集网页链接",
+              modifier = Modifier.size(30.dp).graphicsLayer { rotationZ = iconRotation },
+            )
           }
         }
       },
@@ -1348,7 +1347,7 @@ fun LibraryScreen(
           onDownloadBulkExport = libraryViewModel::downloadBulkExport,
           onClearBulkResult = libraryViewModel::clearBulkResult,
           onCategoryStripPressedChanged = { pressed -> categoryStripPressed = pressed },
-          onRefresh = ::refreshListPreservingPosition, onLoadMore = libraryViewModel::loadMore, onOpen = libraryViewModel::open,
+          onRefresh = ::refreshListPreservingPosition, onLoadMore = libraryViewModel::loadMore, onOpen = { id -> readingJournalViewModel.recordOpen(id); libraryViewModel.open(id) },
           onLongPress = { longPressedArticle = it }, onSelectCollectUrl = collectViewModel::select, onSubmitCollect = collectViewModel::submit,
           listState = listStateFor(renderedView), modifier = Modifier.padding(padding),
         )
@@ -1368,7 +1367,7 @@ fun LibraryScreen(
   }
   if (showTasks) CollectJobsDialog(
     onDismiss = { showTasks = false },
-    onOpenArticle = { id -> showTasks = false; libraryViewModel.open(id) },
+    onOpenArticle = { id -> showTasks = false; readingJournalViewModel.recordOpen(id); libraryViewModel.open(id) },
     viewModel = jobsViewModel,
   )
   longPressedArticle?.let { article ->
@@ -1485,18 +1484,61 @@ private fun ManualCollectDialog(
   LaunchedEffect(submittedByThisDialog, state.submissionAccepted) {
     if (shouldDismissManualCollectDialog(submittedByThisDialog, state.submissionAccepted)) onDismiss()
   }
+  val palette = com.idickies.storing.ui.theme.QiankunjieTheme.palette
+  val clipboardText = remember { context.getSystemService(ClipboardManager::class.java)?.primaryClip?.getItemAt(0)?.coerceToText(context) }
+  val clipboardUrl = remember { ManualCollectUrl.fromClipboardText(clipboardText).orEmpty() }
   androidx.compose.material3.ModalBottomSheet(
     onDismissRequest = onDismiss,
     sheetState = sheetState,
-    containerColor = MaterialTheme.colorScheme.surface,
+    containerColor = palette.popoverSurface,
   ) {
     Column(
       modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 36.dp),
       verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
+      Box(
+        modifier = Modifier
+          .fillMaxWidth()
+          .height(1.dp)
+          .background(Brush.horizontalGradient(listOf(Color.Transparent, palette.accentGold, Color.Transparent))),
+      )
       Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Outlined.AddLink, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
-        Text("采集网页链接", style = MaterialTheme.typography.titleMedium)
+        Image(
+          painter = painterResource(R.drawable.brand_logo),
+          contentDescription = "乾坤戒产品标志",
+          modifier = Modifier.size(26.dp),
+        )
+        Column(modifier = Modifier.weight(1f)) {
+          Text("收纳入戒 · 快速采集", style = MaterialTheme.typography.titleMedium, color = palette.inkPrimary)
+          Text("把网页正文存入你的资料库", style = MaterialTheme.typography.labelMedium, color = palette.inkMuted)
+        }
+        IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
+          Icon(Icons.Outlined.Close, contentDescription = "关闭快速采集", modifier = Modifier.size(18.dp), tint = palette.inkMuted)
+        }
+      }
+      if (clipboardUrl.isNotBlank()) {
+        Surface(
+          color = palette.accentSoftPill,
+          shape = MaterialTheme.shapes.medium,
+          border = androidx.compose.foundation.BorderStroke(1.dp, palette.accentBorder),
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Icon(Icons.Outlined.ContentPaste, contentDescription = null, tint = palette.accentText, modifier = Modifier.size(16.dp))
+            Text(
+              "剪贴板里有一条网页链接",
+              style = MaterialTheme.typography.labelMedium,
+              color = palette.accentText,
+              modifier = Modifier.weight(1f),
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+            TextButton(onClick = { url = clipboardUrl }) { Text("一键填入") }
+          }
+        }
       }
       OutlinedTextField(
         value = url,
@@ -1517,6 +1559,14 @@ private fun ManualCollectDialog(
         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
         keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { if (url.isNotBlank() && !state.submitting) submit() }),
       )
+      if (url.isNotBlank()) {
+        val wechatChannel = url.contains("mp.weixin.qq.com", ignoreCase = true)
+        Text(
+          if (wechatChannel) "● 微信专用正文通道" else "● SingleFile 完整镜像",
+          style = MaterialTheme.typography.labelMedium,
+          color = if (wechatChannel) palette.accentJade else palette.inkMuted,
+        )
+      }
       state.message?.let { message ->
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           Icon(
@@ -1534,10 +1584,14 @@ private fun ManualCollectDialog(
         modifier = Modifier.fillMaxWidth(),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 14.dp),
         shape = MaterialTheme.shapes.medium,
+        colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+          containerColor = palette.accentFill,
+          contentColor = palette.onAccentGold,
+        ),
       ) {
         Icon(Icons.Outlined.AddLink, contentDescription = null, modifier = Modifier.size(18.dp))
         Spacer(Modifier.size(8.dp))
-        Text(if (state.submitting) "正在提交…" else "一键采集")
+        Text(if (state.submitting) "正在收纳入戒…" else "收纳入戒")
       }
     }
   }
@@ -2266,11 +2320,11 @@ private fun LibrarySkeletonCard() {
 internal fun ArticleDetailSkeleton() {
   val brush = shimmerBrush()
   Column(
-    modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).padding(horizontal = 18.dp, vertical = 16.dp),
+    modifier = Modifier.fillMaxSize().background(com.idickies.storing.ui.theme.QiankunjieTheme.palette.canvasBackground).padding(horizontal = 18.dp, vertical = 16.dp),
     verticalArrangement = Arrangement.spacedBy(12.dp),
   ) {
-    // 封面图占位
-    Box(modifier = Modifier.fillMaxWidth().height(180.dp).background(brush, MaterialTheme.shapes.large))
+    // 封面图占位（2.35:1，与正文封面一致）
+    Box(modifier = Modifier.fillMaxWidth().aspectRatio(2.35f).background(brush, MaterialTheme.shapes.large))
     // 标题
     Box(modifier = Modifier.fillMaxWidth(0.8f).height(24.dp).background(brush, MaterialTheme.shapes.small))
     Box(modifier = Modifier.fillMaxWidth(0.5f).height(24.dp).background(brush, MaterialTheme.shapes.small))
@@ -2296,9 +2350,10 @@ internal fun ArticleDetailSkeleton() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ArticleReader(article: ArticleDetail, canManage: Boolean, readerColorScheme: ReaderColorScheme, readerPreferences: ReaderPreferences, processingAction: ArticleProcessingAction?, permanentDeleting: Boolean, detailRefreshing: Boolean, detailRefreshVersion: Int, savedReadingPosition: Float?, isOfflineAvailable: Boolean, isReadingOffline: Boolean, isReadingCached: Boolean, downloadingOffline: Boolean, deepAnalysis: DeepAnalysisUiState, onOpenOfflineAsset: (Uri) -> android.webkit.WebResourceResponse?, onLoadReaderImage: (String, Map<String, String>) -> android.webkit.WebResourceResponse?, onReaderPageFinished: () -> Unit, onBack: () -> Unit, onFavorite: () -> Unit, onArchive: () -> Unit, archiveCategories: List<ArticleCategory>, recentArchiveCategories: List<ArticleCategory>, archiveCategoriesLoading: Boolean, archiveCategoriesError: String?, onRetryArchiveCategories: () -> Unit, onAssignCategory: suspend (ArticleCategory) -> CategoryAssignmentResult, onCreateCategory: suspend (CategoryMutationRequest) -> CategoryCreationResult, onCategoryAssigned: (String) -> Unit, onReclassify: () -> Unit, onPublication: () -> Unit, onOpenSharePoster: () -> Unit, onProcess: (ArticleProcessingAction) -> Unit, onDownloadOffline: () -> Unit, onUpdateOffline: () -> Unit, onDeleteOffline: () -> Unit, onDelete: () -> Unit, onDeletePermanent: () -> Unit, onRefresh: () -> Unit, onUpdateTitle: (String) -> Unit, onSaveReadingPosition: (Float) -> Unit, onDeepAnalysis: () -> Unit, onDismissDeepAnalysis: () -> Unit, onSubmitDeepAnalysis: () -> Unit, onDeleteDeepAnalysis: () -> Unit, onRestoreDeepAnalysis: (Int) -> Unit, onLoadDeepAnalysisOffline: suspend (Int) -> DeepAnalysisReport?) {
+private fun ArticleReader(article: ArticleDetail, canManage: Boolean, themeStyle: AppThemeStyle, showReaderProgress: Boolean, readerColorScheme: ReaderColorScheme, readerPreferences: ReaderPreferences, processingAction: ArticleProcessingAction?, permanentDeleting: Boolean, detailRefreshing: Boolean, detailRefreshVersion: Int, savedReadingPosition: Float?, isOfflineAvailable: Boolean, isReadingOffline: Boolean, isReadingCached: Boolean, downloadingOffline: Boolean, deepAnalysis: DeepAnalysisUiState, onOpenOfflineAsset: (Uri) -> android.webkit.WebResourceResponse?, onLoadReaderImage: (String, Map<String, String>) -> android.webkit.WebResourceResponse?, onReaderPageFinished: () -> Unit, onBack: () -> Unit, onFavorite: () -> Unit, onArchive: () -> Unit, archiveCategories: List<ArticleCategory>, recentArchiveCategories: List<ArticleCategory>, archiveCategoriesLoading: Boolean, archiveCategoriesError: String?, onRetryArchiveCategories: () -> Unit, onAssignCategory: suspend (ArticleCategory) -> CategoryAssignmentResult, onCreateCategory: suspend (CategoryMutationRequest) -> CategoryCreationResult, onCategoryAssigned: (String) -> Unit, onReclassify: () -> Unit, onPublication: () -> Unit, onOpenSharePoster: () -> Unit, onProcess: (ArticleProcessingAction) -> Unit, onDownloadOffline: () -> Unit, onUpdateOffline: () -> Unit, onDeleteOffline: () -> Unit, onDelete: () -> Unit, onDeletePermanent: () -> Unit, onRefresh: () -> Unit, onUpdateTitle: (String) -> Unit, onSaveReadingPosition: (Float) -> Unit, onDeepAnalysis: () -> Unit, onDismissDeepAnalysis: () -> Unit, onSubmitDeepAnalysis: () -> Unit, onDeleteDeepAnalysis: () -> Unit, onRestoreDeepAnalysis: (Int) -> Unit, onLoadDeepAnalysisOffline: suspend (Int) -> DeepAnalysisReport?) {
   val context = LocalContext.current
   val isDarkAppearance = isQiankunjieDarkTheme()
+  val palette = com.idickies.storing.ui.theme.QiankunjieTheme.palette
   var confirmDelete by remember { mutableStateOf(false) }
   var confirmPermanentDelete by remember { mutableStateOf(false) }
   var confirmPublication by remember { mutableStateOf<PublicationAction?>(null) }
@@ -2348,7 +2403,29 @@ private fun ArticleReader(article: ArticleDetail, canManage: Boolean, readerColo
       TopAppBar(
         colors = TopAppBarDefaults.topAppBarColors(containerColor = liquidGlassSurfaceColor(LiquidGlassRole.Chrome)),
         title = {
-          Text(article.source ?: "乾坤戒阅读", style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+              article.source ?: "乾坤戒阅读",
+              style = MaterialTheme.typography.titleMedium,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+              modifier = Modifier.weight(1f, fill = false),
+            )
+            ReaderModeSwitch(
+              originalEnabled = isWebOriginalUrl(article.originalUrl),
+              analysisActive = currentDeepAnalysisStatus == "succeeded",
+              onOpenOriginal = { article.originalUrl?.let { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it))) } },
+              onOpenAnalysis = {
+                if (currentDeepAnalysisStatus == "failed") {
+                  showDeepAnalysisFailure = true
+                  onDeepAnalysis()
+                } else {
+                  showDeepAnalysis = true
+                  onDeepAnalysis()
+                }
+              },
+            )
+          }
         },
         navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "返回资料库") } },
           actions = {
@@ -2515,17 +2592,52 @@ private fun ArticleReader(article: ArticleDetail, canManage: Boolean, readerColo
     },
   ) { padding ->
     val html = article.contentHtml
+    var currentScrollPercentage by remember(article.id) { mutableStateOf(0f) }
+    var webLoaded by remember(article.id, detailRefreshVersion) { mutableStateOf(false) }
+    var pendingRestorePosition by remember(article.id, detailRefreshVersion) { mutableStateOf<Float?>(null) }
+    var hasRestoredPosition by remember(article.id, detailRefreshVersion) { mutableStateOf(false) }
     Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+        if (showReaderProgress && !html.isNullOrBlank()) {
+          Box(
+            modifier = Modifier
+              .fillMaxWidth()
+              .height(2.dp)
+              .background(palette.subtleFill),
+          ) {
+            Box(
+              modifier = Modifier
+                .fillMaxWidth(currentScrollPercentage.coerceIn(0f, 1f))
+                .height(2.dp)
+                .background(Brush.horizontalGradient(listOf(palette.accentGold, palette.accentJade))),
+            )
+          }
+        }
         if (!html.isNullOrBlank()) {
-          key(article.id, detailRefreshVersion, readerColorScheme, readerPreferences) {
-            var currentScrollPercentage by remember { mutableStateOf(0f) }
-            var webLoaded by remember { mutableStateOf(false) }
+          val documentBaseUrl = if (isReadingOffline) com.idickies.storing.offline.offlineDocumentBaseUrl(article.id) else "https://storing.idickies.cc"
+          key(article.id, detailRefreshVersion) {
             val headerHtml = ReaderDocument.buildArticleHeader(
               article,
               readerColorScheme,
               isOfflineAvailable,
               isReadingCached,
+              themeStyle,
             )
+            val webViewHolder = remember(article.id, detailRefreshVersion) { mutableStateOf<android.webkit.WebView?>(null) }
+            LaunchedEffect(readerColorScheme, readerPreferences, themeStyle) {
+              if (!webLoaded) return@LaunchedEffect
+              val target = webViewHolder.value ?: return@LaunchedEffect
+              pendingRestorePosition = currentScrollPercentage
+              target.settings.textZoom = readerPreferences.textZoomPercent
+              ReaderWebView.loadCapturedHtml(
+                target,
+                html,
+                readerColorScheme,
+                readerPreferences,
+                headerHtml,
+                documentBaseUrl = documentBaseUrl,
+                themeStyle = themeStyle,
+              )
+            }
             // Fallback: ensure skeleton disappears even if onPageCommitVisible doesn't fire.
             LaunchedEffect(article.id, detailRefreshVersion) {
               kotlinx.coroutines.delay(3000)
@@ -2537,6 +2649,7 @@ private fun ArticleReader(article: ArticleDetail, canManage: Boolean, readerColo
               AndroidView(
                 factory = { webContext ->
                   val readerWebView = android.webkit.WebView(webContext).apply {
+                    webViewHolder.value = this
                     ReaderWebView.configure(
                       this,
                       readerPreferences,
@@ -2547,7 +2660,11 @@ private fun ArticleReader(article: ArticleDetail, canManage: Boolean, readerColo
                         onLoadReaderImage(request.url.toString(), request.requestHeaders)
                       },
                       onPageFinished = {
-                        savedReadingPosition?.let { pos -> ReaderWebView.restoreScrollPosition(this, pos) }
+                        val target = pendingRestorePosition
+                          ?: savedReadingPosition.takeUnless { hasRestoredPosition }
+                        target?.let { pos -> ReaderWebView.restoreScrollPosition(this, pos) }
+                        pendingRestorePosition = null
+                        hasRestoredPosition = true
                         onReaderPageFinished()
                       },
                       onPageCommitVisible = { webLoaded = true },
@@ -2559,7 +2676,8 @@ private fun ArticleReader(article: ArticleDetail, canManage: Boolean, readerColo
                       readerColorScheme,
                       readerPreferences,
                       headerHtml,
-                      documentBaseUrl = if (isReadingOffline) com.idickies.storing.offline.offlineDocumentBaseUrl(article.id) else "https://storing.idickies.cc",
+                      documentBaseUrl = documentBaseUrl,
+                      themeStyle = themeStyle,
                     )
                   }
                   SwipeRefreshLayout(webContext).apply {
@@ -2865,6 +2983,60 @@ private fun ArticleReader(article: ArticleDetail, canManage: Boolean, readerColo
 }
 
 @Composable
+private fun ReaderModeSwitch(
+  originalEnabled: Boolean,
+  analysisActive: Boolean,
+  onOpenOriginal: () -> Unit,
+  onOpenAnalysis: () -> Unit,
+) {
+  val palette = com.idickies.storing.ui.theme.QiankunjieTheme.palette
+  Surface(color = palette.subtleFill, shape = RoundedCornerShape(8.dp)) {
+    Row(
+      modifier = Modifier.padding(2.dp),
+      horizontalArrangement = Arrangement.spacedBy(2.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      ReaderModeChip(
+        label = "原文",
+        active = false,
+        enabled = originalEnabled,
+        onClick = onOpenOriginal,
+      )
+      ReaderModeChip(
+        label = "✦ 解析",
+        active = analysisActive,
+        enabled = true,
+        onClick = onOpenAnalysis,
+      )
+    }
+  }
+}
+
+@Composable
+private fun ReaderModeChip(
+  label: String,
+  active: Boolean,
+  enabled: Boolean,
+  onClick: () -> Unit,
+) {
+  val palette = com.idickies.storing.ui.theme.QiankunjieTheme.palette
+  val color = when {
+    !enabled -> palette.inkMuted.copy(alpha = 0.38f)
+    active -> palette.accentText
+    else -> palette.inkMuted
+  }
+  Box(
+    modifier = Modifier
+      .clip(RoundedCornerShape(6.dp))
+      .background(if (active) palette.accentSoftPill else Color.Transparent)
+      .clickable(enabled = enabled, onClick = onClick)
+      .padding(horizontal = 7.dp, vertical = 3.dp),
+  ) {
+    Text(label, style = MaterialTheme.typography.labelMedium, color = color, maxLines = 1)
+  }
+}
+
+@Composable
 internal fun LibraryEmptyState(view: LibraryView, isSearchResult: Boolean) {
   val (_, title, message) = if (isSearchResult) {
     Triple(Icons.Outlined.ErrorOutline, "没有匹配的文章", "试试更短的关键词，或切换到其他资料库。")
@@ -2879,13 +3051,26 @@ internal fun LibraryEmptyState(view: LibraryView, isSearchResult: Boolean) {
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.spacedBy(10.dp),
   ) {
-    val darkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val darkTheme = isQiankunjieDarkTheme()
     Image(
       painter = painterResource(if (darkTheme) R.drawable.empty_library_dark else R.drawable.empty_library_light),
       contentDescription = null,
       modifier = Modifier.fillMaxWidth(0.6f).aspectRatio(1f),
     )
     Text(title, style = MaterialTheme.typography.titleMedium)
+    if (!isSearchResult) {
+      val poetic = when (view) {
+        LibraryView.Inbox -> "今日已清 · 案头朗然"
+        LibraryView.Favorites -> "值得再读的内容，会一直留在这里"
+        LibraryView.Archive -> "纳须弥于芥子，藏万卷于一戒"
+        LibraryView.Published -> "把值得的内容留在手边"
+      }
+      Text(
+        poetic,
+        style = MaterialTheme.typography.labelLarge,
+        color = com.idickies.storing.ui.theme.QiankunjieTheme.palette.accentText,
+      )
+    }
     Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.fillMaxWidth())
   }
 }

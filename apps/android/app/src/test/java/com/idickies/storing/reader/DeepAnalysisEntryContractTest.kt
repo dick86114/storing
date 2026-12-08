@@ -36,7 +36,7 @@ class DeepAnalysisEntryContractTest {
     assertTrue(actionBar.contains("ic_sparkles_rectangle_stack"))
     assertTrue(actionBar.contains("\"生成中\""))
     assertTrue(actionBar.contains("\"解析失败\""))
-    assertTrue(actionBar.contains("\"解析\""))
+    assertTrue(actionBar.contains("✦ 解析"))
     assertTrue(library.contains("showDeepAnalysisFailure = true"))
     assertTrue(library.contains("重新生成"))
     assertTrue(card.contains("ic_bubbles_sparkles_fill"))

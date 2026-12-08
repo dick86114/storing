@@ -12,9 +12,21 @@ class ReaderColorSchemeTest {
     )
 
     assertTrue(document.contains("padding:0 18px 32px"))
-    assertTrue(document.contains("background:#071A12"))
-    assertTrue(document.contains("color:#E8E4DC"))
+    assertTrue(document.contains("--qj-bg: #0B1211"))
+    assertTrue(document.contains("--qj-text: #EFECE6"))
     assertTrue(document.contains("color-scheme:dark"))
     assertTrue(document.contains("style=\"color:#222;background:#fff\""))
+  }
+
+  @Test
+  fun `obsidian theme resolves its own dark canvas tokens`() {
+    val document = ReaderDocument.forWebView(
+      "<html><head></head><body><p>正文</p></body></html>",
+      ReaderColorScheme.Dark,
+      themeStyle = com.idickies.storing.ui.theme.AppThemeStyle.ObsidianGold,
+    )
+
+    assertTrue(document.contains("--qj-bg: #0C0F15"))
+    assertTrue(document.contains("--qj-text: #F2F4F8"))
   }
 }

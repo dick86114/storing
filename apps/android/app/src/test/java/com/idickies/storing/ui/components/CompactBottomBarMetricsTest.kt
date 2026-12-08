@@ -12,7 +12,7 @@ class CompactBottomBarMetricsTest {
     assertEquals(0.dp, compactBottomBarMetrics.verticalInset)
     assertEquals(68.dp, compactBottomBarMetrics.totalHeight)
     assertEquals(2.dp, compactBottomBarMetrics.itemVerticalSpacing)
-    assertEquals(30.dp, compactBottomBarMetrics.cornerRadius)
+    assertEquals(22.dp, compactBottomBarMetrics.cornerRadius)
     assertEquals(12.dp, compactBottomBarMetrics.contentVerticalOffset)
   }
 }
@@ -30,9 +30,9 @@ class CompactBottomBarDarkBaselineTest {
 
 class CompactBottomBarSelectionStyleTest {
   @Test
-  fun `浅色和深色主题都不使用选中项胶囊容器`() {
-    assertEquals(false, compactBottomBarItemMetrics(isDark = false).showsSelectionContainer)
-    assertEquals(false, compactBottomBarItemMetrics(isDark = true).showsSelectionContainer)
+  fun `两套主题的选中项都使用 accentSoftPill 胶囊容器`() {
+    assertEquals(true, compactBottomBarItemMetrics(isDark = false).showsSelectionContainer)
+    assertEquals(true, compactBottomBarItemMetrics(isDark = true).showsSelectionContainer)
   }
 }
 

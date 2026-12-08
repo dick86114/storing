@@ -1,6 +1,15 @@
 package com.idickies.storing.reader
 
+import androidx.compose.ui.graphics.Color
 import com.idickies.storing.library.ArticleDetail
+import com.idickies.storing.library.dedupeArticleMeta
+import com.idickies.storing.library.formatChineseArticleDate
+import com.idickies.storing.library.isSameArticleImage
+import com.idickies.storing.ui.theme.AppThemeStyle
+import com.idickies.storing.ui.theme.QiankunjiePalette
+import com.idickies.storing.ui.theme.resolveQiankunjiePalette
+import java.util.Locale
+import kotlin.math.roundToInt
 
 /**
  * Keeps server-sanitized article markup intact and only adds the mobile
@@ -11,109 +20,118 @@ enum class ReaderColorScheme { Light, Dark }
 object ReaderDocument {
   const val categoryReasonURL = "qiankunjie-reader://category-reason"
 
-  private fun mobileHead(colorScheme: ReaderColorScheme, preferences: ReaderPreferences): String {
-    val darkTheme = if (colorScheme == ReaderColorScheme.Dark) """
-  html { color-scheme:dark; background:#071A12 !important; }
-  body { background:#071A12 !important; color:#E8E4DC !important; }
-  body :where(h1,h2,h3,h4,h5,h6,p,li,blockquote,figcaption,td,th,span,strong,em,small,a,code,pre) { color:#E8E4DC !important; }
-  body *:not(img):not(video):not(picture):not(source):not(canvas):not(svg) { background-color:transparent !important; background-image:none !important; }
-  body :where(section,article,main,header,footer,div,blockquote,pre,table,thead,tbody,tr,td,th,ul,ol,li,figure,figcaption,aside,nav) { background-color:transparent !important; border-color:#1C3A2B !important; }
-  body a { color:#C9A84C !important; }
-  body :where(pre,code) { background:#0E2419 !important; color:#E8E4DC !important; }
-""".trimIndent() else """
-  html { color-scheme:light; background:#F2F8F3; }
-  body { background:#F2F8F3; color:#1A2E24; }
+  private fun Color.css(): String {
+    fun channel(value: Float): Int = (value.coerceIn(0f, 1f) * 255f).roundToInt()
+    return String.format(Locale.US, "#%02X%02X%02X", channel(red), channel(green), channel(blue))
+  }
+
+  private fun paletteFor(colorScheme: ReaderColorScheme, themeStyle: AppThemeStyle): QiankunjiePalette =
+    resolveQiankunjiePalette(themeStyle, isDark = colorScheme == ReaderColorScheme.Dark)
+
+  private fun paletteVariables(palette: QiankunjiePalette): String = """
+  :root {
+    --qj-bg: ${palette.canvasBackground.css()};
+    --qj-text: ${palette.inkPrimary.css()};
+    --qj-secondary: ${palette.inkSecondary.css()};
+    --qj-muted: ${palette.inkMuted.css()};
+    --qj-hairline: ${palette.hairlineStrong.css()};
+    --qj-soft: ${palette.subtleFill.css()};
+    --qj-gold: ${palette.accentText.css()};
+    --qj-gold-soft: ${palette.accentSoftPill.css()};
+    --qj-gold-border: ${palette.accentBorder.css()};
+    --qj-jade: ${palette.accentJade.css()};
+    --qj-error: ${palette.semanticError.css()};
+    --qj-code: ${palette.listBackground.css()};
+    --qj-ai-start: ${palette.aiGlowStart.css()};
+    --qj-ai-end: ${palette.aiGlowEnd.css()};
+  }
 """.trimIndent()
+
+  private fun mobileHead(
+    colorScheme: ReaderColorScheme,
+    themeStyle: AppThemeStyle,
+    preferences: ReaderPreferences,
+  ): String {
+    val palette = paletteFor(colorScheme, themeStyle)
+    val variables = paletteVariables(palette)
+    val dark = colorScheme == ReaderColorScheme.Dark
+    val scheme = if (dark) "dark" else "light"
     return """
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style id="qiankunjie-mobile-reader">
+  $variables
   html, body { width:100%; max-width:100%; margin:0; overflow-x:hidden; }
-  html { -webkit-text-size-adjust:100%; text-size-adjust:100%; }
-  body { padding:0 ${preferences.horizontalPaddingPx}px 32px; line-height:${preferences.lineHeight}; }
+  html { color-scheme:$scheme; background:var(--qj-bg) !important; -webkit-text-size-adjust:100%; text-size-adjust:100%; }
+  body { background:var(--qj-bg) !important; color:var(--qj-text) !important; padding:0 ${preferences.horizontalPaddingPx}px 32px; line-height:${preferences.lineHeight}; }
+  body :where(h1,h2,h3,h4,h5,h6,p,li,blockquote,figcaption,td,th,span,strong,em,small,a,code,pre) { color:var(--qj-text) !important; }
+  body *:not(img):not(video):not(picture):not(source):not(canvas):not(svg) { background-color:transparent !important; background-image:none !important; }
+  body :where(section,article,main,header,footer,div,blockquote,pre,table,thead,tbody,tr,td,th,ul,ol,li,figure,figcaption,aside,nav) { background-color:transparent !important; border-color:var(--qj-hairline) !important; }
   body :where(p,li,blockquote,figcaption,td,th) { line-height:${preferences.lineHeight}; }
+  body a { color:var(--qj-gold) !important; }
+  body :where(pre,code) { background:var(--qj-code) !important; color:var(--qj-text) !important; }
+  body :where(blockquote) { border-left:3px solid var(--qj-gold-border) !important; padding-left:14px !important; color:var(--qj-secondary) !important; }
+  body mark { background:var(--qj-gold-soft) !important; color:var(--qj-text) !important; border-radius:4px; }
   img, video, iframe, svg, canvas { display:block; max-width:100% !important; height:auto !important; }
   table { display:block; width:max-content; max-width:none !important; overflow-x:auto; -webkit-overflow-scrolling:touch; border-collapse:collapse; }
   pre, code { white-space:pre-wrap; overflow-wrap:anywhere; }
   blockquote, p, li { overflow-wrap:anywhere; }
   * { box-sizing:border-box; }
 $qiankunjieReaderHeader
-$darkTheme
 </style>
 """.trimIndent()
   }
 
-  /** 文章详情头部样式 -- 对齐设计稿（古卷书斋） */
+  /** 文章详情头部样式，全部读取统一 CSS 变量，四态主题无需重复覆盖。 */
   private val qiankunjieReaderHeader = """
-  .qj-header { padding:20px 0 0; margin-bottom:20px; }
+  .qj-header { padding:20px 0 0; margin-bottom:18px; }
   .qj-source-tag { display:inline-flex; align-items:center; gap:4px; font-size:11px; padding:3px 10px; border-radius:99px; font-weight:500; }
-  .qj-source-web { background:#E8F0F7; color:#2A5A8A; }
-  .qj-source-wechat { background:#E8F4EC; color:#1E7A3A; }
+  .qj-source-web { background:var(--qj-soft); color:var(--qj-secondary); }
+  .qj-source-wechat { background:var(--qj-soft); color:var(--qj-jade); }
   .qj-source-icon { width:12px; height:12px; flex-shrink:0; }
-  .qj-cover { display:block; width:100%; aspect-ratio:2.35; object-fit:cover; border-radius:14px; margin:0 0 20px; background:#E6F3EA; }
-  .qj-title { font-size:24px; font-weight:700; line-height:1.3; margin:0 0 12px; font-family:'Noto Serif SC',serif; color:#1A2E24; }
-  .qj-meta { display:flex; align-items:center; gap:8px; font-size:12px; margin-bottom:20px; flex-wrap:wrap; color:#8FA897; }
-  .qj-meta-source { color:#5A7062; font-weight:500; }
-  .qj-meta-sep { opacity:0.8; }
-  details.qj-ai-card { background:#F8FCF9; border-radius:12px; padding:16px; margin-bottom:24px; border:1px solid rgba(104,156,120,0.20); position:relative; overflow:hidden; }
-  details.qj-ai-card::before { content:''; position:absolute; left:0; top:12px; bottom:12px; width:3px; background:#B8912A; border-radius:0 2px 2px 0; }
+  .qj-cover { display:block; width:100%; aspect-ratio:2.35; object-fit:cover; border-radius:12px; margin:0 0 18px; background:var(--qj-soft); }
+  .qj-title { font-size:22px; font-weight:700; line-height:1.32; margin:0 0 12px; font-family:'Noto Serif SC',serif; color:var(--qj-text); }
+  .qj-meta { display:flex; align-items:center; gap:8px; font-size:11.5px; margin-bottom:18px; flex-wrap:wrap; color:var(--qj-muted); }
+  .qj-meta-source { color:var(--qj-secondary); font-weight:500; }
+  .qj-meta-sep { opacity:0.7; }
+  .qj-meta-verified { color:var(--qj-gold); font-weight:600; }
+  details.qj-ai-card { background:linear-gradient(180deg, var(--qj-ai-start), var(--qj-ai-end)); border-radius:12px; padding:14px 16px; margin-bottom:0; border:1px solid var(--qj-gold-border); position:relative; overflow:hidden; }
+  details.qj-ai-card::before { content:''; position:absolute; left:0; right:0; top:0; height:1px; background:linear-gradient(90deg, transparent, var(--qj-gold), transparent); }
   details.qj-ai-card > summary { list-style:none; cursor:pointer; -webkit-tap-highlight-color:transparent; outline:none; }
   details.qj-ai-card > summary::-webkit-details-marker { display:none; }
-  .qj-ai-header { display:flex; align-items:center; gap:6px; margin-bottom:8px; padding-left:8px; }
-  .qj-ai-icon { width:14px; height:14px; flex-shrink:0; }
-  .qj-ai-label { font-size:12px; font-weight:600; color:#B8912A; }
+  .qj-ai-header { display:flex; align-items:center; gap:6px; margin-bottom:8px; }
+  .qj-ai-icon { width:14px; height:14px; flex-shrink:0; color:var(--qj-gold); }
+  .qj-ai-label { font-size:12px; font-weight:600; color:var(--qj-gold); }
   .qj-ai-spacer { flex:1 1 auto; }
   .qj-ai-status { display:inline-flex; align-items:center; border-radius:99px; padding:2px 8px; font-size:10px; font-weight:600; line-height:1.4; white-space:nowrap; }
-  .qj-ai-status-pending { background:#FFF6DA; color:#8A6A18; }
-  .qj-ai-status-running { background:#E6F3EA; color:#227044; }
-  .qj-ai-status-failed { background:#FCE8E6; color:#A13B35; }
-  .qj-ai-status-muted { background:#EEF2EF; color:#637368; }
-  .qj-ai-toggle { margin-left:6px; display:flex; align-items:center; padding:4px; color:#8FA897; }
+  .qj-ai-status-pending, .qj-ai-status-muted { background:var(--qj-soft); color:var(--qj-secondary); }
+  .qj-ai-status-running { background:var(--qj-soft); color:var(--qj-jade); }
+  .qj-ai-status-failed { background:var(--qj-soft); color:var(--qj-error); }
+  .qj-ai-toggle { margin-left:6px; display:flex; align-items:center; padding:4px; color:var(--qj-muted); }
   .qj-ai-toggle svg { width:16px; height:16px; transition:transform 0.2s ease; }
   details.qj-ai-card:not([open]) .qj-ai-toggle svg { transform:rotate(-90deg); }
   details.qj-ai-card:not([open]) .qj-ai-header { margin-bottom:0; }
-  .qj-ai-body { font-size:13px; line-height:1.6; color:#5A7062; padding-left:8px; }
+  .qj-ai-body { font-size:13px; line-height:1.65; color:var(--qj-secondary); }
   .qj-ai-body p { margin:0; }
   .qj-ai-status-message { margin-top:8px; }
-  .qj-ai-error { margin-top:8px; color:#A13B35; overflow-wrap:anywhere; }
-  .qj-ai-meta { display:flex; flex-wrap:wrap; gap:10px; margin-top:8px; font-size:11px; color:#7A8D80; }
-  .qj-tags { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:16px; }
-  .qj-tag { font-size:11px; padding:3px 10px; border-radius:99px; background:#D0E8D8; color:#0D2B1E; }
-  .qj-offline { font-size:11px; color:#1E7A3A; margin-bottom:12px; }
+  .qj-ai-error { margin-top:8px; color:var(--qj-error); overflow-wrap:anywhere; }
+  .qj-ai-meta { display:flex; flex-wrap:wrap; gap:10px; margin-top:8px; font-size:11px; color:var(--qj-muted); }
+  .qj-ai-divider { display:flex; align-items:center; gap:10px; margin:10px 0; height:12px; color:var(--qj-gold); font-size:11px; }
+  .qj-ai-divider::before, .qj-ai-divider::after { content:''; flex:1 1 auto; height:1px; background:var(--qj-hairline); }
+  .qj-tags { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:14px; }
+  .qj-tag { font-size:11px; padding:3px 10px; border-radius:99px; background:var(--qj-gold-soft); color:var(--qj-gold); }
+  .qj-offline { font-size:11px; color:var(--qj-jade); margin-bottom:10px; }
   a.qj-category-review { display:inline-flex; align-items:center; gap:4px; padding:4px 10px; border-radius:99px;
-    background:#FFF6DA; color:#8A6A18; font-size:12px; font-weight:600; text-decoration:none; line-height:1.4; }
+    background:var(--qj-gold-soft); color:var(--qj-gold); font-size:12px; font-weight:600; text-decoration:none; line-height:1.4; }
   a.qj-category-review svg { width:12px; height:12px; flex-shrink:0; }
 """.trimIndent()
 
-  /** 深色模式头部覆盖样式 */
-  private val darkHeaderOverride = """
-  .qj-source-web { background:rgba(26,74,74,0.5) !important; color:rgba(110,231,183,0.9) !important; }
-  .qj-source-wechat { background:rgba(30,58,44,0.6) !important; color:rgba(110,231,183,0.9) !important; }
-  .qj-cover { background:#1C3A2B !important; }
-  .qj-title { color:#E8E4DC !important; }
-  .qj-meta { color:#6B7A6F !important; }
-  .qj-meta-source { color:#9CA89F !important; }
-  details.qj-ai-card { background:rgba(201,168,76,0.05) !important; border-color:rgba(201,168,76,0.2) !important; }
-  details.qj-ai-card::before { background:#C9A84C !important; }
-  .qj-ai-label { color:#C9A84C !important; }
-  .qj-ai-toggle { color:rgba(201,168,76,0.6) !important; }
-  .qj-ai-body { color:#9CA89F !important; }
-  .qj-ai-status-pending { background:#3A3117 !important; color:#E7C766 !important; }
-  .qj-ai-status-running { background:#173326 !important; color:#87D6A9 !important; }
-  .qj-ai-status-failed { background:#3B1F1D !important; color:#F0A09A !important; }
-  .qj-ai-status-muted { background:#1B2B22 !important; color:#9CA89F !important; }
-  .qj-ai-error { color:#F0A09A !important; }
-  .qj-ai-meta { color:#819287 !important; }
-  .qj-tag { background:#1C3A2B !important; color:#8BAA94 !important; }
-  .qj-offline { color:rgba(110,231,183,0.9) !important; }
-  a.qj-category-review { background:#3A3117 !important; color:#E7C766 !important; }
-""".trimIndent()
-
-  /** 根据文章详情构建头部 HTML，注入到 WebView 正文前 */
+  /** 根据文章详情构建头部 HTML，注入到 WebView 正文前。 */
   fun buildArticleHeader(
     article: ArticleDetail,
     colorScheme: ReaderColorScheme,
     isOfflineAvailable: Boolean,
     isReadingCached: Boolean = false,
+    themeStyle: AppThemeStyle = AppThemeStyle.ClassicJade,
   ): String {
     val title = escapeHtml(article.displayTitle)
     val coverHtml = article.coverImage
@@ -123,12 +141,19 @@ $darkTheme
       .orEmpty()
 
     val metaParts = buildList {
-      article.category?.name?.takeIf { it.isNotBlank() }?.let { add("""<span class="qj-meta-source">${escapeHtml(it)}</span>""") }
+      article.category?.name?.takeIf { it.isNotBlank() }?.let {
+        add("""<span class="qj-meta-source">${escapeHtml(it)}</span>""")
+      }
       categoryReviewControl(article.categoryResult)?.let { add(it) }
-      article.source?.takeIf { it.isNotBlank() }?.let { add("""<span class="qj-meta-source">${escapeHtml(it)}</span>""") }
-      article.author?.takeIf { it.isNotBlank() }?.let { add("<span>${escapeHtml(it)}</span>") }
-      article.publishTime?.takeIf { it.isNotBlank() }?.let { add("<span>${escapeHtml(formatDate(it))}</span>") }
-        ?: article.createdAt?.takeIf { it.isNotBlank() }?.let { add("<span>${escapeHtml(formatDate(it))}</span>") }
+      dedupeArticleMeta(listOf(article.author, article.source)).forEach { person ->
+        add("""<span class="qj-meta-source">${escapeHtml(person)}</span>""")
+      }
+      (formatChineseArticleDate(article.publishTime) ?: formatChineseArticleDate(article.createdAt))?.let {
+        add("<span>${escapeHtml(it)}</span>")
+      }
+      if (article.deepAnalysis?.status == "succeeded") {
+        add("""<span class="qj-meta-verified">✦ 已解析</span>""")
+      }
     }
     val metaHtml = if (metaParts.isNotEmpty()) {
       """<div class="qj-meta">${metaParts.joinToString("""<span class="qj-meta-sep">·</span>""")}</div>"""
@@ -146,8 +171,6 @@ $darkTheme
       else -> ""
     }
 
-    val darkOverride = if (colorScheme == ReaderColorScheme.Dark) "<style>$darkHeaderOverride</style>" else ""
-
     return """
 <div class="qj-header">
   $coverHtml
@@ -157,7 +180,6 @@ $darkTheme
   $tagsHtml
   $offlineHtml
 </div>
-$darkOverride
 """.trimIndent()
   }
 
@@ -223,32 +245,24 @@ $darkOverride
         </summary>
         <div class="qj-ai-body">$body</div>
       </details>
+      <div class="qj-ai-divider">✦</div>
     """.trimIndent()
   }
 
   private fun escapeHtml(text: String): String =
     text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;")
 
-  private fun formatDate(iso: String): String =
-    try {
-      val inputFormat = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US)
-      inputFormat.timeZone = java.util.TimeZone.getTimeZone("UTC")
-      val date = inputFormat.parse(iso.take(19)) ?: return iso.take(10)
-      val outputFormat = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
-      outputFormat.timeZone = java.util.TimeZone.getDefault()
-      outputFormat.format(date)
-    } catch (_: Exception) {
-      iso.take(10)
-    }
-
   fun forWebView(
     capturedHtml: String,
     colorScheme: ReaderColorScheme = ReaderColorScheme.Light,
     preferences: ReaderPreferences = ReaderPreferences.Default,
     headerHtml: String = "",
+    themeStyle: AppThemeStyle = AppThemeStyle.ClassicJade,
   ): String {
-    val mobileHead = mobileHead(colorScheme, preferences)
-    val body = if (headerHtml.isNotEmpty()) "$headerHtml\n$capturedHtml" else capturedHtml
+    val mobileHead = mobileHead(colorScheme, themeStyle, preferences)
+    val cover = coverUrlFromHeader(headerHtml)
+    val bodyHtml = stripLeadingDuplicateCover(capturedHtml, cover)
+    val body = if (headerHtml.isNotEmpty()) "$headerHtml\n$bodyHtml" else bodyHtml
     val trimmed = body.trim()
     if (trimmed.contains("<head", ignoreCase = true)) {
       return trimmed.replaceFirst(Regex("</head\\s*>", RegexOption.IGNORE_CASE), "$mobileHead</head>")
@@ -258,5 +272,23 @@ $darkOverride
       if (openingHtml != null) return trimmed.replaceFirst(openingHtml, "$openingHtml<head>$mobileHead</head>")
     }
     return "<!doctype html><html><head>$mobileHead</head><body>$trimmed</body></html>"
+  }
+
+  private fun coverUrlFromHeader(headerHtml: String): String? {
+    val match = Regex(
+      "<img[^>]*class=\"qj-cover\"[^>]*src=\"([^\"]+)\"",
+      RegexOption.IGNORE_CASE,
+    ).find(headerHtml)
+    return match?.groupValues?.getOrNull(1)
+  }
+
+  /** 正文首图与封面同源时跳过首图，避免上下连出两张相同封面。 */
+  internal fun stripLeadingDuplicateCover(capturedHtml: String, coverUrl: String?): String {
+    if (coverUrl.isNullOrBlank()) return capturedHtml
+    val firstImage = Regex("<img\\b[^>]*>", RegexOption.IGNORE_CASE).find(capturedHtml) ?: return capturedHtml
+    val src = Regex("""src\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+      .find(firstImage.value)?.groupValues?.getOrNull(1)
+    if (!isSameArticleImage(src, coverUrl)) return capturedHtml
+    return capturedHtml.removeRange(firstImage.range)
   }
 }
