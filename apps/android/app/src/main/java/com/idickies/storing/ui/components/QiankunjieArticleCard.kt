@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -102,13 +103,13 @@ private fun Modifier.articleCardSurface(shape: Shape, tokens: ArticleCardSurface
 /** 大卡片：2.35:1 封面在上，标题 / 单行摘要 / 元信息在下。 */
 val articleCardLayout = ArticleCardLayout(
   coverAspectRatio = 2.35f,
-  cardCornerRadius = QiankunjieRadius.Card,
-  coverCornerRadius = QiankunjieRadius.Card,
-  contentPadding = 14.dp,
+  cardCornerRadius = 13.dp,
+  coverCornerRadius = 13.dp,
+  contentPadding = 12.dp,
 )
 
-private val CompactThumbnailSize = 64.dp
-private val UnreadSlotWidth = 10.dp
+private val CompactThumbnailSize = 58.dp
+private val UnreadSlotWidth = 8.dp
 
 /** Article card state markers share one order across every list presentation. */
 internal enum class ArticleCardStatusMarker { Favorite, Archived, Published }
@@ -155,6 +156,7 @@ fun QiankunjieArticleCard(
   onLongPress: (ArticleCard) -> Unit = {},
   selectionEnabled: Boolean = false,
   selected: Boolean = false,
+  highlighted: Boolean = false,
   onSelectionChange: (Int) -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
@@ -166,6 +168,7 @@ fun QiankunjieArticleCard(
     .fillMaxWidth()
     .scale(pressMotion.scale)
     .articleCardSurface(cardShape, surfaceTokens)
+    .then(if (highlighted) Modifier.border(1.dp, palette.accentBorder, cardShape) else Modifier)
 
   Card(
     modifier = cardModifier
@@ -191,17 +194,17 @@ fun QiankunjieArticleCard(
           topEnd = articleCardLayout.coverCornerRadius,
         ),
       )
-      Column(modifier = Modifier.padding(articleCardLayout.contentPadding)) {
+      Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(palette.hairline))
+      Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
         if (selectionEnabled) {
           SelectionMark(selected = selected, onClick = { onSelectionChange(article.id) })
         }
-        ArticleMetadata(article)
         Text(
           article.displayTitle,
-          style = MaterialTheme.typography.titleMedium,
+          style = MaterialTheme.typography.bodyMedium,
+          fontSize = 13.5.sp,
           fontWeight = FontWeight.SemiBold,
           color = palette.inkPrimary,
-          modifier = Modifier.padding(top = 8.dp),
           maxLines = 2,
           overflow = TextOverflow.Ellipsis,
         )
@@ -209,27 +212,15 @@ fun QiankunjieArticleCard(
           Text(
             summary,
             style = MaterialTheme.typography.bodySmall,
-            color = palette.inkSecondary,
-            modifier = Modifier.padding(top = 6.dp),
+            fontSize = 11.5.sp,
+            color = palette.inkMuted,
+            modifier = Modifier.padding(top = 3.dp),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
           )
         }
-        if (article.aiTags.isNotEmpty()) {
-          Row(
-            modifier = Modifier.padding(top = 12.dp).fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            article.aiTags.take(3).forEach { tag -> TagPill(text = tag) }
-            if (article.aiTags.size > 3) {
-              Text(
-                "+${article.aiTags.size - 3}",
-                style = MaterialTheme.typography.labelMedium,
-                color = palette.inkMuted,
-              )
-            }
-          }
+        Column(modifier = Modifier.padding(top = 4.dp)) {
+          ArticleMetadata(article, compact = false)
         }
       }
     }
@@ -297,7 +288,7 @@ fun QiankunjieGridArticleCard(
   }
 }
 
-/** 紧凑行：左侧固定未读槽位，中间文字，右侧 64×64 缩略图。 */
+/** 紧凑行：V1 扁平列表项，仅当前选中的一行显示卡片底与金青左线。 */
 @Composable
 fun QiankunjieCompactArticleRow(
   article: ArticleCard,
@@ -305,43 +296,56 @@ fun QiankunjieCompactArticleRow(
   onLongPress: (ArticleCard) -> Unit = {},
   selectionEnabled: Boolean = false,
   selected: Boolean = false,
+  highlighted: Boolean = false,
   onSelectionChange: (Int) -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   val palette = QiankunjieTheme.palette
   val pressMotion = rememberArticleCardPressMotion()
-  val cardShape = RoundedCornerShape(QiankunjieRadius.Card)
-  val surfaceTokens = articleCardSurfaceTokens(palette.isDark)
-  Card(
+  val shape = RoundedCornerShape(11.dp)
+  Box(
     modifier = modifier
       .fillMaxWidth()
       .scale(pressMotion.scale)
-      .articleCardSurface(cardShape, surfaceTokens)
+      .clip(shape)
+      .background(if (highlighted) palette.elevatedSurface else Color.Transparent)
+      .let { base ->
+        if (highlighted) base.border(1.dp, palette.hairlineStrong, shape) else base
+      }
       .combinedClickable(
         interactionSource = pressMotion.interactionSource,
         indication = null,
         onClick = { if (selectionEnabled) onSelectionChange(article.id) else onOpen(article.id) },
         onLongClick = { onLongPress(article) },
       ),
-    colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-    shape = cardShape,
   ) {
+    if (highlighted) {
+      Box(
+        modifier = Modifier
+          .align(Alignment.CenterStart)
+          .width(2.5.dp)
+          .height(44.dp)
+          .background(
+            androidx.compose.ui.graphics.Brush.verticalGradient(listOf(palette.accentGold, palette.accentJade)),
+            RoundedCornerShape(99.dp),
+          ),
+      )
+    }
     Row(
-      modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
-      horizontalArrangement = Arrangement.spacedBy(10.dp),
-      verticalAlignment = Alignment.CenterVertically,
+      modifier = Modifier.padding(start = 6.dp, end = 9.dp, top = 9.dp, bottom = 9.dp),
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+      verticalAlignment = Alignment.Top,
     ) {
       UnreadSlot(article)
       Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         if (selectionEnabled) {
           SelectionMark(selected = selected, onClick = { onSelectionChange(article.id) })
         }
-        ArticleMetadata(article)
         Text(
           article.displayTitle,
           style = MaterialTheme.typography.bodyMedium,
-          fontSize = 14.5.sp,
+          fontSize = 13.5.sp,
+          lineHeight = 18.sp,
           fontWeight = FontWeight.SemiBold,
           color = palette.inkPrimary,
           maxLines = 2,
@@ -351,12 +355,13 @@ fun QiankunjieCompactArticleRow(
           Text(
             summary,
             style = MaterialTheme.typography.bodySmall,
-            fontSize = 12.5.sp,
+            fontSize = 11.5.sp,
             color = palette.inkMuted,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
           )
         }
+        ArticleMetadata(article)
       }
       ArticleThumbnail(
         article = article,
@@ -370,97 +375,76 @@ fun QiankunjieCompactArticleRow(
 @Composable
 private fun UnreadSlot(article: ArticleCard) {
   val palette = QiankunjieTheme.palette
-  Box(modifier = Modifier.width(UnreadSlotWidth), contentAlignment = Alignment.Center) {
+  Box(
+    modifier = Modifier.width(UnreadSlotWidth).padding(top = 6.dp),
+    contentAlignment = Alignment.TopCenter,
+  ) {
     if (article.showsUnreadDot) {
       Box(
         modifier = Modifier
-          .size(6.dp)
+          .size(5.5.dp)
           .background(palette.accentGold, CircleShape),
       )
     }
   }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+/** 列表元信息：微信矢量标 + 作者 + 中文日期 + 右侧 ✦ 已解析。 */
 @Composable
-private fun ArticleMetadata(article: ArticleCard) {
+private fun ArticleMetadata(article: ArticleCard, compact: Boolean = true) {
   val palette = QiankunjieTheme.palette
   val date = formatChineseArticleDate(article.publishTime ?: article.createdAt)
-  val people = dedupeArticleMeta(listOf(article.author, article.source)).joinToString(" · ")
-  FlowRow(
+  val person = dedupeArticleMeta(listOf(article.author, article.source)).firstOrNull().orEmpty()
+  Row(
     modifier = Modifier.fillMaxWidth(),
-    horizontalArrangement = Arrangement.spacedBy(6.dp),
-    verticalArrangement = Arrangement.spacedBy(2.dp),
-    itemVerticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(5.dp),
+    verticalAlignment = Alignment.CenterVertically,
   ) {
-    article.category?.let { category ->
-      Text(
-        category.name,
-        style = MaterialTheme.typography.labelMedium,
-        color = palette.accentText,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-      )
-    }
     if (!article.source.isNullOrBlank()) {
       ArticleSourceIdentityIcon(
         source = article.source,
         originalUrl = article.originalUrl,
         tint = palette.inkMuted,
-        size = 13.dp,
+        size = 11.dp,
       )
     }
-    if (people.isNotBlank()) {
+    if (person.isNotBlank()) {
       Text(
-        people,
-        style = MaterialTheme.typography.labelMedium,
+        person,
+        style = MaterialTheme.typography.labelSmall,
+        fontSize = 10.5.sp,
         color = palette.inkMuted,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
       )
     }
     date?.let {
+      Text("·", style = MaterialTheme.typography.labelSmall, fontSize = 10.5.sp, color = palette.inkMuted)
       Text(
         it,
-        style = MaterialTheme.typography.labelMedium,
+        style = MaterialTheme.typography.labelSmall,
+        fontSize = 10.5.sp,
         color = palette.inkMuted,
         maxLines = 1,
       )
     }
+    Spacer(Modifier.weight(1f))
     if (article.deepAnalysis?.status == "succeeded") {
       Text(
         "✦ 已解析",
-        style = MaterialTheme.typography.labelMedium,
+        style = MaterialTheme.typography.labelSmall,
+        fontSize = 10.5.sp,
+        fontWeight = FontWeight.SemiBold,
         color = palette.accentText,
         maxLines = 1,
       )
     }
-    articleCardStatusMarkers(article.isFavorited, article.isArchived, article.isPublished).forEach { marker ->
-      when (marker) {
-        ArticleCardStatusMarker.Favorite ->
-          Icon(Icons.Outlined.Star, contentDescription = "已收藏", modifier = Modifier.size(13.dp), tint = palette.accentText)
-        ArticleCardStatusMarker.Archived ->
-          Icon(Icons.Outlined.Inventory2, contentDescription = "已归档", modifier = Modifier.size(13.dp), tint = palette.inkMuted)
-        ArticleCardStatusMarker.Published ->
-          Icon(Icons.Outlined.Public, contentDescription = "已公开", modifier = Modifier.size(13.dp), tint = palette.accentJade)
-      }
-    }
-    article.deepAnalysis?.takeIf { it.status != "not_generated" && it.status != "succeeded" }?.let { deepAnalysis ->
-      val icon = when (deepAnalysis.status) {
-        "failed" -> Icons.Outlined.ErrorOutline
-        else -> ImageVector.vectorResource(R.drawable.ic_bubbles_sparkles_fill)
-      }
+    if (!compact && article.deepAnalysis?.status == "failed") {
       Icon(
-        imageVector = icon,
-        contentDescription = when (deepAnalysis.status) {
-          "failed" -> "深度解析失败"
-          else -> "深度解析中"
-        },
-        modifier = Modifier.size(13.dp),
-        tint = when (deepAnalysis.status) {
-          "failed" -> palette.semanticError
-          else -> palette.inkMuted
-        },
+        Icons.Outlined.ErrorOutline,
+        contentDescription = "深度解析失败",
+        modifier = Modifier.size(11.dp),
+        tint = palette.semanticError,
       )
     }
   }

@@ -9,9 +9,9 @@ class ArticleCardLayoutTest {
   @Test
   fun `full article covers align to the 12 dp card corners without a rectangular underlay`() {
     assertEquals(2.35f, articleCardLayout.coverAspectRatio)
-    assertEquals(12.dp, articleCardLayout.cardCornerRadius)
-    assertEquals(12.dp, articleCardLayout.coverCornerRadius)
-    assertEquals(14.dp, articleCardLayout.contentPadding)
+    assertEquals(13.dp, articleCardLayout.cardCornerRadius)
+    assertEquals(13.dp, articleCardLayout.coverCornerRadius)
+    assertEquals(12.dp, articleCardLayout.contentPadding)
   }
 
   @Test

@@ -3,12 +3,64 @@ package com.idickies.storing.uilab
 import com.idickies.storing.library.ArticleCard
 import com.idickies.storing.library.ArticleCategory
 import com.idickies.storing.library.ArticleDetail
+import com.idickies.storing.library.DeepAnalysisAction
+import com.idickies.storing.library.DeepAnalysisAiWriting
+import com.idickies.storing.library.DeepAnalysisAiWritingSignal
+import com.idickies.storing.library.DeepAnalysisArgument
+import com.idickies.storing.library.DeepAnalysisFact
+import com.idickies.storing.library.DeepAnalysisReport
+import com.idickies.storing.library.DeepAnalysisReportRecord
+import com.idickies.storing.library.DeepAnalysisSummary
+import com.idickies.storing.library.DeepAnalysisViewpoint
 
 internal object UiLabFixtures {
+  private val parsed = DeepAnalysisSummary(hasDeepAnalysis = true, status = "succeeded", version = 1)
+
   val library = listOf(
-    ArticleCard(id = 1, title = "在信息洪流中建立一套真正可长期使用的个人知识系统", source = "少数派", originalUrl = "https://sspai.com", author = "12 分钟阅读", aiSummary = "从采集、整理到再次发现，关键不在于收藏得更多，而是让内容在需要时重新出现。", aiTags = listOf("知识管理", "长期主义")),
-    ArticleCard(id = 2, title = "为什么好的移动端阅读体验应该把注意力还给正文", source = "Storing Design Notes", originalUrl = "https://openai.com", aiSummary = "真正的阅读器不该像网页缩小版，而应该在排版、留白和操作密度之间建立克制的平衡。", aiTags = listOf("阅读", "产品设计")),
-    ArticleCard(id = 3, title = "来自系统分享的一条长标题示例，用于验证两行截断、卡片高度和标签换行表现", source = "微信公众号", originalUrl = "https://mp.weixin.qq.com/s/example", aiSummary = "这是固定的 UI Lab 演示数据，不包含真实账号、链接或采集正文。", aiTags = listOf("分享采集")),
+    ArticleCard(
+      id = 1,
+      title = "Orca 的 Bot，不是用来写代码的",
+      source = "微信公众号",
+      originalUrl = "https://mp.weixin.qq.com/s/orca-bot",
+      author = "小刘排",
+      createdAt = "2026-12-03T07:33:00+08:00",
+      aiSummary = "作者指出：Bot 定位是日报、工单分诊等外围协作，重代码应回到 Worktree。",
+      aiTags = listOf("AI编程工具", "Worktree"),
+      deepAnalysis = parsed,
+    ),
+    ArticleCard(
+      id = 2,
+      isUnread = true,
+      title = "Google 开源前端审美 Skill 拆解：加上门槛后质感拉满",
+      source = "少数派",
+      originalUrl = "https://sspai.com/post/google-skill",
+      author = "安卓开发之道",
+      createdAt = "2026-12-06T21:51:00+08:00",
+      aiSummary = "拆解版式比例、字体克制与自检清单，解释为什么加一道审美门槛反而更快。",
+      aiTags = listOf("前端", "设计系统"),
+      deepAnalysis = parsed,
+    ),
+    ArticleCard(
+      id = 3,
+      title = "NAS 家庭影音全自动刮削架构：一句话找片与入库",
+      source = "少数派",
+      originalUrl = "https://sspai.com/post/nas-media",
+      author = "可爱的LittleCherry",
+      createdAt = "2026-12-05T19:20:00+08:00",
+      aiSummary = "从命名规范到自动刮削，搭建一套一句话就能找片、入库的家庭影音流水线。",
+      aiTags = listOf("NAS", "自动化"),
+      deepAnalysis = parsed,
+    ),
+    ArticleCard(
+      id = 4,
+      title = "深入理解 Swift 6 并发隔离与跨平台同步模型",
+      source = "少数派",
+      originalUrl = "https://sspai.com/post/swift6",
+      author = "码农手机",
+      createdAt = "2026-12-04T14:15:00+08:00",
+      aiSummary = "从 Sendable 检查到 Actor 边界划分，理解 Swift 6 并发模型在跨平台项目里的落地方式。",
+      aiTags = listOf("Swift", "并发"),
+    ),
   )
 
   val categories = listOf(
@@ -29,6 +81,79 @@ internal object UiLabFixtures {
 
     后续设计评审会在这里完成浅色、深色、空态、加载态、长内容和失败态的视觉验证，再进入真实资料库和小米 / 澎湃 OS 真机验收。
   """.trimIndent()
+
+  val deepAnalysisArticle = ArticleDetail(
+    id = 9002,
+    title = readerTitle,
+    source = "少数派",
+    author = "少数派",
+    publishTime = "2026-12-06T13:51:00Z",
+    aiSummary = readerSummary,
+    aiTags = listOf("阅读", "产品设计"),
+    deepAnalysis = com.idickies.storing.library.DeepAnalysisSummary(
+      hasDeepAnalysis = true,
+      status = "succeeded",
+      version = 2,
+      generatedAt = "2026-12-07T09:20:00Z",
+    ),
+  )
+
+  val deepAnalysisReport = DeepAnalysisReport(
+    executiveSummary = "文章主张移动端阅读器应把注意力还给正文：用克制的排版、稳定的内容结构和原生操作层，替代把桌面网页直接缩小的做法。",
+    coreArguments = listOf(
+      DeepAnalysisArgument(
+        claim = "移动阅读的价值来自稳定的正文结构",
+        evidence = "作者以图片、引用、表格和长链接为例，说明移动约束应只解决阅读问题。",
+        quoteAnchor = "正文第一节",
+      ),
+      DeepAnalysisArgument(
+        claim = "操作层不应打断注意力",
+        evidence = "底部操作栏与进度条被描述为轻量壳层，而不是正文的一部分。",
+        quoteAnchor = "正文第三节",
+      ),
+    ),
+    reasoningChain = listOf(
+      "先承认采集保存的是原网页结构，而不是重新创作内容。",
+      "再指出桌面横向布局在手机上会造成溢出，需要移动端约束。",
+      "最后把约束限定在排版与操作层，避免改写作者表达。",
+    ),
+    keyFacts = listOf(
+      DeepAnalysisFact(fact = "正文包含图片、引用、表格和外部链接四类结构。", basis = "source", quoteAnchor = "正文示例"),
+      DeepAnalysisFact(fact = "固定夹具不访问真实账号或线上正文。", basis = "source"),
+    ),
+    viewpoints = listOf(
+      DeepAnalysisViewpoint(stance = "support", summary = "克制排版更利于长文阅读", reasoning = "把注意力留给正文，减少壳层干扰。"),
+      DeepAnalysisViewpoint(stance = "conditional", summary = "约束应有边界", reasoning = "只处理溢出与可读性，不改写作者表达。"),
+      DeepAnalysisViewpoint(stance = "oppose", summary = "泛化约束可能误伤长文", reasoning = "需要结合文章来源与读者目标判断。"),
+    ),
+    risks = listOf("过度简化可能损失原网页的重要结构。", "外链与表格仍需保留可操作性。"),
+    actions = listOf(
+      DeepAnalysisAction(action = "先检查正文首屏的标题、封面与摘要层级。", condition = "适用于长文阅读器评审。"),
+      DeepAnalysisAction(action = "再验证外链只在真实点击时跳出。", condition = "适用于 WebView 阅读器回归。"),
+    ),
+    questions = listOf("移动端约束如何在不改写作者表达的前提下保持稳定？"),
+    readingPath = listOf("从标题与摘要建立预期", "进入正文结构示例", "回到操作层与阅读进度"),
+    aiWriting = DeepAnalysisAiWriting(
+      score = 62,
+      summary = "文本结构清晰、段落节奏均匀，存在少量模板化过渡句，但不能据此判断作者身份。",
+      signals = listOf(
+        DeepAnalysisAiWritingSignal(label = "结构均匀", detail = "段落长度和过渡方式较为一致。", leaning = "ai"),
+        DeepAnalysisAiWritingSignal(label = "具体例证", detail = "包含可核对的图片、表格与引用。", leaning = "human"),
+      ),
+    ),
+  )
+
+  val deepAnalysisRecord = DeepAnalysisReportRecord(
+    version = 2,
+    reportJson = deepAnalysisReport,
+    providerSnapshot = "deepseek",
+    modelSnapshot = "deepseek-chat",
+    promptTokens = 1820,
+    completionTokens = 640,
+    totalTokens = 2460,
+    durationMs = 18400,
+    generatedAt = "2026-12-07T09:20:00Z",
+  )
 
   val posterArticle = ArticleDetail(
     id = 240,

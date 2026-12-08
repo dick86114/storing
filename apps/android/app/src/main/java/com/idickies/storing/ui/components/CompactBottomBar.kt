@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,7 +30,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -43,17 +43,17 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.PlatformTextStyle
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/* 底部导航：悬浮胶囊承托，保持 V1 克制的 0.88–0.92 磨砂层次。 */
+/* V1 悬浮胶囊底栏：左右留白、54dp 高、22dp 圆角，FAB 与胶囊并列。 */
 
 data class CompactBottomBarMetrics(
   val actionHeight: Dp,
@@ -66,11 +66,11 @@ data class CompactBottomBarMetrics(
 }
 
 val compactBottomBarMetrics = CompactBottomBarMetrics(
-  actionHeight = 68.dp,
+  actionHeight = 54.dp,
   verticalInset = 0.dp,
   itemVerticalSpacing = 2.dp,
   cornerRadius = QiankunjieRadius.Sheet,
-  contentVerticalOffset = 12.dp,
+  contentVerticalOffset = 0.dp,
 )
 
 data class CompactBottomBarItemMetrics(
@@ -88,9 +88,9 @@ data class CompactBottomBarBadgeMetrics(
 )
 
 val compactBottomBarBadgeMetrics = CompactBottomBarBadgeMetrics(
-  size = 18.dp,
-  fontSize = 10.sp,
-  lineHeight = 10.sp,
+  size = 14.dp,
+  fontSize = 8.5.sp,
+  lineHeight = 13.sp,
   includeFontPadding = false,
 )
 
@@ -104,33 +104,38 @@ fun compactBottomBarItemMetrics(isDark: Boolean): CompactBottomBarItemMetrics = 
 @Composable
 fun QiankunjieCompactBottomBar(
   modifier: Modifier = Modifier,
-  content: @Composable () -> Unit,
+  trailing: (@Composable () -> Unit)? = null,
+  content: @Composable RowScope.() -> Unit,
 ) {
   val palette = QiankunjieTheme.palette
-  val shape = RoundedCornerShape(
-    topStart = compactBottomBarMetrics.cornerRadius,
-    topEnd = compactBottomBarMetrics.cornerRadius,
-  )
-  Column(
+  Row(
     modifier = modifier
       .fillMaxWidth()
-      .liquidGlass(shape = shape, role = LiquidGlassRole.Chrome),
+      .windowInsetsPadding(WindowInsets.navigationBars)
+      .padding(start = 10.dp, end = 10.dp, bottom = 14.dp),
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+    verticalAlignment = Alignment.CenterVertically,
   ) {
-    HorizontalDivider(
-      thickness = 0.8.dp,
-      color = palette.hairlineStrong,
-    )
-    Row(
+    Box(
       modifier = Modifier
-        .fillMaxWidth()
-        .windowInsetsPadding(WindowInsets.navigationBars)
-        .padding(horizontal = 12.dp)
-        .height(compactBottomBarMetrics.actionHeight),
-      horizontalArrangement = Arrangement.SpaceEvenly,
-      verticalAlignment = Alignment.CenterVertically,
+        .weight(1f)
+        .height(compactBottomBarMetrics.actionHeight)
+        .liquidGlass(
+          shape = RoundedCornerShape(compactBottomBarMetrics.cornerRadius),
+          role = LiquidGlassRole.Chrome,
+        ),
     ) {
-      content()
+      Row(
+        modifier = Modifier
+          .fillMaxSize()
+          .padding(horizontal = 4.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        content()
+      }
     }
+    trailing?.invoke()
   }
 }
 
@@ -142,26 +147,26 @@ fun CompactBottomBarItem(
   refreshing: Boolean = false,
   enabled: Boolean = true,
   badgeCount: Int? = null,
+  modifier: Modifier = Modifier,
   onClick: () -> Unit,
 ) {
   val palette = QiankunjieTheme.palette
   val contentColor = when {
     !enabled -> palette.inkMuted.copy(alpha = 0.38f)
     selected -> palette.accentText
-    else -> palette.inkSecondary
+    else -> palette.inkMuted
   }
   val iconScale by animateFloatAsState(
-    targetValue = if (selected) 1.10f else 1f,
+    targetValue = if (selected) 1.08f else 1f,
     animationSpec = spring(dampingRatio = 0.58f, stiffness = 650f),
     label = "bottomNavIconScale",
   )
   val labelAlpha by animateFloatAsState(
-    targetValue = if (selected) 1f else 0.82f,
+    targetValue = if (selected) 1f else 0.9f,
     animationSpec = spring(stiffness = 500f),
     label = "bottomNavLabelAlpha",
   )
   val itemMetrics = compactBottomBarItemMetrics(palette.isDark)
-  // 只在当前条目正在刷新时创建无限旋转动画；常驻无限动画会持续驱动帧刷新。
   val refreshRotation: Float = if (selected && refreshing) {
     val refreshTransition = rememberInfiniteTransition(label = "bottomNavRefresh")
     refreshTransition.animateFloat(
@@ -174,11 +179,11 @@ fun CompactBottomBarItem(
     0f
   }
   Column(
-    modifier = Modifier
-      .offset(y = itemMetrics.contentVerticalOffset)
+    modifier = modifier
+      .height(44.dp)
       .background(
         color = if (selected) palette.accentSoftPill else Color.Transparent,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(17.dp),
       )
       .semantics {
         stateDescription = when {
@@ -194,21 +199,20 @@ fun CompactBottomBarItem(
         role = Role.Tab,
         onClick = onClick,
       )
-      .padding(horizontal = if (palette.isDark) 10.dp else 12.dp, vertical = 6.dp),
+      .padding(horizontal = 2.dp, vertical = 4.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
-    verticalArrangement = Arrangement.spacedBy(itemMetrics.itemVerticalSpacing),
+    verticalArrangement = Arrangement.Center,
   ) {
     Box(contentAlignment = Alignment.TopEnd) {
       Icon(
         imageVector = icon,
         contentDescription = label,
         modifier = Modifier
-          .size(25.dp)
+          .size(18.dp)
           .graphicsLayer(scaleX = iconScale, scaleY = iconScale, rotationZ = refreshRotation),
         tint = contentColor,
       )
       if (badgeCount != null && badgeCount > 0) {
-        // 角标出现时只播放两轮脉冲并停在常亮状态，避免无限动画带来的常驻帧负载。
         val pulse = remember { Animatable(1f) }
         LaunchedEffect(badgeCount) {
           pulse.snapTo(1f)
@@ -222,34 +226,30 @@ fun CompactBottomBarItem(
           contentColor = palette.onAccentGold,
           shape = CircleShape,
           modifier = Modifier
-            .offset(x = 7.dp, y = (-5).dp)
-            .size(compactBottomBarBadgeMetrics.size)
+            .offset(x = 8.dp, y = (-6).dp)
             .alpha(pulse.value),
         ) {
-          Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center,
-          ) {
-            Text(
-              if (badgeCount > 99) "99+" else badgeCount.toString(),
-              style = TextStyle(
-                fontSize = compactBottomBarBadgeMetrics.fontSize,
-                lineHeight = compactBottomBarBadgeMetrics.lineHeight,
-                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                platformStyle = PlatformTextStyle(includeFontPadding = compactBottomBarBadgeMetrics.includeFontPadding),
-              ),
-              textAlign = TextAlign.Center,
-            )
-          }
+          Text(
+            if (badgeCount > 99) "99+" else badgeCount.toString(),
+            style = TextStyle(
+              fontSize = compactBottomBarBadgeMetrics.fontSize,
+              lineHeight = compactBottomBarBadgeMetrics.lineHeight,
+              fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+              platformStyle = PlatformTextStyle(includeFontPadding = compactBottomBarBadgeMetrics.includeFontPadding),
+            ),
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 4.dp),
+          )
         }
       }
     }
     Text(
       if (selected && refreshing) "刷新中" else label,
-      fontSize = 12.sp,
-      fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Normal,
+      fontSize = 10.sp,
+      fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Medium,
       color = contentColor,
       modifier = Modifier.alpha(labelAlpha),
+      maxLines = 1,
     )
   }
 }

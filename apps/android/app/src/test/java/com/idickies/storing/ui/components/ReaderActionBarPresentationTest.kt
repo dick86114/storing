@@ -8,6 +8,6 @@ class ReaderActionBarPresentationTest {
   @Test
   fun `reader action bar matches the library bottom bar action height`() {
     assertEquals(compactBottomBarMetrics.actionHeight, readerActionBarMetrics.actionHeight)
-    assertEquals(68.dp, readerActionBarMetrics.actionHeight)
+    assertEquals(54.dp, readerActionBarMetrics.actionHeight)
   }
 }

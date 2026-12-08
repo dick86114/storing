@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.idickies.storing.ui.theme.QiankunjieTheme
 
@@ -24,16 +25,16 @@ fun QiankunjieSwitch(
 ) {
   val palette = QiankunjieTheme.palette
   Box(
-    modifier = modifier.size(width = 42.dp, height = 24.dp),
+    modifier = modifier.size(width = 38.dp, height = 22.dp),
     contentAlignment = Alignment.Center,
   ) {
     Switch(
       checked = checked,
       onCheckedChange = onCheckedChange,
       enabled = enabled,
-      modifier = Modifier.scale(0.78f),
+      modifier = Modifier.scale(0.72f),
       colors = SwitchDefaults.colors(
-        checkedThumbColor = palette.onAccentGold,
+        checkedThumbColor = Color.White,
         checkedTrackColor = palette.accentFill,
         checkedBorderColor = palette.accentBorder,
         uncheckedThumbColor = palette.inkMuted,

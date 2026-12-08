@@ -7,6 +7,6 @@ enum class ArticleListPresentationMode(val label: String) {
   Card("卡片");
 
   companion object {
-    val default: ArticleListPresentationMode = Card
+    val default: ArticleListPresentationMode = CompactList
   }
 }

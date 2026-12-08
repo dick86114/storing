@@ -4,6 +4,8 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.SideEffect
+import androidx.core.view.WindowCompat
 import com.idickies.storing.ui.theme.AppThemeStyle
 import com.idickies.storing.ui.theme.QiankunjieTheme
 import dagger.hilt.android.AndroidEntryPoint
@@ -17,6 +19,13 @@ class UiLabActivity : ComponentActivity() {
       val forcedDarkTheme = intent?.takeIf { it.hasExtra(EXTRA_FORCE_DARK_THEME) }
         ?.getBooleanExtra(EXTRA_FORCE_DARK_THEME, false)
       val themeStyle = AppThemeStyle.fromName(intent?.getStringExtra(EXTRA_THEME_STYLE))
+      val dark = forcedDarkTheme ?: androidx.compose.foundation.isSystemInDarkTheme()
+      SideEffect {
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+          isAppearanceLightStatusBars = !dark
+          isAppearanceLightNavigationBars = !dark
+        }
+      }
       QiankunjieTheme(
         themeStyle = themeStyle,
         darkTheme = forcedDarkTheme ?: androidx.compose.foundation.isSystemInDarkTheme(),

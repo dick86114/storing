@@ -545,16 +545,14 @@ internal fun LoginScreen(
           )
         }
       }
+      Text(
+        "v${BuildConfig.VERSION_NAME}",
+        style = MaterialTheme.typography.labelMedium,
+        color = colors.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth().padding(top = 24.dp),
+      )
     }
-    Text(
-      "v${BuildConfig.VERSION_NAME}",
-      style = MaterialTheme.typography.labelMedium,
-      color = colors.onSurfaceVariant,
-      modifier = Modifier
-        .align(Alignment.BottomCenter)
-        .windowInsetsPadding(WindowInsets.navigationBars)
-        .padding(bottom = 20.dp),
-    )
   }
 }
 

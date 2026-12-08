@@ -9,11 +9,13 @@ class DeepAnalysisEntryContractTest {
     File(System.getProperty("user.dir") ?: error("缺少工作目录")).resolve(path).readText()
 
   @Test
-  fun `reader opens the report sheet before loading remote data`() {
+  fun `reader switches to the inline report mode before loading remote data`() {
     val library = read("src/main/java/com/idickies/storing/ui/LibraryScreen.kt")
 
-    assertTrue(library.contains("showDeepAnalysis = true"))
+    assertTrue(library.contains("readerMode = \"analysis\""))
     assertTrue(library.contains("onDeepAnalysis()"))
+    assertTrue(library.contains("DeepAnalysisReportContent("))
+    assertTrue(library.contains("standalone = false"))
     assertTrue(library.contains("loading = deepAnalysis.loading"))
     assertTrue(library.contains("errorMessage = deepAnalysis.errorMessage"))
   }
@@ -22,8 +24,12 @@ class DeepAnalysisEntryContractTest {
   fun `reader deep report action keeps its label inside the click target`() {
     val actionBar = read("src/main/java/com/idickies/storing/ui/components/ReaderActionBar.kt")
 
-    assertTrue(actionBar.contains(".clickable(enabled = enabled, onClick = onClick)"))
-    assertTrue(actionBar.contains("Box(modifier = Modifier.size(36.dp)"))
+    assertTrue(actionBar.contains("CompactBottomBarItem("))
+    assertTrue(actionBar.contains("label = deepAnalysisLabel"))
+    val dock = read("src/main/java/com/idickies/storing/ui/components/CompactBottomBar.kt")
+    assertTrue(dock.contains(".clickable("))
+    assertTrue(dock.contains("contentDescription = label"))
+    assertTrue(dock.contains("Text("))
   }
 
   @Test
@@ -39,7 +45,7 @@ class DeepAnalysisEntryContractTest {
     assertTrue(actionBar.contains("✦ 解析"))
     assertTrue(library.contains("showDeepAnalysisFailure = true"))
     assertTrue(library.contains("重新生成"))
-    assertTrue(card.contains("ic_bubbles_sparkles_fill"))
+    assertTrue(card.contains("✦ 已解析"))
   }
 
   @Test

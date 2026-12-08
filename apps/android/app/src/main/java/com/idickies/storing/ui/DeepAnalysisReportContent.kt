@@ -104,6 +104,8 @@ internal fun DeepAnalysisReportContent(
   onRetry: () -> Unit,
   onReload: () -> Unit,
   onDelete: () -> Unit,
+  standalone: Boolean = true,
+  contentPadding: PaddingValues = PaddingValues(start = 20.dp, end = 20.dp, bottom = 36.dp),
 ) {
   val thoughts = remember(report) {
     report?.let(DeepAnalysisReportAnalytics::sectionThoughts).orEmpty()
@@ -113,21 +115,22 @@ internal fun DeepAnalysisReportContent(
     modifier = Modifier
       .fillMaxSize()
       .background(MaterialTheme.colorScheme.background)
-      .statusBarsPadding()
-      .navigationBarsPadding(),
-    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 36.dp),
+      .then(if (standalone) Modifier.statusBarsPadding().navigationBarsPadding() else Modifier),
+    contentPadding = contentPadding,
   ) {
-    item {
-      DeepAnalysisTopBar(
-        statusText = statusText,
-        loading = loading,
-        offline = offline,
-        showActions = report != null,
-        deleting = deleting,
-        onGenerate = onGenerate,
-        onDelete = onDelete,
-        onDismiss = onDismiss,
-      )
+    if (standalone) {
+      item {
+        DeepAnalysisTopBar(
+          statusText = statusText,
+          loading = loading,
+          offline = offline,
+          showActions = report != null,
+          deleting = deleting,
+          onGenerate = onGenerate,
+          onDelete = onDelete,
+          onDismiss = onDismiss,
+        )
+      }
     }
 
     if (report == null) {
@@ -148,40 +151,56 @@ internal fun DeepAnalysisReportContent(
     }
 
     item {
-      DeepAnalysisHero(
-        article = article,
-        report = report,
-        offline = offline,
-        errorMessage = errorMessage,
-      )
+      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (offline) NoticeRow("当前离线，重新生成需要网络连接。", Icons.Outlined.Info)
+        errorMessage?.let { NoticeRow("加载提示：$it", Icons.Outlined.WarningAmber, isError = true) }
+        ThesisCard(report.executiveSummary)
+      }
     }
 
     item {
-      DeepAnalysisMetrics(report)
-    }
-
-    item {
-      Column(modifier = Modifier.padding(top = 10.dp)) {
+      Column(modifier = Modifier.padding(top = 11.dp)) {
         DeepAnalysisDualGauges(report)
       }
     }
 
     item {
-      Column(
-        modifier = Modifier.padding(top = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-      ) {
-        EvidenceCard(report)
-        StanceCard(report)
+      Column(modifier = Modifier.padding(top = 11.dp)) {
+        DaCard(label = "核心论证链路") {
+          ReasoningContent(report)
+        }
       }
     }
 
     item {
-      ReportSectionBlock(
-        section = DeepAnalysisReportSection.AiWriting,
-        thought = thoughts[DeepAnalysisReportSection.AiWriting],
-      ) {
-        AiWritingCard(report = report)
+      Column(modifier = Modifier.padding(top = 11.dp)) {
+        DaCard(label = "观点立场光谱") {
+          StanceDistribution(remember(report) { DeepAnalysisReportAnalytics.stanceMix(report) })
+        }
+      }
+    }
+
+    item {
+      Column(modifier = Modifier.padding(top = 11.dp)) {
+        DaCard(label = "可执行行动指引") {
+          ActionsContent(report)
+        }
+      }
+    }
+
+    item {
+      Column(modifier = Modifier.padding(top = 11.dp)) {
+        DaCard(label = "原文依据覆盖度") {
+          EvidenceCard(report)
+        }
+      }
+    }
+
+    item {
+      Column(modifier = Modifier.padding(top = 11.dp)) {
+        DaCard(label = "AI 写作倾向" ) {
+          AiWritingCard(report = report)
+        }
       }
     }
 
@@ -191,15 +210,6 @@ internal fun DeepAnalysisReportContent(
         thought = thoughts[DeepAnalysisReportSection.Arguments],
       ) {
         ArgumentsContent(report)
-      }
-    }
-
-    item {
-      ReportSectionBlock(
-        section = DeepAnalysisReportSection.Reasoning,
-        thought = thoughts[DeepAnalysisReportSection.Reasoning],
-      ) {
-        ReasoningContent(report)
       }
     }
 
@@ -232,15 +242,6 @@ internal fun DeepAnalysisReportContent(
 
     item {
       ReportSectionBlock(
-        section = DeepAnalysisReportSection.Actions,
-        thought = thoughts[DeepAnalysisReportSection.Actions],
-      ) {
-        ActionsContent(report)
-      }
-    }
-
-    item {
-      ReportSectionBlock(
         section = DeepAnalysisReportSection.Questions,
         thought = thoughts[DeepAnalysisReportSection.Questions],
       ) {
@@ -264,6 +265,33 @@ internal fun DeepAnalysisReportContent(
 }
 
 @Composable
+private fun DaCard(
+  label: String,
+  content: @Composable ColumnScope.() -> Unit,
+) {
+  val palette = com.idickies.storing.ui.theme.QiankunjieTheme.palette
+  Surface(
+    modifier = Modifier.fillMaxWidth(),
+    color = palette.elevatedSurface,
+    shape = RoundedCornerShape(11.dp),
+    border = BorderStroke(1.dp, palette.hairline),
+  ) {
+    Column(
+      modifier = Modifier.padding(horizontal = 11.dp, vertical = 10.dp),
+      verticalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+      Text(
+        label,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = palette.inkMuted,
+      )
+      content()
+    }
+  }
+}
+
+@Composable
 private fun DeepAnalysisTopBar(
   statusText: String,
   loading: Boolean,
@@ -277,29 +305,17 @@ private fun DeepAnalysisTopBar(
   Row(
     modifier = Modifier
       .fillMaxWidth()
-      .padding(top = 2.dp, bottom = 14.dp),
+      .padding(top = 2.dp, bottom = 12.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(10.dp),
   ) {
-    Surface(
-      color = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
-      shape = RoundedCornerShape(12.dp),
-    ) {
-      Icon(
-        imageVector = Icons.Outlined.AutoStories,
-        contentDescription = null,
-        tint = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(10.dp).size(20.dp),
-      )
-    }
-    Column(modifier = Modifier.weight(1f)) {
-      Text(
-        "AI 增强阅读",
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.primary,
-      )
-      Text("深度报告", style = MaterialTheme.typography.titleLarge)
-    }
+    Text(
+      "✦ 深度解析",
+      fontSize = 15.sp,
+      fontWeight = FontWeight.SemiBold,
+      color = com.idickies.storing.ui.theme.QiankunjieTheme.palette.inkPrimary,
+      modifier = Modifier.weight(1f),
+    )
     if (statusText != "已有报告" && statusText != "加载中") {
       StatusPill(text = statusText)
     }
@@ -490,14 +506,19 @@ private fun ThesisCard(summary: String) {
       modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
       verticalArrangement = Arrangement.spacedBy(7.dp),
     ) {
-      Text(
-        "✦ 一段看懂",
-        style = MaterialTheme.typography.labelLarge,
-        color = palette.accentText,
-      )
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+          "✦ 一段看懂 · 知识炼金图谱",
+          fontSize = 11.5.sp,
+          fontWeight = FontWeight.Bold,
+          color = palette.accentText,
+        )
+        Spacer(Modifier.weight(1f))
+        Text("跨端已同步", fontSize = 10.sp, color = palette.inkMuted)
+      }
       Text(
         summary,
-        style = MaterialTheme.typography.bodyLarge,
+        style = MaterialTheme.typography.bodyMedium,
         color = palette.inkPrimary,
       )
     }
@@ -560,14 +581,10 @@ private fun DeepAnalysisDualGauges(report: DeepAnalysisReport) {
           }
         }
         Text(
-          "${evidence.source} 条锚定 · ${evidence.sourcePercent}%",
-          style = MaterialTheme.typography.labelMedium,
-          color = palette.inkSecondary,
-        )
-        Text(
-          "优先核对有原文依据的条目。",
-          style = MaterialTheme.typography.labelMedium,
-          color = palette.inkMuted,
+          "${evidence.sourcePercent}% · ${evidence.source} 处锚定",
+          fontSize = 11.5.sp,
+          fontWeight = FontWeight.Bold,
+          color = palette.accentJade,
         )
       }
     }
@@ -577,10 +594,10 @@ private fun DeepAnalysisDualGauges(report: DeepAnalysisReport) {
 @Composable
 private fun GoldRingGauge(percent: Int) {
   val palette = com.idickies.storing.ui.theme.QiankunjieTheme.palette
-  Box(modifier = Modifier.size(74.dp), contentAlignment = Alignment.Center) {
+  Box(modifier = Modifier.size(42.dp), contentAlignment = Alignment.Center) {
     Canvas(modifier = Modifier.fillMaxSize()) {
-      val stroke = 7.dp.toPx()
-      drawCircle(color = palette.hairline, style = Stroke(stroke))
+      val stroke = 4.dp.toPx()
+      drawCircle(color = palette.hairlineStrong, style = Stroke(stroke))
       drawArc(
         color = palette.accentGold,
         startAngle = -90f,
@@ -590,8 +607,9 @@ private fun GoldRingGauge(percent: Int) {
       )
     }
     Text(
-      "$percent",
-      style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+      "$percent%",
+      fontSize = 9.5.sp,
+      fontWeight = FontWeight.Bold,
       color = palette.inkPrimary,
     )
   }
@@ -857,13 +875,15 @@ private fun StanceDistribution(mix: com.idickies.storing.reader.DeepAnalysisStan
       }
     }
 
-    StanceRow("支持", mix.support, mix.supportPercent, palette.accentGold)
-    StanceRow("有条件", mix.conditional, mix.conditionalPercent, palette.accentJade)
-    StanceRow("反驳", mix.oppose, mix.opposePercent, palette.semanticError)
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+      Text("支持 ${mix.supportPercent}%", fontSize = 10.sp, color = palette.inkMuted)
+      Text("有条件 ${mix.conditionalPercent}%", fontSize = 10.sp, color = palette.inkMuted)
+      Text("反驳 ${mix.opposePercent}%", fontSize = 10.sp, color = palette.inkMuted)
+    }
     Text(
       "这个条只表示报告整理出的观点数量，不代表文章作者持哪种立场。",
       style = MaterialTheme.typography.labelMedium,
-      color = MaterialTheme.colorScheme.onSurfaceVariant,
+      color = palette.inkMuted,
     )
   }
 }
@@ -1259,43 +1279,42 @@ private fun NumberBadge(number: Int) {
 @Composable
 private fun ReasoningContent(report: DeepAnalysisReport) {
   val palette = com.idickies.storing.ui.theme.QiankunjieTheme.palette
-  Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+  Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
     report.reasoningChain.forEachIndexed { index, step ->
+      // V1 以「序号 + 短标题 + 说明」呈现论证链路，而不是发光时间线。
+      val title = step.substringBefore('，').trim().trimEnd('。')
+      val detail = step.substringAfter('，', "").trim().trimEnd('。')
       Row(
-        modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
         verticalAlignment = Alignment.Top,
       ) {
-        // 金青渐变垂直时间线：发光节点 + 连线
+        Text(
+          "${index + 1}.",
+          fontSize = 10.5.sp,
+          fontWeight = FontWeight.Medium,
+          color = palette.inkMuted,
+          modifier = Modifier.padding(top = 2.dp),
+        )
         Column(
-          modifier = Modifier.width(18.dp).fillMaxHeight(),
-          horizontalAlignment = Alignment.CenterHorizontally,
+          modifier = Modifier.weight(1f),
+          verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-          Box(
-            modifier = Modifier
-              .padding(top = 6.dp)
-              .size(9.dp)
-              .background(palette.accentGold, CircleShape),
+          Text(
+            title,
+            fontSize = 12.5.sp,
+            lineHeight = 18.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = palette.inkPrimary,
           )
-          if (index < report.reasoningChain.lastIndex) {
-            Box(
-              modifier = Modifier
-                .weight(1f)
-                .width(1.5.dp)
-                .background(
-                  androidx.compose.ui.graphics.Brush.verticalGradient(
-                    listOf(palette.accentGold, palette.accentJade),
-                  ),
-                ),
+          if (detail.isNotBlank()) {
+            Text(
+              detail,
+              fontSize = 11.5.sp,
+              lineHeight = 17.sp,
+              color = palette.inkMuted,
             )
           }
-        }
-        Column(
-          modifier = Modifier
-            .weight(1f)
-            .padding(top = 1.dp, bottom = 18.dp),
-        ) {
-          Text(step, style = MaterialTheme.typography.bodyLarge)
         }
       }
     }
@@ -1460,42 +1479,37 @@ private fun RisksContent(report: DeepAnalysisReport) {
 
 @Composable
 private fun ActionsContent(report: DeepAnalysisReport) {
-  Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-    report.actions.forEachIndexed { index, action ->
-      Surface(
-        color = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)),
+  val palette = com.idickies.storing.ui.theme.QiankunjieTheme.palette
+  Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+    report.actions.forEach { action ->
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .background(palette.subtleFill, RoundedCornerShape(8.dp))
+          .border(1.dp, palette.hairline, RoundedCornerShape(8.dp))
+          .padding(horizontal = 9.dp, vertical = 7.dp),
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
+        verticalAlignment = Alignment.CenterVertically,
       ) {
-        Column(
-          modifier = Modifier.padding(15.dp),
-          verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-          Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            Icon(
-              Icons.Outlined.CheckCircle,
-              contentDescription = null,
-              tint = com.idickies.storing.ui.theme.QiankunjieTheme.palette.accentText,
-              modifier = Modifier.size(19.dp),
-            )
+        Box(
+          modifier = Modifier
+            .size(14.dp)
+            .border(1.2.dp, palette.accentGold, RoundedCornerShape(4.dp)),
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+          Text(
+            action.action,
+            fontSize = 11.5.sp,
+            lineHeight = 16.sp,
+            color = palette.inkSecondary,
+          )
+          if (action.condition.isNotBlank()) {
             Text(
-              "行动 ${index + 1}",
-              style = MaterialTheme.typography.labelMedium,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              "适用条件：${action.condition}",
+              fontSize = 10.sp,
+              color = palette.inkMuted,
             )
           }
-          Text(action.action, style = MaterialTheme.typography.titleMedium)
-          androidx.compose.material3.HorizontalDivider(
-            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f),
-          )
-          Text(
-            "适用条件：${action.condition}",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
         }
       }
     }

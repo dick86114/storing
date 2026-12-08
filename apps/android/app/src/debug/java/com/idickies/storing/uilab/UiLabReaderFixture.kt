@@ -31,9 +31,6 @@ internal object UiLabReaderFixture {
 </head>
 <body>
   <article>
-    <div class="source">少数派 · WebView 长文夹具</div>
-    <h1>把真正重要的内容留下来：从稍后读到个人知识空间</h1>
-    <div class="meta">12 分钟阅读 · 固定本地内容 · 不访问网络</div>
     <figure>
       <img class="hero" alt="知识空间示意图" src="data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 560'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop stop-color='%234c7782'/%3E%3Cstop offset='1' stop-color='%2394c7bd'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='1200' height='560' rx='42' fill='url(%23g)'/%3E%3Cpath d='M420 340V190c74-28 144-14 180 26v154c-36-40-106-54-180-26Zm360 0V190c-74-28-144-14-180 26v154c36-40 106-54 180-26Z' fill='none' stroke='white' stroke-width='22' stroke-linejoin='round'/%3E%3C/svg%3E">
       <figcaption>内联 SVG 图片：验证宽图在小屏阅读器中的自适应缩放。</figcaption>

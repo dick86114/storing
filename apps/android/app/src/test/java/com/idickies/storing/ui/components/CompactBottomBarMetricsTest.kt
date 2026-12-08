@@ -7,13 +7,13 @@ import org.junit.Test
 
 class CompactBottomBarMetricsTest {
   @Test
-  fun `compact bottom bar uses the approved 68 dp action target without additional vertical inset`() {
-    assertEquals(68.dp, compactBottomBarMetrics.actionHeight)
+  fun `compact bottom bar uses the V1 54 dp floating pill geometry`() {
+    assertEquals(54.dp, compactBottomBarMetrics.actionHeight)
     assertEquals(0.dp, compactBottomBarMetrics.verticalInset)
-    assertEquals(68.dp, compactBottomBarMetrics.totalHeight)
+    assertEquals(54.dp, compactBottomBarMetrics.totalHeight)
     assertEquals(2.dp, compactBottomBarMetrics.itemVerticalSpacing)
     assertEquals(22.dp, compactBottomBarMetrics.cornerRadius)
-    assertEquals(12.dp, compactBottomBarMetrics.contentVerticalOffset)
+    assertEquals(0.dp, compactBottomBarMetrics.contentVerticalOffset)
   }
 }
 
@@ -23,7 +23,7 @@ class CompactBottomBarDarkBaselineTest {
     val metrics = compactBottomBarItemMetrics(isDark = true)
 
     assertEquals(2.dp, metrics.itemVerticalSpacing)
-    assertEquals(12.dp, metrics.contentVerticalOffset)
+    assertEquals(0.dp, metrics.contentVerticalOffset)
     assertEquals(14.dp, metrics.shadowElevation)
   }
 }
@@ -39,9 +39,9 @@ class CompactBottomBarSelectionStyleTest {
 class CompactBottomBarBadgeMetricsTest {
   @Test
   fun `数字气泡使用无字体内边距的固定行高以保持数字垂直居中`() {
-    assertEquals(18.dp, compactBottomBarBadgeMetrics.size)
-    assertEquals(10.sp, compactBottomBarBadgeMetrics.fontSize)
-    assertEquals(10.sp, compactBottomBarBadgeMetrics.lineHeight)
+    assertEquals(14.dp, compactBottomBarBadgeMetrics.size)
+    assertEquals(8.5.sp, compactBottomBarBadgeMetrics.fontSize)
+    assertEquals(13.sp, compactBottomBarBadgeMetrics.lineHeight)
     assertEquals(false, compactBottomBarBadgeMetrics.includeFontPadding)
   }
 }

@@ -9,7 +9,7 @@ class ReaderPreferencesTest {
   fun `default reader preferences preserve the current comfortable reading baseline`() {
     assertEquals(100, ReaderPreferences.Default.textZoomPercent)
     assertEquals(1.8f, ReaderPreferences.Default.lineHeight)
-    assertEquals(18, ReaderPreferences.Default.horizontalPaddingPx)
+    assertEquals(15, ReaderPreferences.Default.horizontalPaddingPx)
   }
 
   @Test

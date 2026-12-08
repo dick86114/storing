@@ -18,7 +18,7 @@ data class ReaderPreferences(
     val Default = ReaderPreferences(
       textZoomPercent = 100,
       lineHeight = 1.8f,
-      horizontalPaddingPx = 18,
+      horizontalPaddingPx = 15,
     )
   }
 }

@@ -48,6 +48,7 @@ object ReaderWebView {
     preferences: ReaderPreferences = ReaderPreferences.Default,
     onOpenExternalUrl: (Uri) -> Unit,
     onCategoryReasonRequested: (() -> Unit)? = null,
+    onDeepAnalysisRequested: (() -> Unit)? = null,
     offlineResourceLoader: ((Uri) -> WebResourceResponse?)? = null,
     imageCacheLoader: ((WebResourceRequest) -> WebResourceResponse?)? = null,
     onPageFinished: (() -> Unit)? = null,
@@ -68,6 +69,10 @@ object ReaderWebView {
         val uri = request?.url ?: return true
         if (uri.toString() == ReaderDocument.categoryReasonURL) {
           onCategoryReasonRequested?.invoke()
+          return true
+        }
+        if (uri.toString() == ReaderDocument.deepAnalysisURL) {
+          onDeepAnalysisRequested?.invoke()
           return true
         }
         if (shouldOpenExternalLink(uri.toString(), request.isForMainFrame, request.hasGesture())) {
