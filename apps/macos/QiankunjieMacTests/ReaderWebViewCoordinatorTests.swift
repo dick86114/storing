@@ -179,6 +179,44 @@ struct ReaderWebViewCoordinatorTests {
         #expect(action == .openExternally(originalURL))
     }
 
+    @Test func 恢复会话和脚本导航不会误弹外部浏览器() throws {
+        let originalURL = URL(string: "https://mp.weixin.qq.com/s/demo")!
+        let nonUserNavigationTypes: [WKNavigationType] = [
+            .other,
+            .backForward,
+            .reload,
+            .formSubmitted,
+            .formResubmitted,
+        ]
+
+        for navigationType in nonUserNavigationTypes {
+            let action = ReaderWebViewCoordinator.mainNavigationAction(
+                url: originalURL,
+                isServerHTMLLoading: false,
+                navigationType: navigationType
+            )
+            #expect(action == .block)
+        }
+
+        let activated = ReaderWebViewCoordinator.mainNavigationAction(
+            url: originalURL,
+            isServerHTMLLoading: false,
+            navigationType: .linkActivated
+        )
+        #expect(activated == .openExternally(originalURL))
+    }
+
+    @Test func 阅读位置只保存轻量滚动数据并能忽略旧归档() throws {
+        let position = ReaderScrollPosition(scrollY: 1280, scrollRatio: 0.42)
+        let data = try #require(position.encoded())
+
+        #expect(ReaderScrollPosition.decode(from: data) == position)
+
+        // Phase 0.5.0 之前保存的是 interactionState 归档，不能解析成滚动位置。
+        let legacy = Data("bplist00-not-a-json-payload".utf8)
+        #expect(ReaderScrollPosition.decode(from: legacy) == nil)
+    }
+
     @Test func 服务端文档渲染完成后的文件和脚本导航被阻止() {
         let fileAction = ReaderWebViewCoordinator.mainNavigationAction(
             url: URL(string: "file:///tmp/a.html")!,
