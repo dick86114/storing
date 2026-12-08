@@ -997,7 +997,9 @@ final class ReaderWebViewCoordinator: NSObject, WKNavigationDelegate {
     }
 
     func didUpdateReadingPosition(scrollY: Double, scrollRatio: Double) {
-        guard let webView else { return }
+        // 新文档正在加载时，旧文档可能还有迟到的滚动消息；
+        // 此时 loadedToken 已经切到新文章，不能把旧位置写给新文章。
+        guard let webView, !webView.isServerHTMLLoading else { return }
         let position = ReaderScrollPosition(
             scrollY: scrollY,
             scrollRatio: scrollRatio
