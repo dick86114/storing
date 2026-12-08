@@ -188,10 +188,23 @@ struct RootWindow: View {
         }
     }
 
-    private var sidebarRevealHandler: (() -> Void)? {
-        guard layout == .threeColumns || layout == .settings, isSidebarCollapsed else {
-            return nil
-        }
+    /// 侧栏收起时，展开入口只出现在最左栏：
+    /// 列表栏存在就只给列表栏一个，只有列表栏也被隐藏时才交给阅读器/设置页。
+    private var revealButtonPlacement: ShellRevealButtonPolicy.Placement {
+        ShellRevealButtonPolicy().placement(
+            layout: layout,
+            isSidebarCollapsed: isSidebarCollapsed,
+            isFocusMode: model.isFocusMode
+        )
+    }
+
+    private var listColumnRevealHandler: (() -> Void)? {
+        guard revealButtonPlacement.contains(.listColumn) else { return nil }
+        return toggleSidebar
+    }
+
+    private var detailColumnRevealHandler: (() -> Void)? {
+        guard revealButtonPlacement.contains(.detailColumn) else { return nil }
         return toggleSidebar
     }
 
@@ -283,7 +296,7 @@ struct RootWindow: View {
                 job: job,
                 isRetrying: model.collectModel.mutatingJobIDs.contains(job.id),
                 showsTrafficLightClearance: detailColumnNeedsTrafficLightClearance,
-                onShowSidebar: sidebarRevealHandler,
+                onShowSidebar: detailColumnRevealHandler,
                 onRetry: {
                     Task {
                         await model.collectModel.retry(jobID: job.id)
@@ -296,7 +309,7 @@ struct RootWindow: View {
             CollectHistoryEmptyDetailView(
                 isAuthenticated: model.isAuthenticated,
                 showsTrafficLightClearance: detailColumnNeedsTrafficLightClearance,
-                onShowSidebar: sidebarRevealHandler,
+                onShowSidebar: detailColumnRevealHandler,
                 onCollect: {
                     NotificationCenter.default.post(name: .qiankunjieOpenCollect, object: nil)
                 },
@@ -329,7 +342,7 @@ struct RootWindow: View {
                     onLogin: model.presentLogin,
                     updateCheckRequestID: model.updateCheckRequestID,
                     showsTrafficLightClearance: detailColumnNeedsTrafficLightClearance,
-                    onShowSidebar: sidebarRevealHandler
+                    onShowSidebar: detailColumnRevealHandler
                 )
             }
         }
@@ -362,7 +375,7 @@ struct RootWindow: View {
                     selectedArticleID: model.selectedArticleID,
                     selectedFailedJobID: model.selectedFailedCollectJob?.id,
                     showsTrafficLightClearance: listColumnNeedsTrafficLightClearance,
-                    onShowSidebar: sidebarRevealHandler,
+                    onShowSidebar: listColumnRevealHandler,
                     onRequestLogin: model.presentLogin
                 )
             } else {
@@ -386,7 +399,7 @@ struct RootWindow: View {
             listTitle: title,
             contentFilter: filter,
             showsTrafficLightClearance: listColumnNeedsTrafficLightClearance,
-            onShowSidebar: sidebarRevealHandler,
+            onShowSidebar: listColumnRevealHandler,
             onSearch: { model.openSearch() }
         )
     }
@@ -431,7 +444,7 @@ struct RootWindow: View {
             isFocusMode: model.isFocusMode,
             isCollectHistoryContext: model.destination == .collectHistory,
             showsTrafficLightClearance: detailColumnNeedsTrafficLightClearance,
-            onShowSidebar: sidebarRevealHandler,
+            onShowSidebar: detailColumnRevealHandler,
             onToggleFocus: toggleFocusMode,
             onOpenLastRead: { model.selectArticle($0) },
             onCollect: {
