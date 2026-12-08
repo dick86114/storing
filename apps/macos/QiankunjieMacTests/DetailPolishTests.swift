@@ -60,13 +60,37 @@ struct DetailPolishTests {
         #expect(root.contains("isSidebarCollapsed"))
         #expect(libraryToolbar.contains("showsTrafficLightClearance ? 78"))
         #expect(readerToolbar.contains("showsTrafficLightClearance ? 78"))
-        // 侧栏顶部为交通灯留出 44pt 呼吸区，品牌行再下移。
-        #expect(sidebar.contains(".frame(height: 44)"))
-        #expect(sidebar.contains(".padding(.top, 10)"))
+        // 侧栏顶部为交通灯留出 48pt 呼吸区，品牌行微调顶距保持视觉总高不变。
+        #expect(sidebar.contains(".frame(height: 48)"))
+        #expect(sidebar.contains(".padding(.top, 6)"))
         // 阅读器只留中间空白为拖拽区，不再让拖拽层盖住按钮。
         let dragAreas = readerToolbar.components(separatedBy: "MainWindowDragArea()").count - 1
         #expect(dragAreas == 1)
         #expect(readerToolbar.contains(".background(palette.canvasBackground)"))
+    }
+
+    @Test func 交通灯与全顶栏收展按钮统一对齐48pt中线() throws {
+        let sizer = try 源码("App/MainWindowSizer.swift")
+        let sidebar = try 源码("App/SidebarView.swift")
+        let libraryToolbar = try 源码("Features/Library/LibraryToolbar.swift")
+        let readerToolbar = try 源码("Features/Reader/ReaderToolbar.swift")
+        let readerPane = try 源码("Features/Reader/ReaderPaneView.swift")
+        let collectHistory = try 源码("Features/Collect/CollectHistoryView.swift")
+        let collectFailure = try 源码("Features/Collect/CollectFailureDetailView.swift")
+        let settings = try 源码("Features/Settings/SettingsView.swift")
+
+        #expect(sizer.contains("enum TrafficLightAlignment"))
+        #expect(sizer.contains("NSWindow.didResizeNotification"))
+        #expect(sizer.contains("NSWindow.didEndLiveResizeNotification"))
+        #expect(sizer.contains("NSWindow.didExitFullScreenNotification"))
+        #expect(sizer.contains("NSView.frameDidChangeNotification"))
+        #expect(sidebar.contains(".frame(height: 48)"))
+        #expect(libraryToolbar.contains(".frame(minHeight: 48)"))
+        #expect(readerToolbar.contains(".frame(height: 48)"))
+        #expect(readerPane.contains(".frame(height: 48)"))
+        #expect(collectHistory.contains(".frame(height: 48)"))
+        #expect(collectFailure.contains(".frame(height: 48)"))
+        #expect(settings.contains(".frame(height: 48)"))
     }
 
     @Test func 阅读器分段控件紧邻收藏按钮并右对齐() throws {

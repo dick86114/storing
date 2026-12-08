@@ -116,7 +116,7 @@ struct SidebarView: View {
             .accessibilityLabel("隐藏侧栏")
         }
         .padding(.horizontal, 12)
-        .frame(height: 44)
+        .frame(height: 48)
         .background(MainWindowDragArea())
     }
 
@@ -144,7 +144,7 @@ struct SidebarView: View {
             topCollectButton
         }
         .padding(.horizontal, 16)
-        .padding(.top, 10)
+        .padding(.top, 6)
         .padding(.bottom, 12)
         .background(MainWindowDragArea())
     }

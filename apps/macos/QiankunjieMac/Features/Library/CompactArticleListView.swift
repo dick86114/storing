@@ -194,9 +194,6 @@ struct CompactArticleListView: View {
                     copyOriginalLinks(selectedArticles())
                 }
             )
-            Rectangle()
-                .fill(palette.hairline)
-                .frame(height: 1)
             content
                 .statusToast(message: $resultToast)
         }

@@ -62,9 +62,11 @@ struct LibraryToolbar: View {
         Group {
             if model.isSearching {
                 searchResultsHeader
+                    .frame(height: 48)
             } else {
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 0) {
                     header
+                        .frame(height: 48)
                     if model.isSourceFilterAvailable,
                        model.availableSources.isEmpty,
                        let message = model.sourceErrorMessage {
@@ -75,17 +77,23 @@ struct LibraryToolbar: View {
                         }
                         .font(.system(size: 11.5, weight: .medium))
                         .foregroundStyle(palette.semanticError)
+                        .padding(.bottom, 8)
                     }
                 }
             }
         }
         .padding(.leading, showsTrafficLightClearance ? 78 : 12)
         .padding(.trailing, 12)
-        .frame(minHeight: 47)
+        .frame(minHeight: 48)
         .background {
             // 列表表头不再使用 MainWindowDragArea / WindowDragGesture：
             // 拖拽层会与搜索、筛选按钮争夺命中测试，导致点击无响应。
             palette.listBackground
+        }
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(palette.hairline)
+                .frame(height: 1)
         }
         .confirmationDialog(
             pendingBulkConfirmation?.title ?? "确认批量操作",

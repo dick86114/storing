@@ -23,10 +23,6 @@ struct CollectHistoryView: View {
             } else {
                 toolbar
 
-                Rectangle()
-                    .fill(palette.hairline)
-                    .frame(height: 1)
-
                 CollectTasksView(
                     model: model,
                     selectedArticleID: selectedArticleID,
@@ -98,9 +94,14 @@ struct CollectHistoryView: View {
         }
         .padding(.leading, showsTrafficLightClearance ? 78 : 16)
         .padding(.trailing, 16)
-        .frame(height: 47)
+        .frame(height: 48)
         .background {
             palette.listBackground
+        }
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(palette.hairline)
+                .frame(height: 1)
         }
     }
 
@@ -402,7 +403,7 @@ struct CollectHistoryEmptyDetailView: View {
             }
             .padding(.leading, showsTrafficLightClearance ? 78 : 16)
             .padding(.trailing, 16)
-            .frame(height: 47)
+            .frame(height: 48)
             .background {
                 palette.canvasBackground
                 MainWindowDragArea()

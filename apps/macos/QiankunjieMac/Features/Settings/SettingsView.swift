@@ -58,7 +58,7 @@ struct SettingsView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .center, spacing: 14) {
+        HStack(alignment: .top, spacing: 14) {
             if let onShowSidebar {
                 Button(action: onShowSidebar) {
                     Image(systemName: "sidebar.left")
@@ -68,6 +68,7 @@ struct SettingsView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(QiankunjiePlainButtonStyle())
+                .frame(height: 48)
                 .help("显示侧栏")
                 .accessibilityLabel("显示侧栏")
             }
@@ -86,12 +87,12 @@ struct SettingsView: View {
                     .qiankunjieFont(.metaCaption)
                     .foregroundStyle(palette.inkMuted)
             }
+            .padding(.top, 13)
 
             Spacer(minLength: 0)
         }
         .padding(.leading, showsTrafficLightClearance ? 78 : 22)
         .padding(.trailing, 22)
-        .padding(.top, 20)
         .padding(.bottom, 12)
         .background(MainWindowDragArea())
     }

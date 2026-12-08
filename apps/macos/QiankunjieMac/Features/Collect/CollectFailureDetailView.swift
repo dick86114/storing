@@ -22,7 +22,6 @@ struct CollectFailureDetailView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            Divider()
             ThinScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     titleBlock
@@ -297,10 +296,15 @@ struct CollectFailureDetailView: View {
         }
         .padding(.leading, showsTrafficLightClearance ? 78 : 16)
         .padding(.trailing, 16)
-        .frame(height: 47)
+        .frame(height: 48)
         .background {
             palette.subtleFill
             MainWindowDragArea()
+        }
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(palette.hairline)
+                .frame(height: 1)
         }
     }
 
