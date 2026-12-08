@@ -32,6 +32,8 @@ struct MenuBarPopoverView: View {
     let actions: MenuBarPopoverActions
     let onAuthenticated: @MainActor () -> Void
     let onDismiss: @MainActor () -> Void
+    /// SwiftUI 内容的自然高度；面板据此自适应，并在内容变化时保持箭头锚点。
+    let onContentHeightChange: @MainActor (CGFloat) -> Void
 
     @State private var form = QuickCollectFormState()
     @State private var clipboardLink: String?
@@ -65,6 +67,17 @@ struct MenuBarPopoverView: View {
         }
         .frame(width: MenuBarPopoverMetrics.width)
         .fixedSize(horizontal: false, vertical: true)
+        .background {
+            GeometryReader { proxy in
+                Color.clear.preference(
+                    key: MenuBarPopoverHeightKey.self,
+                    value: proxy.size.height
+                )
+            }
+        }
+        .onPreferenceChange(MenuBarPopoverHeightKey.self) { height in
+            onContentHeightChange(height)
+        }
         .task(id: state.presentationEpoch) {
             await handlePresentation()
         }
@@ -891,8 +904,7 @@ struct MenuBarPopoverView: View {
 }
 
 /// 圆角矩形主体 + 顶部三角箭头，让弹窗与菜单栏图标共享同一套玻璃材质。
-struct MenuBarPopoverShape: Shape, Equatable {
-    var arrowCenterX: CGFloat
+struct MenuBarPopoverShape: Shape, Equatable {    var arrowCenterX: CGFloat
 
     func path(in rect: CGRect) -> Path {
         let arrowHeight = MenuBarPopoverMetrics.arrowHeight
@@ -920,5 +932,13 @@ struct MenuBarPopoverShape: Shape, Equatable {
         arrow.closeSubpath()
         path.addPath(arrow)
         return path
+    }
+}
+
+private struct MenuBarPopoverHeightKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
     }
 }

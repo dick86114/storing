@@ -34,10 +34,13 @@ final class MenuBarPopoverPanel: NSPanel, MenuBarPopoverPresenting {
     let actions: MenuBarPopoverActions
     let state = MenuBarPopoverState()
 
-    private var hostingView: MenuBarPopoverHostingView!
+    private var hostingView: NSHostingView<MenuBarPopoverView>!
+    private var pendingContentHeight: CGFloat?
+    private var isResizeScheduled = false
     private var outsideClickMonitor: Any?
     private var localClickMonitor: Any?
     private var keyMonitor: Any?
+    private var resignActiveObserver: NSObjectProtocol?
     private var currentAnchor: MenuBarPopoverAnchor?
     /// 菜单栏图标按下瞬间的可见状态。按钮 action 要等鼠标抬起才触发，
     /// 期间弹窗可能已被外部点击收起，直接读 `isVisible` 会把「收起」误判成「打开」。
@@ -99,9 +102,12 @@ final class MenuBarPopoverPanel: NSPanel, MenuBarPopoverPresenting {
             state: state,
             actions: actions,
             onAuthenticated: onAuthenticated,
-            onDismiss: { [weak self] in self?.dismiss() }
+            onDismiss: { [weak self] in self?.dismiss() },
+            onContentHeightChange: { [weak self] height in
+                self?.contentSizeChanged(height)
+            }
         )
-        let hosting = MenuBarPopoverHostingView(rootView: rootView)
+        let hosting = NSHostingView(rootView: rootView)
         hosting.frame = NSRect(
             x: 0,
             y: 0,
@@ -109,9 +115,6 @@ final class MenuBarPopoverPanel: NSPanel, MenuBarPopoverPresenting {
             height: 360
         )
         hosting.autoresizingMask = [.width, .height]
-        hosting.onIntrinsicSizeChange = { [weak self] size in
-            self?.contentSizeChanged(size)
-        }
         hostingView = hosting
         contentView = hosting
     }
@@ -132,6 +135,18 @@ final class MenuBarPopoverPanel: NSPanel, MenuBarPopoverPresenting {
         makeKey()
         installOutsideClickMonitor()
         installKeyMonitor()
+        // 键盘切走（⌘Tab、点击其它应用）也要像失焦一样收起。
+        if resignActiveObserver == nil {
+            resignActiveObserver = NotificationCenter.default.addObserver(
+                forName: NSApplication.didResignActiveNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.dismiss()
+                }
+            }
+        }
         if model.userID != nil {
             Task { [weak self] in
                 await self?.model.refreshJobs()
@@ -283,10 +298,34 @@ final class MenuBarPopoverPanel: NSPanel, MenuBarPopoverPresenting {
         setFrameOrigin(NSPoint(x: anchor.originX, y: anchor.topY - height))
     }
 
-    private func contentSizeChanged(_ size: CGSize) {
-        guard isVisible, let anchor = currentAnchor else { return }
+    private func contentSizeChanged(_ height: CGFloat) {
+        guard isVisible else { return }
+        pendingContentHeight = height
+        scheduleResizeIfNeeded()
+    }
+
+    /// SwiftUI 在布局过程中更新 preferredContentSize；此时同步改窗口 frame 会
+    /// 触发 Auto Layout 递归，必须推迟到当前布局回合之外合并处理。
+    private func scheduleResizeIfNeeded() {
+        guard !isResizeScheduled else { return }
+        isResizeScheduled = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.isResizeScheduled = false
+            self.applyPendingContentHeight()
+        }
+    }
+
+    private func applyPendingContentHeight() {
+        guard
+            isVisible,
+            let anchor = currentAnchor,
+            let rawHeight = pendingContentHeight
+        else { return }
+        pendingContentHeight = nil
+
         let height = min(
-            max(size.height.rounded(.up), 140),
+            max(rawHeight.rounded(.up), 140),
             MenuBarPopoverMetrics.maxHeight
         )
         guard abs(frame.height - height) > 0.5 else { return }
@@ -369,23 +408,6 @@ final class MenuBarPopoverPanel: NSPanel, MenuBarPopoverPresenting {
 
     private static let statusBarWindowClassName = "NSStatusBarWindow"
     private static let menuWindowClassName = "NSMenuWindowManagerWindow"
-}
-
-@MainActor
-final class MenuBarPopoverHostingView: NSHostingView<MenuBarPopoverView> {
-    var onIntrinsicSizeChange: ((CGSize) -> Void)?
-    private var lastReportedSize: CGSize = .zero
-
-    override func layout() {
-        super.layout()
-        let fitting = fittingSize
-        guard
-            abs(fitting.height - lastReportedSize.height) > 0.5
-                || abs(fitting.width - lastReportedSize.width) > 0.5
-        else { return }
-        lastReportedSize = fitting
-        onIntrinsicSizeChange?(fitting)
-    }
 }
 
 struct MenuBarPopoverAnchor: Equatable {
