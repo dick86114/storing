@@ -4,7 +4,7 @@ import { Suspense, useEffect, useState, useCallback, useMemo, useRef } from 'rea
 import { useRouter } from 'next/navigation';
 import useSWR from 'swr';
 import { useToast } from '@/components/ui/Toast';
-import { useArticleContext, type ArticleListMutation } from '@/components/providers/ArticleContext';
+import { useArticleActions, type ArticleListMutation } from '@/components/providers/ArticleContext';
 import { useAuth } from '@/components/providers/AuthContext';
 import { ArticleList } from '@/components/article/ArticleList';
 import { BulkActionBar, type BulkToolbarAction } from '@/components/article/BulkActionBar';
@@ -32,7 +32,7 @@ const INBOX_SORT_OPTIONS: ArticleSortOption[] = [
 function InboxContentInner() {
   const router = useRouter();
   const { showToast } = useToast();
-  const { openArticle, highlightId, setMutateFn } = useArticleContext();
+  const { openArticle, highlightId, setMutateFn } = useArticleActions();
   const { isAuthenticated, isLoading: authLoading } = useAuth();
   const { archive, toggleFavorite, removeArticleFromView } = useArticleOperations();
   const refreshCategoryCatalog = useRefreshCategoryCatalog();

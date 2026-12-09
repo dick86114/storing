@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useSearch } from '@/hooks/useSearch';
 import { DateText } from '@/lib/formatDate';
-import { useArticleContext } from '@/components/providers/ArticleContext';
+import { useArticleActions } from '@/components/providers/ArticleContext';
 import { useAuth } from '@/components/providers/AuthContext';
 import { api } from '@/lib/api';
 
@@ -14,7 +14,7 @@ export function SearchModal({ onClose }: { onClose: () => void }) {
   const isComposing = useRef(false);
   const [selectedIdx, setSelectedIdx] = useState(0);
   const router = useRouter();
-  const { highlightAndOpen } = useArticleContext();
+  const { highlightAndOpen } = useArticleActions();
   const { isAuthenticated } = useAuth();
 
   const isTouchViewport = useCallback(() => (

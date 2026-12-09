@@ -75,6 +75,33 @@ class AuthCache {
 
 const authCache = new AuthCache();
 
+/**
+ * 按权限组合复用已预构建的 McpServer 实例：请求借用，完成后归还。
+ * 每个实例同一时刻只会服务一个请求，避免 stateless 传输间的状态串扰。
+ */
+type StoringServer = ReturnType<typeof createStoringMcpServer>;
+const SERVER_POOL_LIMIT = 4;
+const serverPool = new Map<string, StoringServer[]>();
+
+function scopeKey(scopes: string[]) {
+  return [...scopes].sort().join('|');
+}
+
+function acquireServer(scopes: string[], clientAgent: string): StoringServer {
+  const idle = serverPool.get(scopeKey(scopes))?.pop();
+  if (idle) return idle;
+  return createStoringMcpServer({ apiBase, transport: 'streamable-http', clientAgent, scopes });
+}
+
+function releaseServer(scopes: string[], server: StoringServer) {
+  const key = scopeKey(scopes);
+  const idle = serverPool.get(key) ?? [];
+  if (idle.length < SERVER_POOL_LIMIT) {
+    idle.push(server);
+    serverPool.set(key, idle);
+  }
+}
+
 async function verifyApiKey(token: string): Promise<VerifyResult> {
   const cached = authCache.get(token);
   if (cached) return { kind: 'ok', client: cached };
@@ -141,7 +168,7 @@ app.on(['GET', 'POST', 'DELETE'], '/mcp', async (c) => {
   const client = verified.client;
 
   const clientAgent = (c.req.header('X-MCP-Client-Name') || c.req.header('User-Agent') || 'Unknown Streamable HTTP client').slice(0, 240);
-  const server = createStoringMcpServer({ apiBase, transport: 'streamable-http', clientAgent, scopes: client.scopes });
+  const server = acquireServer(client.scopes, clientAgent);
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
     enableJsonResponse: true,
@@ -162,8 +189,9 @@ app.on(['GET', 'POST', 'DELETE'], '/mcp', async (c) => {
       },
     });
   } finally {
-    // 无状态请求完成后必须关闭请求级实例，避免泄漏
+    // 无状态请求完成后必须关闭请求级 transport，并把 server 实例归还池中复用
     await transport.close().catch(() => undefined);
+    releaseServer(client.scopes, server);
   }
 });
 

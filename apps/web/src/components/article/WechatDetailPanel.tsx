@@ -8,6 +8,7 @@ import QRCode from 'qrcode';
 import { LeftOutlined, MoreOutlined, HeartOutlined, HeartFilled, FolderOutlined, FolderFilled, ShareAltOutlined, ReloadOutlined, RobotOutlined, CopyOutlined, ExportOutlined, GlobalOutlined, DeleteOutlined, UpOutlined, DownOutlined, ClockCircleOutlined, LoadingOutlined, ExclamationCircleOutlined, InfoCircleOutlined, CloseOutlined, BulbOutlined } from '@ant-design/icons';
 import { useArticle, useArticleMeta } from '@/hooks/useArticle';
 import { isCountsKey } from '@/hooks/useCounts';
+import { getArticleContentCacheKey, deleteCachedArticleContent } from '@/lib/articleContentCache';
 import { useToast } from '@/components/ui/Toast';
 import { useAuth } from '@/components/providers/AuthContext';
 import { DateText } from '@/lib/formatDate';
@@ -613,7 +614,7 @@ export function WechatDetailPanel({ articleId, onClose, onMutate, isDesktop }: W
   const { data: articleMeta } = useArticleMeta(articleId);
   const { mutate: globalMutate, cache } = useSWRConfig();
   const { showToast } = useToast();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
   const { saveBookmark } = useBookmark();
   const { layout } = useTheme();
   // 列表排版为推挤式三列：去掉遮罩、保留顶栏、内容区预留右侧空间
@@ -625,6 +626,8 @@ export function WechatDetailPanel({ articleId, onClose, onMutate, isDesktop }: W
   const appliedSharedScrollRef = useRef<string | null>(null);
   const dragStateRef = useRef<{ pointerId: number; handle: HTMLButtonElement; startX: number; startWidth: number } | null>(null);
   const cleanupResizeDragRef = useRef<(() => void) | null>(null);
+  const overlayRef = useRef<HTMLDivElement>(null);
+  const dragWidthRef = useRef(DETAIL_PANEL_DEFAULT_WIDTH);
   const [galleryImages, setGalleryImages] = useState<string[]>([]);
   const [galleryIndex, setGalleryIndex] = useState<number | null>(null);
   const [detailPanelWidth, setDetailPanelWidth] = useState(DETAIL_PANEL_DEFAULT_WIDTH);
@@ -818,7 +821,21 @@ export function WechatDetailPanel({ articleId, onClose, onMutate, isDesktop }: W
       startX: event.clientX,
       startWidth: isDetailPanelFullscreen ? window.innerWidth : detailPanelWidth,
     };
+    dragWidthRef.current = dragStateRef.current.startWidth;
     setIsResizingDetailPanel(true);
+
+    // 拖拽过程直接写 DOM/CSS 变量，不逐帧 setState，避免 3000+ 行面板整页重渲染
+    const applyWidth = (width: number) => {
+      dragWidthRef.current = width;
+      const px = `${width}px`;
+      const panel = contentRef.current;
+      if (panel) {
+        panel.style.width = px;
+        panel.style.setProperty('--detail-panel-current-width', px);
+      }
+      document.body.style.setProperty('--detail-panel-current-width', px);
+      if (overlayRef.current) overlayRef.current.style.right = px;
+    };
 
     const handlePointerMove = (moveEvent: PointerEvent) => {
       const state = dragStateRef.current;
@@ -828,7 +845,7 @@ export function WechatDetailPanel({ articleId, onClose, onMutate, isDesktop }: W
       const maxWidth = getDetailPanelMaxWidth();
       const nextWidth = state.startWidth + (state.startX - moveEvent.clientX);
       if (isDetailPanelFullscreen) setIsDetailPanelFullscreen(false);
-      setDetailPanelWidth(Math.min(Math.max(nextWidth, detailPanelMinWidth), maxWidth));
+      applyWidth(Math.min(Math.max(nextWidth, detailPanelMinWidth), maxWidth));
     };
 
     const finishResize = (finishEvent?: Event) => {
@@ -841,6 +858,8 @@ export function WechatDetailPanel({ articleId, onClose, onMutate, isDesktop }: W
         return;
       }
       dragStateRef.current = null;
+      // 仅在松手时提交一次 state，触发 React 重渲染
+      setDetailPanelWidth(dragWidthRef.current);
       setIsResizingDetailPanel(false);
       cleanupResizeDragRef.current = null;
       window.removeEventListener('pointermove', handlePointerMove);
@@ -897,6 +916,7 @@ export function WechatDetailPanel({ articleId, onClose, onMutate, isDesktop }: W
         {/* 遮罩层：列表排版是推挤式三列，不加遮罩 */}
         {!isPushMode && (
           <div
+            ref={overlayRef}
             className="detail-panel-overlay"
             onClick={onClose}
             style={{
@@ -941,6 +961,7 @@ export function WechatDetailPanel({ articleId, onClose, onMutate, isDesktop }: W
             mutateArticle={mutateArticle}
             showToast={showToast}
             isAuthenticated={isAuthenticated}
+            userId={user?.id}
             htmlVariant={htmlVariant}
             refreshCounts={refreshCounts}
             getScrollPosition={getScrollPosition}
@@ -2362,6 +2383,7 @@ function DetailContent({
   mutateArticle,
   showToast,
   isAuthenticated,
+  userId,
   htmlVariant,
   refreshCounts,
   getScrollPosition,
@@ -2380,6 +2402,7 @@ function DetailContent({
   mutateArticle: () => void;
   showToast: (msg: string) => void;
   isAuthenticated: boolean;
+  userId?: number;
   htmlVariant: ArticleHtmlVariant;
   refreshCounts: () => void;
   getScrollPosition: () => number;
@@ -2392,6 +2415,13 @@ function DetailContent({
  const refreshCategoryCatalog = useRefreshCategoryCatalog();
  const categoryCatalog = useCategoryCatalog();
  const categoryRecents = useCategoryRecents(categoryCatalog.activeCategories, categoryCatalog.isReady);
+
+  // 归档/收藏/删除成功后按用户命名空间失效正文缓存，避免下次打开读到旧状态
+  function invalidateContentCache(articleId: number) {
+    (['desktop', 'mobile'] as ArticleHtmlVariant[]).forEach((variant) => {
+      void deleteCachedArticleContent(getArticleContentCacheKey(articleId, 'html', variant, userId));
+    });
+  }
   const isManualCapturedArticle = isSingleFileCaptureHtml(article?.contentHtml);
   const [moreOpen, setMoreOpen] = useState(false);
   const [summaryCollapsed, setSummaryCollapsed] = useState(false);
@@ -2652,6 +2682,7 @@ function DetailContent({
     setPendingAction('archive');
     try {
       await api.archive(article.id, categoryId);
+      invalidateContentCache(article.id);
       onMutate();
       refreshCounts();
       await Promise.all([
@@ -2750,6 +2781,7 @@ function DetailContent({
       } else {
         await api.toggleFavorite(article.id);
       }
+      invalidateContentCache(article.id);
       onMutate({ type: 'remove', articleId: article.id });
       refreshCounts();
       showToast(copy.successLabel);
@@ -2762,6 +2794,7 @@ function DetailContent({
     if (!article) return;
     await runArticleAction('favorite', async () => {
       await api.toggleFavorite(article.id);
+      invalidateContentCache(article.id);
       mutateArticle();
       onMutate();
       refreshCounts();
@@ -2788,6 +2821,7 @@ function DetailContent({
     }
     await runArticleAction('archive', async () => {
         await api.unarchive(article.id);
+        invalidateContentCache(article.id);
         showToast('已移回收件箱');
       onMutate();
       refreshCounts();

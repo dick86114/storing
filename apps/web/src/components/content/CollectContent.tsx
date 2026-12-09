@@ -31,7 +31,7 @@ import {
 } from '@ant-design/icons';
 import { api } from '@/lib/api';
 import { useAuth } from '@/components/providers/AuthContext';
-import { useArticleContext } from '@/components/providers/ArticleContext';
+import { useArticleActions } from '@/components/providers/ArticleContext';
 import { useToast } from '@/components/ui/Toast';
 
 type CollectJob = {
@@ -667,7 +667,7 @@ export function CollectForm({ compact = false, onSubmitted }: CollectFormProps) 
 
 function CollectJobCard({ job, onRetry, onDelete }: { job: CollectJob; onRetry?: (id: number) => void; onDelete?: (id: number) => void }) {
   const router = useRouter();
-  const { openArticle } = useArticleContext();
+  const { openArticle } = useArticleActions();
   const { showToast } = useToast();
   const shouldAutoShowProgress = job.status === 'pending' || job.status === 'running' || job.status === 'failed';
   const canOpen = job.status === 'completed' && job.articleId;

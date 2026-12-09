@@ -7,19 +7,28 @@ export type ArticleListMutation = {
   articleId: number;
 };
 
-interface ArticleContextValue {
-  selectedId: number | null;
-  highlightId: number | null;
+type ArticleActions = {
   openArticle: (id: number) => void;
   closeArticle: () => void;
   highlightAndOpen: (id: number, view: 'inbox' | 'favorites' | 'archive') => void;
   clearHighlight: () => void;
   mutateList: (mutation?: ArticleListMutation) => void;
   setMutateFn: (fn: (mutation?: ArticleListMutation) => void) => void;
-  scrollToPosition: (position: number) => void;  // 新增：滚动到指定位置
+  scrollToPosition: (position: number) => void;
+  /** 高亮变化频率远低于打开/关闭文章，保留在动作上下文里避免列表整页重渲染 */
+  highlightId: number | null;
+};
+
+interface ArticleContextValue extends ArticleActions {
+  selectedId: number | null;
 }
 
-const ArticleContext = createContext<ArticleContextValue | null>(null);
+// 拆成两个 Context：
+// - Actions 变化频率低（高亮/列表回调），列表页只订阅它；
+// - Selected 仅在打开/关闭文章时变化，只有真正依赖 selectedId 的组件订阅，
+//   从而打开任意文章时列表不再整页重渲染。
+const ArticleActionsContext = createContext<ArticleActions | null>(null);
+const ArticleSelectedContext = createContext<number | null>(null);
 
 export function ArticleProvider({ children }: { children: ReactNode }) {
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -119,9 +128,7 @@ export function ArticleProvider({ children }: { children: ReactNode }) {
     }, 3000);
   }, []);
 
-  const value = useMemo(() => ({
-    selectedId,
-    highlightId,
+  const actionsValue = useMemo<ArticleActions>(() => ({
     openArticle,
     closeArticle,
     highlightAndOpen,
@@ -129,17 +136,32 @@ export function ArticleProvider({ children }: { children: ReactNode }) {
     mutateList,
     setMutateFn,
     scrollToPosition,
-  }), [selectedId, highlightId, openArticle, closeArticle, highlightAndOpen, clearHighlight, mutateList, setMutateFn, scrollToPosition]);
+    highlightId,
+  }), [openArticle, closeArticle, highlightAndOpen, clearHighlight, mutateList, setMutateFn, scrollToPosition, highlightId]);
 
   return (
-    <ArticleContext.Provider value={value}>
-      {children}
-    </ArticleContext.Provider>
+    <ArticleActionsContext.Provider value={actionsValue}>
+      <ArticleSelectedContext.Provider value={selectedId}>
+        {children}
+      </ArticleSelectedContext.Provider>
+    </ArticleActionsContext.Provider>
   );
 }
 
-export function useArticleContext() {
-  const ctx = useContext(ArticleContext);
-  if (!ctx) throw new Error('useArticleContext must be used within ArticleProvider');
+/** 仅订阅稳定的动作与高亮，打开/关闭文章不会触发重渲染。 */
+export function useArticleActions() {
+  const ctx = useContext(ArticleActionsContext);
+  if (!ctx) throw new Error('useArticleActions must be used within ArticleProvider');
   return ctx;
+}
+
+export function useSelectedArticleId() {
+  return useContext(ArticleSelectedContext);
+}
+
+/** 兼容旧用法：同时读取动作与 selectedId（会随打开/关闭重渲染）。 */
+export function useArticleContext(): ArticleContextValue {
+  const actions = useArticleActions();
+  const selectedId = useSelectedArticleId();
+  return { ...actions, selectedId };
 }
