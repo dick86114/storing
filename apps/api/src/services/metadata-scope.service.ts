@@ -21,6 +21,9 @@ export async function initArticleMetadataUserScope() {
   await db.execute(sql.raw(`ALTER TABLE article_metadata ADD COLUMN IF NOT EXISTS source_type TEXT NOT NULL DEFAULT 'web'`));
   await db.execute(sql.raw(`ALTER TABLE article_metadata ADD COLUMN IF NOT EXISTS client_id INTEGER REFERENCES mcp_clients(id) ON DELETE SET NULL`));
   await db.execute(sql.raw(`ALTER TABLE article_metadata ADD COLUMN IF NOT EXISTS is_deleted BOOLEAN NOT NULL DEFAULT false`));
+  // 动作时间戳是列表排序 / 覆盖索引的前提；旧库可能缺失，先幂等补齐。
+  await db.execute(sql.raw(`ALTER TABLE article_metadata ADD COLUMN IF NOT EXISTS favorited_at TIMESTAMP`));
+  await db.execute(sql.raw(`ALTER TABLE article_metadata ADD COLUMN IF NOT EXISTS archived_at TIMESTAMP`));
 
   await db.execute(sql`
     UPDATE article_metadata
