@@ -2,13 +2,29 @@ package com.idickies.storing.ui
 
 import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.unit.sp
+import androidx.compose.material.icons.outlined.BrightnessAuto
+import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -24,11 +40,12 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.AutoStories
-import androidx.compose.material.icons.outlined.Brightness4
 import androidx.compose.material.icons.outlined.BugReport
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.CleaningServices
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Contrast
 import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.ExpandLess
@@ -52,7 +69,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -69,6 +85,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -80,7 +97,15 @@ import com.idickies.storing.offline.AUTOMATIC_CACHE_MAX_AGE_DAYS
 import com.idickies.storing.offline.AUTOMATIC_CACHE_MAX_BYTES
 import com.idickies.storing.offline.AUTOMATIC_IMAGE_MAX_BYTES
 import com.idickies.storing.offline.AUTOMATIC_IMAGE_MAX_COUNT
+import com.idickies.storing.R
+import com.idickies.storing.ui.components.QiankunjieSwitch
+import com.idickies.storing.ui.theme.AppThemeStyle
+import com.idickies.storing.ui.theme.QiankunjieTheme
+import com.idickies.storing.ui.theme.QiankunjieRadius
 import com.idickies.storing.ui.theme.ThemeMode
+import com.idickies.storing.ui.theme.UiScalePreset
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
 import com.idickies.storing.update.GitHubTokenRules
 import com.idickies.storing.update.GitHubTokenUiState
 import com.idickies.storing.update.UpdateSource
@@ -106,6 +131,16 @@ fun QiankunjieSettingsScreen(
   checkingUpdate: Boolean,
   themeMode: ThemeMode,
   onThemeModeChange: (ThemeMode) -> Unit,
+  themeStyle: AppThemeStyle = AppThemeStyle.ClassicJade,
+  onThemeStyleChange: (AppThemeStyle) -> Unit = {},
+  uiScale: UiScalePreset = UiScalePreset.Standard,
+  onUiScaleChange: (UiScalePreset) -> Unit = {},
+  showReaderProgress: Boolean = true,
+  onShowReaderProgressChange: (Boolean) -> Unit = {},
+  presentationMode: com.idickies.storing.library.ArticleListPresentationMode =
+    com.idickies.storing.library.ArticleListPresentationMode.CompactList,
+  onPresentationModeChange: (com.idickies.storing.library.ArticleListPresentationMode) -> Unit = {},
+  readingJournal: ReadingJournalSnapshot = ReadingJournalSnapshot(),
   onCheckUpdate: () -> Unit,
   updateSource: UpdateSource = UpdateSource.Official,
   onUpdateSourceChange: (UpdateSource) -> Unit = {},
@@ -162,17 +197,41 @@ fun QiankunjieSettingsScreen(
     }
   }
 
+  val pagePalette = QiankunjieTheme.palette
   Scaffold(
+    containerColor = pagePalette.listBackground,
     topBar = {
-      TopAppBar(
-        colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        title = { Text("设置与更新") },
-        navigationIcon = {
-          IconButton(onClick = onBack) {
-            Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "返回资料库")
+      val palette = pagePalette
+      Surface(color = palette.listBackground) {
+        Column(modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars)) {
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .height(46.dp)
+              .padding(start = 4.dp, end = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+          ) {
+            IconButton(onClick = onBack, modifier = Modifier.size(32.dp)) {
+              Icon(
+                Icons.AutoMirrored.Outlined.ArrowBack,
+                contentDescription = "返回资料库",
+                tint = palette.inkSecondary,
+                modifier = Modifier.size(18.dp),
+              )
+            }
+            Text(
+              "设置",
+              fontSize = 15.sp,
+              fontWeight = FontWeight.SemiBold,
+              color = palette.inkPrimary,
+              modifier = Modifier.weight(1f),
+            )
+            Text("v${BuildConfig.VERSION_NAME}", fontSize = 10.5.sp, color = palette.inkMuted)
           }
-        },
-      )
+          androidx.compose.material3.HorizontalDivider(color = palette.hairline, thickness = 0.8.dp)
+        }
+      }
     },
   ) { padding ->
     LazyColumn(
@@ -181,7 +240,85 @@ fun QiankunjieSettingsScreen(
       contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
       verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-      item { SettingsHeaderCard() }
+      item { ReadingJournalCard(readingJournal) }
+      item {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          SettingsSectionLabel("产品风格（两套均支持深 / 浅色）")
+          Row(horizontalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.fillMaxWidth()) {
+            AppThemeStyle.entries.forEach { style ->
+              ThemeStylePreviewCard(
+                style = style,
+                selected = style == themeStyle,
+                modifier = Modifier.weight(1f),
+                onClick = { onThemeStyleChange(style) },
+              )
+            }
+          }
+        }
+      }
+      item {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          SettingsSectionLabel("明暗模式")
+          Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.fillMaxWidth()) {
+            ThemeMode.entries.forEach { option ->
+              ThemeModeMiniCard(
+                mode = option,
+                selected = option == themeMode,
+                modifier = Modifier.weight(1f),
+                onClick = { onThemeModeChange(option) },
+              )
+            }
+          }
+        }
+      }
+      item {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        SettingsSectionLabel("排版与移动端偏好")
+        Surface(
+          modifier = Modifier.fillMaxWidth(),
+          color = QiankunjieTheme.palette.elevatedSurface,
+          shape = MaterialTheme.shapes.medium,
+          border = androidx.compose.foundation.BorderStroke(1.dp, QiankunjieTheme.palette.hairline),
+        ) {
+          Column {
+            SettingsSegmentedRow(
+              title = "界面字号标尺",
+              subtitle = "同步调整阅读正文与列表密度",
+              options = UiScalePreset.entries.map { it.label },
+              selectedIndex = UiScalePreset.entries.indexOf(uiScale),
+              onSelect = { index -> onUiScaleChange(UiScalePreset.entries[index]) },
+            )
+            SettingsRowDivider()
+            SettingsSegmentedRow(
+              title = "列表默认布局",
+              subtitle = "紧凑列表 / 2.35:1 封面卡片",
+              options = listOf("紧凑", "卡片"),
+              selectedIndex = if (presentationMode == com.idickies.storing.library.ArticleListPresentationMode.Card) 1 else 0,
+              onSelect = { index ->
+                onPresentationModeChange(
+                  if (index == 1) com.idickies.storing.library.ArticleListPresentationMode.Card
+                  else com.idickies.storing.library.ArticleListPresentationMode.CompactList,
+                )
+              },
+            )
+            SettingsRowDivider()
+            SettingsCompactToggleRow(
+              title = "阅读器顶部进度条",
+              subtitle = "阅读顶栏下方 2dp 金青渐进线",
+              checked = showReaderProgress,
+              onCheckedChange = onShowReaderProgressChange,
+            )
+            SettingsRowDivider()
+            SettingsCompactToggleRow(
+              title = "列表悬浮采集按钮",
+              subtitle = "资料库右下角快速采集入口",
+              checked = floatingCollectEnabled,
+              onCheckedChange = onFloatingCollectEnabledChange,
+            )
+          }
+        }
+        }
+      }
       if (showStarPrompt) {
         item {
           Surface(
@@ -248,46 +385,6 @@ fun QiankunjieSettingsScreen(
           ReaderCachePolicyCard(
             state = readerCacheState,
             onClear = { confirmClearCache = true },
-          )
-        }
-      }
-
-      item {
-        SettingsDisclosureSection(
-          icon = Icons.Outlined.Brightness4,
-          title = "外观与交互",
-          summary = "${themeMode.label} · 快捷采集${if (floatingCollectEnabled) "开启" else "关闭"}",
-          expanded = SettingsSection.Appearance in expandedSections,
-          onToggle = { toggleSection(SettingsSection.Appearance) },
-        ) {
-          Surface(
-            modifier = Modifier.fillMaxWidth(),
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            shape = MaterialTheme.shapes.medium,
-          ) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-              FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                ThemeMode.entries.forEach { option ->
-                  FilterChip(
-                    selected = option == themeMode,
-                    onClick = { onThemeModeChange(option) },
-                    label = { Text(option.label) },
-                    leadingIcon = if (option == themeMode) {
-                      { Icon(Icons.Outlined.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                    } else {
-                      null
-                    },
-                  )
-                }
-              }
-            }
-          }
-          SettingsToggleRow(
-            icon = Icons.Outlined.Add,
-            title = "右下角采集按钮",
-            detail = "在资料库显示快速采集入口",
-            checked = floatingCollectEnabled,
-            onCheckedChange = onFloatingCollectEnabledChange,
           )
         }
       }
@@ -400,6 +497,36 @@ fun QiankunjieSettingsScreen(
           expanded = SettingsSection.About in expandedSections,
           onToggle = { toggleSection(SettingsSection.About) },
         ) {
+          Surface(
+            modifier = Modifier.fillMaxWidth(),
+            color = MaterialTheme.colorScheme.surfaceVariant,
+            shape = MaterialTheme.shapes.medium,
+          ) {
+            Row(
+              modifier = Modifier.padding(14.dp),
+              horizontalArrangement = Arrangement.spacedBy(12.dp),
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Image(
+                painter = painterResource(R.drawable.brand_logo),
+                contentDescription = "乾坤戒产品标志",
+                modifier = Modifier.size(40.dp),
+              )
+              Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("乾坤戒 · 秘境手札", style = MaterialTheme.typography.titleSmall)
+                Text(
+                  "纳须弥于芥子，藏万卷于一戒",
+                  style = MaterialTheme.typography.labelMedium,
+                  color = QiankunjieTheme.palette.inkMuted,
+                )
+                Text(
+                  "Storing v${BuildConfig.VERSION_NAME}",
+                  style = MaterialTheme.typography.labelMedium,
+                  color = QiankunjieTheme.palette.accentText,
+                )
+              }
+            }
+          }
           SettingsRow(
             icon = Icons.Outlined.BugReport,
             title = "导出诊断信息",
@@ -469,31 +596,6 @@ fun QiankunjieSettingsScreen(
 }
 
 @Composable
-private fun SettingsHeaderCard() {
-  Surface(
-    modifier = Modifier.fillMaxWidth(),
-    shape = MaterialTheme.shapes.large,
-    color = MaterialTheme.colorScheme.surface,
-  ) {
-    Row(
-      modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-      horizontalArrangement = Arrangement.spacedBy(12.dp),
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text("乾坤戒", style = MaterialTheme.typography.titleLarge)
-        Text("设置与更新", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      }
-      Text(
-        "v${BuildConfig.VERSION_NAME}",
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.primary,
-      )
-    }
-  }
-}
-
-@Composable
 private fun SettingsDisclosureSection(
   icon: ImageVector,
   title: String,
@@ -502,10 +604,12 @@ private fun SettingsDisclosureSection(
   onToggle: () -> Unit,
   content: @Composable () -> Unit,
 ) {
+  val palette = QiankunjieTheme.palette
   Surface(
     modifier = Modifier.fillMaxWidth(),
-    shape = MaterialTheme.shapes.large,
-    color = MaterialTheme.colorScheme.surface,
+    shape = RoundedCornerShape(QiankunjieRadius.Card),
+    color = palette.elevatedSurface,
+    border = androidx.compose.foundation.BorderStroke(1.dp, palette.hairline),
   ) {
     Column {
       Row(
@@ -731,7 +835,309 @@ private fun SettingsToggleRow(
         Text(title, style = MaterialTheme.typography.titleSmall)
         Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
-      Switch(checked = checked, onCheckedChange = onCheckedChange)
+      QiankunjieSwitch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+  }
+}
+
+@Composable
+private fun ReadingJournalCard(snapshot: ReadingJournalSnapshot) {
+  val palette = QiankunjieTheme.palette
+  Surface(
+    modifier = Modifier.fillMaxWidth(),
+    shape = MaterialTheme.shapes.large,
+    color = palette.elevatedSurface,
+    border = androidx.compose.foundation.BorderStroke(1.dp, palette.hairline),
+  ) {
+    Row(
+      modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+      horizontalArrangement = Arrangement.spacedBy(14.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Box(modifier = Modifier.size(46.dp), contentAlignment = Alignment.Center) {
+        androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
+          val stroke = 3.dp.toPx()
+          drawCircle(color = palette.hairline, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke))
+          drawArc(
+            color = palette.accentGold,
+            startAngle = -90f,
+            sweepAngle = 300f,
+            useCenter = false,
+            style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round),
+          )
+          drawArc(
+            color = palette.accentJade,
+            startAngle = 210f,
+            sweepAngle = 120f,
+            useCenter = false,
+            style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round),
+          )
+        }
+        Icon(Icons.Outlined.AutoStories, contentDescription = null, tint = palette.accentText, modifier = Modifier.size(18.dp))
+      }
+      Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text("纳须弥 · 今日阅历", style = MaterialTheme.typography.titleSmall, color = palette.inkPrimary)
+        Text(
+          "今日已阅 ${snapshot.todayCount} 篇 · 连续 ${snapshot.streakDays} 天",
+          style = MaterialTheme.typography.bodyMedium,
+          color = palette.inkSecondary,
+        )
+        Text(
+          "只在本机统计当天打开过的文章，不上传阅读行为。",
+          style = MaterialTheme.typography.labelMedium,
+          color = palette.inkMuted,
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun SettingsSectionLabel(text: String) {
+  Text(
+    text,
+    fontSize = 11.5.sp,
+    fontWeight = FontWeight.SemiBold,
+    color = QiankunjieTheme.palette.inkMuted,
+    modifier = Modifier.padding(start = 2.dp),
+  )
+}
+
+@Composable
+private fun SettingsRowDivider() {
+  androidx.compose.material3.HorizontalDivider(
+    color = QiankunjieTheme.palette.hairline,
+    thickness = 0.8.dp,
+  )
+}
+
+@Composable
+private fun SettingsSegmentedRow(
+  title: String,
+  subtitle: String,
+  options: List<String>,
+  selectedIndex: Int,
+  onSelect: (Int) -> Unit,
+) {
+  Row(
+    modifier = Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 10.dp),
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+      Text(title, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = QiankunjieTheme.palette.inkPrimary)
+      Text(subtitle, fontSize = 10.5.sp, color = QiankunjieTheme.palette.inkMuted)
+    }
+    MiniSeg(options = options, selectedIndex = selectedIndex, onSelect = onSelect)
+  }
+}
+
+@Composable
+private fun SettingsCompactToggleRow(
+  title: String,
+  subtitle: String,
+  checked: Boolean,
+  onCheckedChange: (Boolean) -> Unit,
+) {
+  Row(
+    modifier = Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 10.dp),
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+      Text(title, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = QiankunjieTheme.palette.inkPrimary)
+      Text(subtitle, fontSize = 10.5.sp, color = QiankunjieTheme.palette.inkMuted)
+    }
+    QiankunjieSwitch(checked = checked, onCheckedChange = onCheckedChange)
+  }
+}
+
+@Composable
+private fun MiniSeg(
+  options: List<String>,
+  selectedIndex: Int,
+  onSelect: (Int) -> Unit,
+) {
+  val palette = QiankunjieTheme.palette
+  Row(
+    modifier = Modifier
+      .clip(RoundedCornerShape(7.dp))
+      .background(palette.subtleFill)
+      .border(1.dp, palette.hairline, RoundedCornerShape(7.dp))
+      .padding(2.dp),
+    horizontalArrangement = Arrangement.spacedBy(2.dp),
+  ) {
+    options.forEachIndexed { index, label ->
+      val selected = index == selectedIndex
+      Box(
+        modifier = Modifier
+          .clip(RoundedCornerShape(5.dp))
+          .background(if (selected) palette.accentGold else Color.Transparent)
+          .clickable { onSelect(index) }
+          .padding(horizontal = 7.dp, vertical = 3.dp),
+      ) {
+        Text(
+          label,
+          fontSize = 10.5.sp,
+          fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+          color = if (selected) palette.onAccentGold else palette.inkMuted,
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun ThemeStylePreviewCard(
+  style: AppThemeStyle,
+  selected: Boolean,
+  modifier: Modifier = Modifier,
+  onClick: () -> Unit,
+) {
+  val palette = QiankunjieTheme.palette
+  val dark = com.idickies.storing.ui.theme.resolveQiankunjiePalette(style, isDark = true)
+  val light = com.idickies.storing.ui.theme.resolveQiankunjiePalette(style, isDark = false)
+  Box(modifier = modifier) {
+  Surface(
+    modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+    shape = RoundedCornerShape(12.dp),
+    color = palette.elevatedSurface,
+    border = androidx.compose.foundation.BorderStroke(
+      width = 1.5.dp,
+      color = if (selected) palette.accentGold else palette.hairline,
+    ),
+  ) {
+    Column(modifier = Modifier.padding(9.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .height(62.dp)
+          .clip(RoundedCornerShape(8.dp))
+          .border(1.dp, palette.hairline, RoundedCornerShape(8.dp)),
+      ) {
+        ThemeMiniHalf(dark, Modifier.weight(1f))
+        ThemeMiniHalf(light, Modifier.weight(1f))
+      }
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+          style.displayName,
+          fontSize = 12.sp,
+          fontWeight = FontWeight.Bold,
+          color = palette.inkPrimary,
+          maxLines = 1,
+          modifier = Modifier.weight(1f),
+        )
+        listOf(dark.canvasBackground, light.canvasBackground, dark.accentGold, dark.accentJade).forEach { color ->
+          Box(
+            modifier = Modifier
+              .size(7.dp)
+              .clip(CircleShape)
+              .background(color)
+              .border(0.5.dp, palette.hairlineStrong, CircleShape),
+          )
+        }
+      }
+      Text(
+        style.subtitle,
+        fontSize = 10.sp,
+        lineHeight = 13.sp,
+        color = palette.inkMuted,
+        maxLines = 2,
+      )
+    }
+  }
+  if (selected) {
+    Box(
+      modifier = Modifier
+        .align(Alignment.TopEnd)
+        .padding(7.dp)
+        .size(16.dp)
+        .clip(CircleShape)
+        .background(palette.accentGold)
+        .border(1.dp, palette.accentBorder, CircleShape),
+      contentAlignment = Alignment.Center,
+    ) {
+      Icon(Icons.Outlined.Check, contentDescription = "当前主题", tint = palette.onAccentGold, modifier = Modifier.size(10.dp))
+    }
+  }
+  }
+}
+
+@Composable
+private fun ThemeMiniHalf(palette: com.idickies.storing.ui.theme.QiankunjiePalette, modifier: Modifier = Modifier) {
+  Box(modifier = modifier.fillMaxSize().background(palette.listBackground).padding(5.dp)) {
+    Column(
+      modifier = Modifier.fillMaxSize(),
+      verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+      Box(
+        Modifier
+          .fillMaxWidth(0.86f)
+          .height(3.dp)
+          .clip(RoundedCornerShape(99.dp))
+          .background(palette.accentGold),
+      )
+      Box(
+        Modifier
+          .fillMaxWidth()
+          .weight(1f)
+          .clip(RoundedCornerShape(4.dp))
+          .background(palette.elevatedSurface)
+          .border(0.8.dp, palette.hairline, RoundedCornerShape(4.dp))
+          .padding(3.dp),
+      ) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+          Box(Modifier.fillMaxWidth(0.66f).height(3.dp).clip(RoundedCornerShape(99.dp)).background(palette.inkPrimary))
+          Box(Modifier.fillMaxWidth(0.84f).height(3.dp).clip(RoundedCornerShape(99.dp)).background(palette.inkMuted))
+        }
+      }
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        Box(Modifier.size(3.dp).background(palette.accentJade, CircleShape))
+        Box(Modifier.fillMaxWidth(0.45f).height(3.dp).clip(RoundedCornerShape(99.dp)).background(palette.accentJade))
+      }
+    }
+  }
+}
+
+@Composable
+private fun ThemeModeMiniCard(
+  mode: ThemeMode,
+  selected: Boolean,
+  modifier: Modifier = Modifier,
+  onClick: () -> Unit,
+) {
+  val palette = QiankunjieTheme.palette
+  val icon = when (mode) {
+    ThemeMode.System -> Icons.Outlined.Contrast
+    ThemeMode.Light -> Icons.Outlined.LightMode
+    ThemeMode.Dark -> Icons.Outlined.DarkMode
+  }
+  Surface(
+    modifier = modifier.clickable(onClick = onClick),
+    shape = RoundedCornerShape(QiankunjieRadius.Card),
+    color = if (selected) palette.accentSoftPill else palette.elevatedSurface,
+    border = androidx.compose.foundation.BorderStroke(
+      width = if (selected) 1.5.dp else 1.dp,
+      color = if (selected) palette.accentGold else palette.hairline,
+    ),
+  ) {
+    Column(
+      modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp).height(50.dp),
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.Center,
+    ) {
+      Icon(icon, contentDescription = null, tint = if (selected) palette.accentText else palette.inkMuted, modifier = Modifier.size(18.dp))
+      Text(
+        when (mode) {
+          ThemeMode.System -> "跟随系统"
+          ThemeMode.Light -> "始终浅色"
+          ThemeMode.Dark -> "始终深色"
+        },
+        fontSize = 11.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = if (selected) palette.accentText else palette.inkSecondary,
+        maxLines = 1,
+      )
     }
   }
 }

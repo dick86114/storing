@@ -213,6 +213,10 @@ data class ArticleCard(
   @SerialName("originalUrl") val originalUrl: String? = null,
   @SerialName("publicId") val publicId: String? = null,
   @SerialName("coverImage") val coverImage: String? = null,
+  @SerialName("createdAt") val createdAt: String? = null,
+  @SerialName("publishTime") val publishTime: String? = null,
+  @SerialName("readAt") val readAt: String? = null,
+  @SerialName("isUnread") val isUnread: Boolean? = null,
   @SerialName("aiSummary") val aiSummary: String? = null,
   @SerialName("aiCategory") val aiCategory: String? = null,
   @SerialName("aiTags") val aiTags: List<String> = emptyList(),
@@ -228,9 +232,12 @@ data class ArticleCard(
   @SerialName("isPublished") val isPublished: Boolean = false,
   @SerialName("deepAnalysis") val deepAnalysis: DeepAnalysisSummary? = null,
 ) {
-  val displayTitle: String get() = title?.trim().takeUnless { it.isNullOrEmpty() }
+  val displayTitle: String get() = decodeHtmlEntities(title).trim().takeUnless { it.isEmpty() }
     ?: source?.trim().takeUnless { it.isNullOrEmpty() }
     ?: "未命名文章"
+
+  /** 未读金点只在服务端明确给出未读状态时展示；列表左槽位始终保留。 */
+  val showsUnreadDot: Boolean get() = isUnread == true
 }
 
 @Serializable
@@ -289,7 +296,7 @@ data class ArticleDetail(
   @SerialName("contentHtml") val contentHtml: String? = null,
   @SerialName("contentMd") val contentMd: String? = null,
 ) {
-  val displayTitle: String get() = title?.trim().takeUnless { it.isNullOrEmpty() } ?: source.orEmpty().ifBlank { "未命名文章" }
+  val displayTitle: String get() = decodeHtmlEntities(title).trim().takeUnless { it.isEmpty() } ?: source.orEmpty().ifBlank { "未命名文章" }
 }
 
 @Serializable

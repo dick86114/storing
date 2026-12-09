@@ -5,10 +5,10 @@ import org.junit.Test
 
 class ReaderWebViewPolicyTest {
   @Test
-  fun `shared reader web view policy disables active and local access paths`() {
+  fun `shared reader web view policy enables only CSS hot update scripts while keeping local access disabled`() {
     assertEquals(
       ReaderWebViewPolicy(
-        javaScriptEnabled = false,
+        javaScriptEnabled = true,
         allowFileAccess = false,
         allowContentAccess = false,
         domStorageEnabled = false,

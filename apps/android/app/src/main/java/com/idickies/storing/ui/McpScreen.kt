@@ -45,7 +45,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
+import com.idickies.storing.ui.components.QiankunjieSwitch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -211,7 +211,7 @@ private fun McpClientCard(
           Text(client.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
           client.lastUsedAt?.let { Text("最近使用：$it", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } ?: Text("尚未使用", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Switch(checked = client.enabled, onCheckedChange = { onToggleEnabled() })
+        QiankunjieSwitch(checked = client.enabled, onCheckedChange = { onToggleEnabled() })
       }
 
       if (client.scopes.isNotEmpty()) {
@@ -230,7 +230,7 @@ private fun McpClientCard(
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(Icons.Outlined.Schedule, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Text("采集默认保存到收件箱", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-        Switch(checked = client.defaultSaveToInbox, onCheckedChange = { onToggleSaveToInbox() })
+        QiankunjieSwitch(checked = client.defaultSaveToInbox, onCheckedChange = { onToggleSaveToInbox() })
       }
 
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -289,7 +289,7 @@ private fun CreateClientDialog(
           }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          Switch(checked = saveToInbox, onCheckedChange = { saveToInbox = it }, enabled = !submitting)
+          QiankunjieSwitch(checked = saveToInbox, onCheckedChange = { saveToInbox = it }, enabled = !submitting)
           Text("采集默认保存到收件箱", style = MaterialTheme.typography.bodySmall)
         }
       }

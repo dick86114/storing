@@ -8,14 +8,16 @@ import org.junit.Test
 
 class ReaderDocumentHeaderTest {
   @Test
-  fun `reader header shows the archived article category`() {
+  fun `reader header shows the deduped author identity`() {
     val html = ReaderDocument.buildArticleHeader(
-      ArticleDetail(id = 1, title = "测试", category = ArticleCategory(id = 2, name = "技术")),
+      ArticleDetail(id = 1, title = "测试", author = "刘小排r", source = "少数派"),
       ReaderColorScheme.Light,
       isOfflineAvailable = false,
     )
 
-    assertTrue(html.contains("技术"))
+    assertTrue(html.contains("刘小排r"))
+    assertFalse(html.contains("少數派"))
+    assertFalse(html.contains("少数派"))
   }
 
   @Test
@@ -43,6 +45,23 @@ class ReaderDocumentHeaderTest {
 
     assertTrue(header.contains("""<img class="qj-cover" src="https://cdn.example.com/cover.jpg"""))
     assertTrue(header.indexOf("qj-cover") < header.indexOf("qj-title"))
+  }
+
+  @Test
+  fun `detail header appends the estimated reading time`() {
+    val html = ReaderDocument.buildArticleHeader(
+      article = ArticleDetail(
+        id = 5,
+        title = "长文",
+        author = "小刘排",
+        publishTime = "2026-12-03T07:33:00+08:00",
+        contentHtml = "<p>" + "阅".repeat(800) + "</p>",
+      ),
+      colorScheme = ReaderColorScheme.Light,
+      isOfflineAvailable = false,
+    )
+
+    assertTrue(html.contains("约 2 分钟"))
   }
 
   @Test

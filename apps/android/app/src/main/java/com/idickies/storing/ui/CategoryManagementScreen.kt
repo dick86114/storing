@@ -173,7 +173,7 @@ internal fun CategoryManagementContent(
         )
       }
       item {
-        Surface(color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.46f), shape = MaterialTheme.shapes.large) {
+        Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = MaterialTheme.shapes.large) {
           Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Text("分类只用于组织已归档文章", style = MaterialTheme.typography.titleSmall)
             Text("文章归档时即可选择分类；系统分类固定，用户分类可按拖拽手柄排序。", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
@@ -299,8 +299,8 @@ private fun CategoryListRow(
   }
   Card(
     modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
-    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (category.isActive) 0.72f else 0.46f)),
-    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.28f)),
+    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
   ) {
     Row(
       modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 11.dp),
@@ -566,7 +566,7 @@ private fun CategoryDeleteSheet(
           modifier = Modifier.fillMaxWidth().clickable(enabled = !saving) { targetId = target.id },
           shape = MaterialTheme.shapes.medium,
           color = if (targetId == target.id) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         ) { Text(target.name, modifier = Modifier.padding(12.dp)) }
       }
       if (targets.isEmpty()) Text("至少需要保留一个其他启用分类才能删除。", color = MaterialTheme.colorScheme.error)
@@ -599,7 +599,7 @@ private fun CategoryMergeSheet(
           modifier = Modifier.fillMaxWidth().clickable(enabled = !saving) { targetId = target.id },
           shape = MaterialTheme.shapes.medium,
           color = if (targetId == target.id) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         ) { Text(target.name, modifier = Modifier.padding(12.dp)) }
       }
       CategoryOperationError(error)

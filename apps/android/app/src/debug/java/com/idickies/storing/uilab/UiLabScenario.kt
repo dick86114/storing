@@ -9,6 +9,8 @@ enum class UiLabScenario(
   Search("search", "搜索"),
   Empty("empty", "空状态"),
   Reader("reader", "阅读器"),
+  DeepAnalysis("deep-analysis", "深度解析"),
+  Collect("collect", "快速采集"),
   Poster("poster", "分享海报"),
   Share("share", "分享采集"),
   Tasks("tasks", "采集任务"),

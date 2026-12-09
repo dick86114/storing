@@ -9,5 +9,9 @@ class ArticleVisualPaletteTest {
   fun `fallback visual palettes are deterministic but vary across article ids`() {
     assertEquals(ArticleVisualPalettes.forArticle(12), ArticleVisualPalettes.forArticle(12))
     assertNotEquals(ArticleVisualPalettes.forArticle(12), ArticleVisualPalettes.forArticle(13))
+    assertNotEquals(
+      ArticleVisualPalettes.forArticle(12, isDark = false),
+      ArticleVisualPalettes.forArticle(12, isDark = true),
+    )
   }
 }

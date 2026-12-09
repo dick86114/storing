@@ -131,7 +131,7 @@ internal fun CategoryQuickCreateFields(
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         style = MaterialTheme.typography.bodySmall,
       )
-      Surface(color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f), shape = MaterialTheme.shapes.medium) {
+      Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = MaterialTheme.shapes.medium) {
         Row(modifier = Modifier.padding(11.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
           Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(17.dp))
           Text(categoryRuleHelpText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -168,7 +168,7 @@ internal fun CategoryQuickCreateFields(
               },
               shape = CircleShape,
               color = parseSettingsCategoryColor(color),
-              border = if (draft.color == color) BorderStroke(2.dp, MaterialTheme.colorScheme.onSurface) else BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
+              border = if (draft.color == color) BorderStroke(2.dp, MaterialTheme.colorScheme.onSurface) else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             ) {}
           }
         }

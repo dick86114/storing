@@ -10,7 +10,7 @@ class LoginPresentationTest {
     assertEquals(56.dp, loginPresentation.brandMarkSize)
     assertEquals(56.dp, loginPresentation.inputHeight)
     assertEquals(52.dp, loginPresentation.submitHeight)
-    assertEquals(16.dp, loginPresentation.cardRadius)
+    assertEquals(12.dp, loginPresentation.cardRadius)
   }
 
   @Test

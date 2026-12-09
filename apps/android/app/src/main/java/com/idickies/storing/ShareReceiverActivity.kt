@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -18,6 +19,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -54,6 +56,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -62,12 +65,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.idickies.storing.collect.ShareCollectViewModel
 import com.idickies.storing.collect.SharedImportFile
 import com.idickies.storing.collect.SharedUrlExtractor
 import com.idickies.storing.ui.LoginScreen
+import com.idickies.storing.ui.theme.AppearancePreferences
 import com.idickies.storing.ui.theme.QiankunjieTheme
+import com.idickies.storing.ui.theme.ThemeMode
 import dagger.hilt.android.AndroidEntryPoint
 import java.io.File
 import kotlin.math.max
@@ -75,8 +81,11 @@ import kotlin.math.max
 /** A lightweight share target that returns to the source app immediately after queueing. */
 @AndroidEntryPoint
 class ShareReceiverActivity : ComponentActivity() {
+  @javax.inject.Inject lateinit var appearancePreferences: AppearancePreferences
+
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+    enableEdgeToEdge()
     var importFiles = readSharedFiles()
     val sharedText =
       if (importFiles.isEmpty()) {
@@ -89,7 +98,21 @@ class ShareReceiverActivity : ComponentActivity() {
       sharedTextAsImportFile(sharedText)?.let { importFiles = listOf(it) }
     }
     setContent {
-      QiankunjieTheme {
+      val themeMode by appearancePreferences.themeMode.collectAsState()
+      val themeStyle by appearancePreferences.themeStyle.collectAsState()
+      val uiScale by appearancePreferences.uiScale.collectAsState()
+      val systemDark = isSystemInDarkTheme()
+      val darkTheme = when (themeMode) {
+        ThemeMode.System -> systemDark
+        ThemeMode.Dark -> true
+        ThemeMode.Light -> false
+      }
+      SideEffect {
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        controller.isAppearanceLightStatusBars = !darkTheme
+        controller.isAppearanceLightNavigationBars = !darkTheme
+      }
+      QiankunjieTheme(themeStyle = themeStyle, darkTheme = darkTheme, uiScale = uiScale) {
         ShareReceiverScreen(sharedText = sharedText, importFiles = importFiles, onFinished = ::finish)
       }
     }
@@ -321,7 +344,7 @@ private fun ShareReceiverFileCard(file: SharedImportFile) {
       verticalAlignment = Alignment.CenterVertically,
     ) {
       Surface(
-        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+        color = MaterialTheme.colorScheme.primaryContainer,
         shape = CircleShape,
         modifier = Modifier.size(36.dp),
       ) {
@@ -414,7 +437,7 @@ private fun ShareReceiverUrlCard(url: String, selected: Boolean, onClick: () -> 
       verticalAlignment = Alignment.CenterVertically,
     ) {
       Surface(
-        color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surface,
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
         shape = CircleShape,
         modifier = Modifier.size(36.dp),
       ) {

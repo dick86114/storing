@@ -3,11 +3,15 @@ package com.idickies.storing.uilab
 import com.idickies.storing.ui.theme.isQiankunjieDarkTheme
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -30,6 +34,7 @@ import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.IosShare
@@ -39,6 +44,8 @@ import androidx.compose.material.icons.outlined.Replay
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.automirrored.outlined.Sort
+import androidx.compose.material.icons.automirrored.outlined.ViewList
+import androidx.compose.material.icons.outlined.ViewAgenda
 import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
@@ -48,6 +55,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -72,6 +80,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.idickies.storing.ui.components.ActiveCollectJobsCard
@@ -116,11 +125,12 @@ import com.idickies.storing.ui.components.CompactBottomBarItem
 internal fun UiLabScreen(
   initialScenario: UiLabScenario,
   onClose: () -> Unit,
+  captureMode: Boolean = false,
 ) {
   var scenarioRoute by rememberSaveable { mutableStateOf(initialScenario.route) }
   var previewMoreExpanded by rememberSaveable { mutableStateOf(false) }
   var previewThemeMode by rememberSaveable { mutableStateOf(ThemeMode.System) }
-  var previewPresentationMode by remember { mutableStateOf(ArticleListPresentationMode.Grid) }
+  var previewPresentationMode by remember { mutableStateOf(ArticleListPresentationMode.CompactList) }
   val scenario = UiLabScenario.fromRoute(scenarioRoute)
   if (scenario == UiLabScenario.Search) {
     LibrarySearchScreen(
@@ -131,6 +141,75 @@ internal fun UiLabScreen(
       onOpen = {},
       onLongPress = {},
     )
+    return
+  }
+  if (scenario == UiLabScenario.DeepAnalysis) {
+    Scaffold(
+      containerColor = MaterialTheme.colorScheme.background,
+      topBar = {
+        com.idickies.storing.ui.QiankunjieReaderTopBar(
+          crumb = "收件箱 / ${UiLabFixtures.deepAnalysisArticle.displayTitle}",
+          articleActive = false,
+          analysisActive = true,
+          onBack = { scenarioRoute = UiLabScenario.Library.route },
+          onOpenOriginal = {},
+          onOpenAnalysis = {},
+        )
+      },
+      bottomBar = {
+        ReaderActionBar(
+          source = UiLabFixtures.deepAnalysisArticle.source,
+          originalUrl = UiLabFixtures.deepAnalysisArticle.originalUrl,
+          isFavorited = false,
+          isArchived = false,
+          deepAnalysisStatus = "succeeded",
+          analysisActive = true,
+          shareEnabled = true,
+          onOpenOriginal = {},
+          onFavorite = {},
+          onArchive = {},
+          onShare = {},
+          onDeepAnalysis = {},
+        )
+      },
+    ) { padding ->
+      Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+        val progressPalette = com.idickies.storing.ui.theme.QiankunjieTheme.palette
+        Box(modifier = Modifier.fillMaxWidth().height(2.dp).background(progressPalette.hairline)) {
+          Box(
+            modifier = Modifier
+              .fillMaxWidth(0.42f)
+              .height(2.dp)
+              .background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(progressPalette.accentGold, progressPalette.accentJade))),
+          )
+        }
+        Box(modifier = Modifier.weight(1f)) {
+        com.idickies.storing.ui.DeepAnalysisReportContent(
+          article = com.idickies.storing.ui.DeepAnalysisArticleContext(
+            title = UiLabFixtures.deepAnalysisArticle.title ?: "",
+            source = UiLabFixtures.deepAnalysisArticle.source,
+            author = UiLabFixtures.deepAnalysisArticle.author,
+            publishTime = UiLabFixtures.deepAnalysisArticle.publishTime,
+            coverImage = null,
+          ),
+          report = UiLabFixtures.deepAnalysisReport,
+          record = UiLabFixtures.deepAnalysisRecord,
+          statusText = "已有报告",
+          offline = false,
+          loading = false,
+          errorMessage = null,
+          deleting = false,
+          onDismiss = { scenarioRoute = UiLabScenario.Library.route },
+          onGenerate = {},
+          onRetry = {},
+          onReload = {},
+          onDelete = {},
+          standalone = false,
+          contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 24.dp),
+        )
+        }
+      }
+    }
     return
   }
   if (scenario == UiLabScenario.Poster) {
@@ -203,48 +282,46 @@ internal fun UiLabScreen(
     )
     return
   }
+  if (captureMode) {
+    when (scenario) {
+      UiLabScenario.Library -> Box(modifier = Modifier.fillMaxSize()) {
+        UiLabLibrary(previewPresentationMode, onPresentationModeChange = { previewPresentationMode = it })
+        Box(modifier = Modifier.align(Alignment.BottomCenter)) { UiLabLibraryDock() }
+      }
+      UiLabScenario.Reader -> UiLabReader()
+      UiLabScenario.Settings -> UiLabSettings()
+      UiLabScenario.Collect -> UiLabCollect()
+      UiLabScenario.Login -> LoginScreen(submitting = false, errorMessage = null, onLogin = {})
+      UiLabScenario.Empty -> UiLabEmptyLibrary()
+      UiLabScenario.Tasks -> UiLabTasks()
+      UiLabScenario.Share -> UiLabShare()
+      else -> UiLabLibrary(previewPresentationMode, onPresentationModeChange = { previewPresentationMode = it })
+    }
+    return
+  }
   val isDarkAppearance = isQiankunjieDarkTheme()
   Scaffold(
     modifier = Modifier.background(liquidGlassBackdropBrush()),
     containerColor = Color.Transparent,
     contentColor = MaterialTheme.colorScheme.onBackground,
-    floatingActionButton = {
-      if (scenario == UiLabScenario.Library) {
-        if (isDarkAppearance) {
-          FloatingActionButton(
-            onClick = {},
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
-            shape = CircleShape,
-          ) { Icon(Icons.Outlined.Add, contentDescription = "采集", modifier = Modifier.size(32.dp)) }
-        } else {
-          Box(
-            modifier = Modifier
-              .size(62.dp)
-              .liquidGlass(CircleShape, LiquidGlassRole.Accent, MaterialTheme.colorScheme.primary),
-            contentAlignment = Alignment.Center,
-          ) {
-            IconButton(onClick = {}, modifier = Modifier.fillMaxSize()) {
-              Icon(Icons.Outlined.Add, contentDescription = "采集", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(32.dp))
-            }
-          }
-        }
-      }
-    },
     bottomBar = {
       if (scenario == UiLabScenario.Library) {
-        QiankunjieCompactBottomBar {
-          CompactBottomBarItem(label = "收件箱", icon = Icons.Outlined.Inbox, selected = true, badgeCount = 2, onClick = {})
-          CompactBottomBarItem(label = "收藏", icon = Icons.Outlined.FavoriteBorder, selected = false, onClick = {})
-          CompactBottomBarItem(label = "归档", icon = Icons.Outlined.Archive, selected = false, onClick = {})
-          CompactBottomBarItem(label = "发布", icon = Icons.Outlined.Public, selected = false, onClick = {})
-        }
+        UiLabLibraryDock()
       }
     },
     topBar = {
       TopAppBar(
         colors = TopAppBarDefaults.topAppBarColors(containerColor = liquidGlassSurfaceColor()),
-        title = { Text("乾坤戒 UI Lab") },
+        title = {
+          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            androidx.compose.foundation.Image(
+              painter = androidx.compose.ui.res.painterResource(com.idickies.storing.R.drawable.brand_logo),
+              contentDescription = "乾坤戒品牌标志",
+              modifier = Modifier.size(24.dp),
+            )
+            Text("乾坤戒 UI Lab")
+          }
+        },
         navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.Outlined.Close, contentDescription = "关闭 UI Lab") } },
         actions = {
           if (scenario == UiLabScenario.Library) {
@@ -292,6 +369,8 @@ internal fun UiLabScreen(
         UiLabScenario.Search -> Unit
         UiLabScenario.Empty -> UiLabEmptyLibrary()
         UiLabScenario.Reader -> UiLabReader()
+        UiLabScenario.DeepAnalysis -> Unit
+        UiLabScenario.Collect -> UiLabCollect()
         UiLabScenario.Poster -> Unit
         UiLabScenario.Share -> UiLabShare()
         UiLabScenario.Tasks -> UiLabTasks()
@@ -306,148 +385,109 @@ internal fun UiLabScreen(
 }
 
 @Composable
+private fun UiLabLibraryDock() {
+  val palette = com.idickies.storing.ui.theme.QiankunjieTheme.palette
+  QiankunjieCompactBottomBar(
+    trailing = {
+      Box(
+        modifier = Modifier
+          .size(48.dp)
+          .clip(RoundedCornerShape(18.dp))
+          .background(palette.accentGold)
+          .border(1.dp, palette.accentBorder, RoundedCornerShape(18.dp)),
+        contentAlignment = Alignment.Center,
+      ) {
+        IconButton(onClick = {}) {
+          Icon(Icons.Outlined.Add, contentDescription = "采集", tint = palette.onAccentGold, modifier = Modifier.size(22.dp))
+        }
+      }
+    },
+  ) {
+    CompactBottomBarItem(label = "收件箱", icon = Icons.Outlined.Inbox, selected = true, badgeCount = 2, modifier = androidx.compose.ui.Modifier.weight(1f), onClick = {})
+    CompactBottomBarItem(label = "收藏", icon = Icons.Outlined.StarBorder, selected = false, modifier = androidx.compose.ui.Modifier.weight(1f), onClick = {})
+    CompactBottomBarItem(label = "归档", icon = Icons.Outlined.Archive, selected = false, modifier = androidx.compose.ui.Modifier.weight(1f), onClick = {})
+    CompactBottomBarItem(label = "发布", icon = Icons.Outlined.Public, selected = false, modifier = androidx.compose.ui.Modifier.weight(1f), onClick = {})
+  }
+}
+
+@Composable
 private fun UiLabLibrary(
   presentationMode: ArticleListPresentationMode,
   onPresentationModeChange: (ArticleListPresentationMode) -> Unit,
 ) {
-  val isDarkAppearance = isQiankunjieDarkTheme()
-  var selectedCategory by remember { mutableStateOf("全部") }
-  var batchMode by remember { mutableStateOf(false) }
-  var sortExpanded by remember { mutableStateOf(false) }
-  var selectedSort by remember { mutableStateOf(LibrarySort.Collected) }
-  var sortOrder by remember { mutableStateOf("desc") }
-  var sourceExpanded by remember { mutableStateOf(false) }
-  var selectedSource by remember { mutableStateOf(ArchiveSourceFilter.All) }
-  val sourceOptions = listOf(ArchiveSourceFilter.All, ArchiveSourceFilter.source("少数派"), ArchiveSourceFilter.source("微信公众号"))
-  val sourceCounts = mapOf("少数派" to 8, "微信公众号" to 12)
-  LazyColumn(
-    modifier = Modifier.fillMaxSize(),
-    contentPadding = PaddingValues(16.dp),
-    verticalArrangement = Arrangement.spacedBy(12.dp),
-  ) {
-    item {
-      Row(
-        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-      ) {
-        listOf("全部", "待整理", "NAS", "Docker", "编程开发").forEach { category ->
-          AssistChip(
-            onClick = { selectedCategory = category },
-            label = { Text(category) },
-            colors = AssistChipDefaults.assistChipColors(
-              containerColor = if (selectedCategory == category) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-            ),
-          )
-        }
-        TextButton(onClick = {}) { Text("管理") }
-      }
-    }
-    item {
-      Row(
-        modifier = Modifier.fillMaxWidth().height(libraryArchiveControlMetrics.toolbarHeight),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        TextButton(onClick = { batchMode = !batchMode }) {
-          Icon(Icons.Outlined.TaskAlt, contentDescription = null, modifier = Modifier.size(16.dp))
-          Text(if (batchMode) "已选 0" else "批量整理", modifier = Modifier.padding(start = 4.dp))
-        }
-        if (!batchMode) Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box {
-          AssistChip(
-            onClick = { sortExpanded = true },
-            modifier = Modifier.height(libraryControlMetrics.triggerHeight),
-            colors = if (isDarkAppearance) {
-              AssistChipDefaults.assistChipColors()
-            } else {
-              AssistChipDefaults.assistChipColors(
-                containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.62f),
-                labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                leadingIconContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-              )
-            },
-            border = if (isDarkAppearance) {
-              AssistChipDefaults.assistChipBorder(enabled = true)
-            } else {
-              AssistChipDefaults.assistChipBorder(
-                enabled = true,
-                borderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.74f),
-                borderWidth = 0.8.dp,
-              )
-            },
-            label = { Text("排序") },
-            leadingIcon = { Icon(Icons.AutoMirrored.Outlined.Sort, contentDescription = null, modifier = Modifier.size(18.dp)) },
-          )
-          LibrarySortMenu(
-            expanded = sortExpanded,
-            onDismissRequest = { sortExpanded = false },
-            view = LibraryView.Inbox,
-            selectedSort = selectedSort,
-            sortOrder = sortOrder,
-            onSelectSort = { selectedSort = it },
-            onSelectSortOrder = { sortOrder = it },
-            onReset = { selectedSort = LibrarySort.Collected; sortOrder = "desc" },
-          )
-        }
-        Box {
-          AssistChip(
-            onClick = { sourceExpanded = true },
-            modifier = Modifier.height(libraryControlMetrics.triggerHeight),
-            colors = if (isDarkAppearance) {
-              AssistChipDefaults.assistChipColors()
-            } else {
-              AssistChipDefaults.assistChipColors(
-                containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.62f),
-                labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                leadingIconContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-              )
-            },
-            border = if (isDarkAppearance) {
-              AssistChipDefaults.assistChipBorder(enabled = true)
-            } else {
-              AssistChipDefaults.assistChipBorder(
-                enabled = true,
-                borderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.74f),
-                borderWidth = 0.8.dp,
-              )
-            },
-            label = { Text("来源") },
-            leadingIcon = { Icon(Icons.Outlined.FilterList, contentDescription = null, modifier = Modifier.size(18.dp)) },
-          )
-          LibrarySourceMenu(
-            expanded = sourceExpanded,
-            onDismissRequest = { sourceExpanded = false },
-            options = sourceOptions,
-            selected = selectedSource,
-            sourceCounts = sourceCounts,
-            onSelect = { selectedSource = it },
-          )
-        }
-        AssistChip(
-          onClick = {},
-          modifier = Modifier.height(libraryControlMetrics.triggerHeight),
-          label = { Text("标签") },
-          leadingIcon = { Icon(Icons.AutoMirrored.Outlined.Label, contentDescription = null, modifier = Modifier.size(18.dp)) },
+  val palette = com.idickies.storing.ui.theme.QiankunjieTheme.palette
+  Column(modifier = Modifier.fillMaxSize().background(palette.listBackground)) {
+    // V1 资料库顶栏：原版 Logo + 视图名 + 篇数 + 布局/搜索/金色采集
+    Column(modifier = Modifier.fillMaxWidth().background(palette.canvasBackground).windowInsetsPadding(WindowInsets.statusBars)) {
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .height(46.dp)
+        .padding(horizontal = 14.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+      androidx.compose.foundation.Image(
+        painter = androidx.compose.ui.res.painterResource(com.idickies.storing.R.drawable.brand_logo),
+        contentDescription = "乾坤戒品牌标志",
+        modifier = Modifier.size(24.dp),
+      )
+      Text("收件箱", style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+      Text("318 篇", fontSize = 11.5.sp, color = palette.inkMuted)
+      androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+      IconButton(onClick = {
+        onPresentationModeChange(
+          if (presentationMode == ArticleListPresentationMode.CompactList) ArticleListPresentationMode.Card
+          else ArticleListPresentationMode.CompactList,
         )
+      }, modifier = Modifier.size(30.dp)) {
+        Icon(
+          if (presentationMode == ArticleListPresentationMode.Card) Icons.Outlined.ViewAgenda else Icons.AutoMirrored.Outlined.ViewList,
+          contentDescription = "切换布局",
+          tint = palette.inkSecondary,
+          modifier = Modifier.size(18.dp),
+        )
+      }
+      IconButton(onClick = {}, modifier = Modifier.size(30.dp)) {
+        Icon(Icons.Outlined.Search, contentDescription = "搜索", tint = palette.inkSecondary, modifier = Modifier.size(18.dp))
+      }
+      Box(
+        modifier = Modifier
+          .size(30.dp)
+          .clip(RoundedCornerShape(8.dp))
+          .background(palette.accentSoftPill)
+          .border(1.dp, palette.accentBorder, RoundedCornerShape(8.dp)),
+        contentAlignment = Alignment.Center,
+      ) {
+        Icon(Icons.Outlined.Add, contentDescription = "快速采集", tint = palette.accentText, modifier = Modifier.size(17.dp))
+      }
+      IconButton(onClick = {}, modifier = Modifier.size(30.dp)) {
+        Icon(Icons.Outlined.MoreVert, contentDescription = "更多与设置", tint = palette.inkSecondary, modifier = Modifier.size(18.dp))
+      }
+    }
+    androidx.compose.material3.HorizontalDivider(color = palette.hairline, thickness = 0.8.dp)
+    }
+    LazyColumn(
+      modifier = Modifier.fillMaxSize(),
+      contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 92.dp),
+      verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+      if (presentationMode == ArticleListPresentationMode.CompactList) {
+        items(UiLabFixtures.library) { article ->
+          QiankunjieCompactArticleRow(
+            article = article,
+            onOpen = {},
+            highlighted = article.id == UiLabFixtures.library.first().id,
+          )
         }
-      }
-    }
-    item {
-      Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Text("归档资料库", style = MaterialTheme.typography.headlineSmall)
-        Text("分类、批量整理和筛选集中在两行内。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      }
-    }
-    items(UiLabFixtures.library.take(1)) { article -> QiankunjieArticleCard(article = article, onOpen = {}) }
-    item {
-      Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("双列视图", style = MaterialTheme.typography.titleMedium)
-        Text("两列封面卡片，便于快速浏览更多文章。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      }
-    }
-    items((UiLabFixtures.library + UiLabFixtures.library.take(1)).chunked(2)) { row ->
-      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        row.forEach { article -> QiankunjieGridArticleCard(article = article, onOpen = {}, modifier = Modifier.weight(1f)) }
+      } else {
+        items(UiLabFixtures.library) { article ->
+          QiankunjieArticleCard(
+            article = article,
+            onOpen = {},
+            highlighted = article.id == UiLabFixtures.library.first().id,
+          )
+        }
       }
     }
   }
@@ -456,21 +496,22 @@ private fun UiLabLibrary(
 @Composable
 private fun UiLabReader() {
   val readerColorScheme = if (isQiankunjieDarkTheme()) com.idickies.storing.reader.ReaderColorScheme.Dark else com.idickies.storing.reader.ReaderColorScheme.Light
+  val readerContext = androidx.compose.ui.platform.LocalContext.current
+  val coverDataUri = remember {
+    val bytes = readerContext.resources.openRawResource(com.idickies.storing.R.drawable.ui_lab_cover_orca).use { it.readBytes() }
+    "data:image/png;base64," + android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+  }
+  val readerThemeStyle = com.idickies.storing.ui.theme.QiankunjieTheme.palette.style
   Scaffold(
     topBar = {
-      Surface(color = MaterialTheme.colorScheme.surfaceVariant) {
-        Row(
-          modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 12.dp),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Column {
-            Text("真实 WebView 阅读器", style = MaterialTheme.typography.titleSmall)
-            Text("固定长文 · 图片 · 表格 · 外链约束", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-          }
-          Icon(Icons.Outlined.AutoStories, contentDescription = "真实 WebView 夹具", tint = MaterialTheme.colorScheme.primary)
-        }
-      }
+      com.idickies.storing.ui.QiankunjieReaderTopBar(
+        crumb = "收件箱 / ${UiLabFixtures.readerTitle}",
+        articleActive = true,
+        analysisActive = false,
+        onBack = {},
+        onOpenOriginal = {},
+        onOpenAnalysis = {},
+      )
     },
     bottomBar = {
       ReaderActionBar(
@@ -486,24 +527,129 @@ private fun UiLabReader() {
       )
     },
   ) { padding ->
+    Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+      val palette = com.idickies.storing.ui.theme.QiankunjieTheme.palette
+      Box(modifier = Modifier.fillMaxWidth().height(2.dp).background(palette.hairline)) {
+        Box(
+          modifier = Modifier
+            .fillMaxWidth(0.42f)
+            .height(2.dp)
+            .background(Brush.horizontalGradient(listOf(palette.accentGold, palette.accentJade))),
+        )
+      }
     AndroidView(
       factory = { context ->
         android.webkit.WebView(context).apply {
           ReaderWebView.configure(this, onOpenExternalUrl = {})
-          ReaderWebView.loadCapturedHtml(this, UiLabReaderFixture.capturedHtml, readerColorScheme)
+          val heroImage = coverDataUri
+          val headerHtml = com.idickies.storing.reader.ReaderDocument.buildArticleHeader(
+            article = com.idickies.storing.library.ArticleDetail(
+              id = 9001,
+              title = UiLabFixtures.readerTitle,
+              source = "微信公众号",
+              author = "刘小排r",
+              publishTime = "2026-12-03T07:33:00+08:00",
+              coverImage = heroImage,
+              contentHtml = UiLabReaderFixture.capturedHtml,
+              aiSummary = UiLabFixtures.readerSummary,
+              aiStatus = "succeeded",
+              aiTags = listOf("阅读", "产品设计"),
+              deepAnalysis = com.idickies.storing.library.DeepAnalysisSummary(
+                hasDeepAnalysis = true,
+                status = "succeeded",
+              ),
+            ),
+            colorScheme = readerColorScheme,
+            isOfflineAvailable = false,
+            themeStyle = readerThemeStyle,
+          )
+          ReaderWebView.loadCapturedHtml(
+            this,
+            UiLabReaderFixture.capturedHtml,
+            readerColorScheme,
+            headerHtml = headerHtml,
+            themeStyle = readerThemeStyle,
+          )
         }
       },
-      modifier = Modifier.fillMaxSize().padding(padding),
+      modifier = Modifier.fillMaxSize(),
     )
+    }
+  }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun UiLabCollect() {
+  var url by rememberSaveable { mutableStateOf("https://mp.weixin.qq.com/s/clipboard-example") }
+  val sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
+  Box(modifier = Modifier.fillMaxSize()) {
+    // V1 采集面板打开时，资料库仍作为被遮罩的背景，而不是空画布。
+    UiLabLibrary(ArticleListPresentationMode.CompactList, onPresentationModeChange = {})
+    val sheetPalette = com.idickies.storing.ui.theme.QiankunjieTheme.palette
+    androidx.compose.material3.ModalBottomSheet(
+      onDismissRequest = {},
+      sheetState = sheetState,
+      containerColor = sheetPalette.elevatedSurface,
+      shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
+      dragHandle = {
+        Column(modifier = Modifier.fillMaxWidth()) {
+          Box(
+            modifier = Modifier
+              .fillMaxWidth()
+              .height(1.dp)
+              .background(
+                androidx.compose.ui.graphics.Brush.horizontalGradient(
+                  listOf(Color.Transparent, sheetPalette.accentBorder, Color.Transparent),
+                ),
+              ),
+          )
+          Box(modifier = Modifier.fillMaxWidth().height(18.dp), contentAlignment = Alignment.Center) {
+            Box(
+              modifier = Modifier
+                .size(width = 32.dp, height = 3.5.dp)
+                .background(sheetPalette.hairlineStrong, RoundedCornerShape(99.dp)),
+            )
+          }
+        }
+      },
+    ) {
+      com.idickies.storing.ui.QuickCollectSheetContent(
+        url = url,
+        onUrlChange = { url = it },
+        clipboardUrl = "https://mp.weixin.qq.com/s/clipboard-example",
+        submitting = false,
+        message = null,
+        submissionAccepted = false,
+        onSubmit = {},
+        onDismiss = {},
+        onPasteFromClipboard = {},
+        recentJobTitle = "谷歌 Stitch Skills 拆解",
+        recentJobStatus = "✓ 已入收件箱",
+      )
+    }
   }
 }
 
 @Composable
 private fun UiLabSettings() {
+  val palette = com.idickies.storing.ui.theme.QiankunjieTheme.palette
   QiankunjieSettingsScreen(
     checkingUpdate = false,
-    themeMode = ThemeMode.System,
+    themeMode = if (isQiankunjieDarkTheme()) ThemeMode.Dark else ThemeMode.Light,
     onThemeModeChange = {},
+    themeStyle = palette.style,
+    onThemeStyleChange = {},
+    uiScale = com.idickies.storing.ui.theme.UiScalePreset.Standard,
+    onUiScaleChange = {},
+    showReaderProgress = true,
+    onShowReaderProgressChange = {},
+    readingJournal = com.idickies.storing.ui.ReadingJournalSnapshot(todayCount = 3, streakDays = 5),
+    expandedSettingsSections = setOf(
+      com.idickies.storing.ui.SettingsSection.Appearance,
+      com.idickies.storing.ui.SettingsSection.About,
+    ),
+    onToggleSettingsSection = {},
     onCheckUpdate = {},
     updateSource = com.idickies.storing.update.UpdateSource.Official,
     onUpdateSourceChange = {},
@@ -640,67 +786,66 @@ private fun UiLabStates() {
 
 @Composable
 private fun UiLabTasks() {
-  LazyColumn(
-    modifier = Modifier.fillMaxSize(),
-    contentPadding = PaddingValues(horizontal = 22.dp, vertical = 20.dp),
-    verticalArrangement = Arrangement.spacedBy(14.dp),
+  val palette = com.idickies.storing.ui.theme.QiankunjieTheme.palette
+  val jobs = listOf(
+    com.idickies.storing.network.MobileCollectJob(
+      id = 1,
+      url = "https://example.com/long-form",
+      normalizedUrl = "example.com/long-form",
+      status = "running",
+      stage = "capture",
+      title = "一篇较长的网页文章标题",
+    ),
+    com.idickies.storing.network.MobileCollectJob(
+      id = 2,
+      url = "https://notebook.example/article",
+      normalizedUrl = "notebook.example/article",
+      status = "completed",
+      stage = "completed",
+      articleId = 101,
+      title = "知识管理的长期价值",
+    ),
+    com.idickies.storing.network.MobileCollectJob(
+      id = 3,
+      url = "https://archive.example/unavailable",
+      normalizedUrl = "archive.example/unavailable",
+      status = "failed",
+      stage = "failed",
+      title = "页面暂时无法访问",
+      errorSummary = "页面暂时无法访问，可稍后重试。",
+    ),
+  )
+  Column(
+    modifier = Modifier
+      .fillMaxSize()
+      .background(palette.listBackground)
+      .windowInsetsPadding(WindowInsets.statusBars),
   ) {
-    item {
-      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        Column {
-          Text("采集任务", style = MaterialTheme.typography.headlineSmall)
-          Text("可在后台继续跟踪采集结果", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-        }
-        AssistChip(onClick = {}, label = { Text("1 进行中") }, leadingIcon = { Icon(Icons.Outlined.Sync, contentDescription = null, modifier = Modifier.height(16.dp)) })
-      }
-    }
-    item { UiLabTaskCard("正在抓取：一篇较长的网页文章标题", "example.com/long-form", "正在采集", "正在抓取内容", UiLabTaskTone.Progress, null) }
-    item { UiLabTaskCard("已完成：知识管理的长期价值", "notebook.example/article", "已保存到收件箱", "已完成", UiLabTaskTone.Success, "打开文章") }
-    item { UiLabTaskCard("采集失败：页面暂时无法访问", "archive.example/unavailable", "采集失败", "抓取失败", UiLabTaskTone.Error, "重新采集") }
-  }
-}
-
-private enum class UiLabTaskTone { Progress, Success, Error }
-
-private data class UiLabTaskVisual(
-  val icon: ImageVector,
-  val containerColor: Color,
-  val iconContainerColor: Color,
-  val iconColor: Color,
-)
-
-@Composable
-private fun UiLabTaskCard(title: String, url: String, status: String, stage: String, tone: UiLabTaskTone, action: String?) {
-  val visual = when (tone) {
-    UiLabTaskTone.Progress -> UiLabTaskVisual(Icons.Outlined.Sync, MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer)
-    UiLabTaskTone.Success -> UiLabTaskVisual(Icons.Outlined.CheckCircle, MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.secondary, MaterialTheme.colorScheme.onSecondary)
-    UiLabTaskTone.Error -> UiLabTaskVisual(Icons.Outlined.ErrorOutline, MaterialTheme.colorScheme.errorContainer, MaterialTheme.colorScheme.error, MaterialTheme.colorScheme.onError)
-  }
-  Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = visual.containerColor)) {
-    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-      Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
-        Surface(color = visual.iconContainerColor, shape = CircleShape, modifier = Modifier.size(42.dp)) {
-          Box(contentAlignment = Alignment.Center) {
-            Icon(visual.icon, contentDescription = null, tint = visual.iconColor, modifier = Modifier.size(22.dp))
-          }
-        }
-        Column {
-          Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-          Text(url, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-      }
+    Row(
+      modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        AssistChip(onClick = {}, label = { Text(status) }, leadingIcon = { Icon(visual.icon, contentDescription = null, modifier = Modifier.size(16.dp)) })
-        Text(stage, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      }
-      if (tone == UiLabTaskTone.Error) {
-        Text("页面暂时无法访问，可稍后重试。", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-      }
-      action?.let { label ->
-        TextButton(onClick = {}) {
-          Icon(if (label == "重新采集") Icons.Outlined.Replay else Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
-          Text("  $label")
+        Text("采集任务", fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = palette.inkPrimary)
+        Box(
+          modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(palette.accentSoftPill)
+            .border(1.dp, palette.accentBorder, RoundedCornerShape(8.dp))
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+        ) {
+          Text("1 进行中", fontSize = 10.5.sp, color = palette.accentText)
         }
+      }
+      Text("清理已完成", fontSize = 11.sp, color = palette.accentText)
+    }
+    Column(
+      modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+      verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+      jobs.forEach { job ->
+        com.idickies.storing.ui.CompactCollectJobRow(job = job, onRetry = {}, onOpenArticle = {})
       }
     }
   }
@@ -709,9 +854,12 @@ private fun UiLabTaskCard(title: String, url: String, status: String, stage: Str
 @Composable
 private fun UiLabEmptyLibrary() {
   Column(
-    modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+    modifier = Modifier
+      .fillMaxSize()
+      .background(com.idickies.storing.ui.theme.QiankunjieTheme.palette.canvasBackground)
+      .padding(horizontal = 16.dp),
     verticalArrangement = Arrangement.Center,
   ) {
-    LibraryEmptyState(view = LibraryView.Favorites, isSearchResult = false)
+    LibraryEmptyState(view = LibraryView.Favorites, isSearchResult = false, onAction = {})
   }
 }

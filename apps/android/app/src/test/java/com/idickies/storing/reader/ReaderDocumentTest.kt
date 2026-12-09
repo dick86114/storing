@@ -35,18 +35,19 @@ class ReaderDocumentTest {
     assertTrue(document.contains("data-ui-lab-reader=\"true\""))
     assertTrue(document.contains("min-width:680px"))
     assertTrue(document.contains("table { display:block; width:max-content; max-width:none !important; overflow-x:auto"))
-    assertTrue(document.contains("data:image/svg+xml"))
+    assertTrue(document.contains("class=\"qj-article-body\""))
     assertTrue(document.contains("qiankunjie-mobile-reader"))
   }
 }
 
 class ReaderLightAppearanceTest {
   @Test
-  fun `light reader uses a mint reading canvas and gives the title breathing room below navigation`() {
+  fun `light reader uses the clean paper canvas and gold AI card`() {
     val document = ReaderDocument.forWebView("<html><head></head><body><p>正文</p></body></html>")
 
-    assertTrue(document.contains("background:#F2F8F3"))
-    assertTrue(document.contains(".qj-header { padding:20px 0 0;"))
-    assertTrue(document.contains("details.qj-ai-card { background:#F8FCF9"))
+    assertTrue(document.contains("--qj-bg: #FFFEFC"))
+    assertTrue(document.contains(".qj-header { padding:12px 0 0;"))
+    assertTrue(document.contains("details.qj-ai-card { background:linear-gradient(180deg, var(--qj-ai-start), var(--qj-ai-end))"))
+    assertTrue(document.contains(".qj-ai-divider"))
   }
 }

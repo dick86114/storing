@@ -8,103 +8,184 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/* 乾坤戒「澄明书斋」双色方案 —— 暖珍珠玻璃 × 深墨玻璃 */
+/* 乾坤戒「秘境手札」双主题 —— 单一 Token 源，禁止页面写死旧色值。 */
 
-// ── 浅色：暖珍珠金 ─────────────────────────────
-private val LightColors = lightColorScheme(
-  primary = Color(0xFFB86F54),
-  onPrimary = Color(0xFFFFFFFF),
-  primaryContainer = Color(0xFFF8E2DA),
-  onPrimaryContainer = Color(0xFF452017),
-  secondary = Color(0xFF0D2B1E),
-  onSecondary = Color(0xFFFFFFFF),
-  secondaryContainer = Color(0xFFDCEDE3),
-  onSecondaryContainer = Color(0xFF001A10),
-  tertiary = Color(0xFF60786B),
-  tertiaryContainer = Color(0xFFE5EFE9),
-  onTertiaryContainer = Color(0xFF17261C),
-  error = Color(0xFFD93025),
-  onError = Color(0xFFFFFFFF),
-  errorContainer = Color(0xFFFFDAD6),
-  onErrorContainer = Color(0xFF410002),
-  background = Color(0xFFF3F7F3),
-  onBackground = Color(0xFF1A2E24),
-  surface = Color(0xFFFFFFFF),
-  onSurface = Color(0xFF1A2E24),
-  surfaceVariant = Color(0xFFEAF0EB),
-  onSurfaceVariant = Color(0xFF5A7062),
-  outline = Color(0xFFD5DED7),
-  outlineVariant = Color(0xFFE5ECE7),
+private const val TABULAR_NUMBERS = "tnum"
+
+internal val QiankunjieTypography = Typography(
+  headlineMedium = TextStyle(
+    fontSize = 22.sp,
+    lineHeight = 29.sp,
+    fontWeight = FontWeight.Bold,
+    fontFeatureSettings = TABULAR_NUMBERS,
+  ),
+  headlineSmall = TextStyle(
+    fontSize = 18.sp,
+    lineHeight = 25.sp,
+    fontWeight = FontWeight.SemiBold,
+    fontFeatureSettings = TABULAR_NUMBERS,
+  ),
+  titleLarge = TextStyle(
+    fontSize = 17.sp,
+    lineHeight = 24.sp,
+    fontWeight = FontWeight.SemiBold,
+    fontFeatureSettings = TABULAR_NUMBERS,
+  ),
+  titleMedium = TextStyle(
+    fontSize = 15.sp,
+    lineHeight = 21.sp,
+    fontWeight = FontWeight.SemiBold,
+    fontFeatureSettings = TABULAR_NUMBERS,
+  ),
+  titleSmall = TextStyle(
+    fontSize = 14.sp,
+    lineHeight = 20.sp,
+    fontWeight = FontWeight.SemiBold,
+    fontFeatureSettings = TABULAR_NUMBERS,
+  ),
+  bodyLarge = TextStyle(fontSize = 15.sp, lineHeight = 21.sp, fontFeatureSettings = TABULAR_NUMBERS),
+  bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 21.sp, fontFeatureSettings = TABULAR_NUMBERS),
+  bodySmall = TextStyle(fontSize = 12.5.sp, lineHeight = 18.sp, fontFeatureSettings = TABULAR_NUMBERS),
+  labelLarge = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = TABULAR_NUMBERS),
+  labelMedium = TextStyle(fontSize = 11.5.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, fontFeatureSettings = TABULAR_NUMBERS),
+  labelSmall = TextStyle(fontSize = 11.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium, fontFeatureSettings = TABULAR_NUMBERS),
 )
 
-// ── 深色：墨绿金（保持原有样式）──────────────────
-private val DarkColors = darkColorScheme(
-  primary = Color(0xFFC9A84C),
-  onPrimary = Color(0xFF071A12),
-  primaryContainer = Color(0xFF463A20),
-  onPrimaryContainer = Color(0xFFFFE9A0),
-  secondary = Color(0xFF8BAA94),
-  onSecondary = Color(0xFF071A12),
-  secondaryContainer = Color(0xFF1C3A2B),
-  onSecondaryContainer = Color(0xFFC8E6D0),
-  tertiary = Color(0xFF9CA89F),
-  tertiaryContainer = Color(0xFF2A3A30),
-  onTertiaryContainer = Color(0xFFB8CCBD),
-  error = Color(0xFFE74C3C),
-  onError = Color(0xFF071A12),
-  errorContainer = Color(0xFF4A2A28),
-  onErrorContainer = Color(0xFFFFDAD6),
-  background = Color(0xFF071A12),
-  onBackground = Color(0xFFE8E4DC),
-  surface = Color(0xFF0E2419),
-  onSurface = Color(0xFFE8E4DC),
-  surfaceVariant = Color(0xFF0D2B1E),
-  onSurfaceVariant = Color(0xFF9CA89F),
-  outline = Color(0xFF1C3A2B),
-  outlineVariant = Color(0xFF243D30),
-)
+/** 圆角三档强收敛：控件 8、卡片 12、浮层 22。 */
+object QiankunjieRadius {
+  val Control = 8.dp
+  val Card = 12.dp
+  val Sheet = 22.dp
+}
 
-private val QiankunjieTypography = Typography(
-  headlineMedium = TextStyle(fontSize = 27.sp, lineHeight = 35.sp, fontWeight = FontWeight.SemiBold),
-  headlineSmall = TextStyle(fontSize = 22.sp, lineHeight = 29.sp, fontWeight = FontWeight.SemiBold),
-  titleLarge = TextStyle(fontSize = 18.sp, lineHeight = 25.sp, fontWeight = FontWeight.SemiBold),
-  titleMedium = TextStyle(fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold),
-  bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 27.sp),
-  bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 21.sp),
-  labelLarge = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold),
-  labelMedium = TextStyle(fontSize = 11.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium),
-)
-
-/* 圆角对齐设计稿：标签 pill → small，卡片 → medium，设置分组 → large */
 private val QiankunjieShapes = Shapes(
-  small = RoundedCornerShape(8.dp),
-  medium = RoundedCornerShape(12.dp),
-  large = RoundedCornerShape(16.dp),
+  extraSmall = RoundedCornerShape(QiankunjieRadius.Control),
+  small = RoundedCornerShape(QiankunjieRadius.Control),
+  medium = RoundedCornerShape(QiankunjieRadius.Card),
+  large = RoundedCornerShape(QiankunjieRadius.Card),
+  extraLarge = RoundedCornerShape(QiankunjieRadius.Sheet),
 )
+
+internal fun QiankunjiePalette.toColorScheme(isDark: Boolean) = if (isDark) {
+  darkColorScheme(
+    primary = accentFill,
+    onPrimary = onAccentGold,
+    primaryContainer = accentSoftPill,
+    onPrimaryContainer = accentText,
+    secondary = accentJade,
+    onSecondary = onAccentJade,
+    secondaryContainer = accentSoftPill,
+    onSecondaryContainer = accentText,
+    tertiary = accentJade,
+    tertiaryContainer = accentSoftPill,
+    onTertiaryContainer = accentText,
+    error = semanticError,
+    onError = if (isDark) Color(0xFF2A0A0F) else Color.White,
+    errorContainer = semanticError.copy(alpha = 0.16f),
+    onErrorContainer = errorText,
+    background = canvasBackground,
+    onBackground = inkPrimary,
+    surface = elevatedSurface,
+    onSurface = inkPrimary,
+    surfaceVariant = listBackground,
+    onSurfaceVariant = inkSecondary,
+    surfaceContainer = elevatedSurface,
+    surfaceContainerHigh = elevatedSurface,
+    surfaceContainerHighest = canvasBackground,
+    surfaceContainerLow = listBackground,
+    surfaceContainerLowest = canvasBackground,
+    outline = hairlineStrong,
+    outlineVariant = hairline,
+    surfaceTint = accentGold,
+    inverseSurface = inkPrimary,
+    inverseOnSurface = canvasBackground,
+    inversePrimary = accentGoldDeep,
+  )
+} else {
+  lightColorScheme(
+    primary = accentFill,
+    onPrimary = onAccentGold,
+    primaryContainer = accentSoftPill,
+    onPrimaryContainer = accentText,
+    secondary = accentJade,
+    onSecondary = onAccentJade,
+    secondaryContainer = accentSoftPill,
+    onSecondaryContainer = accentText,
+    tertiary = accentJade,
+    tertiaryContainer = accentSoftPill,
+    onTertiaryContainer = accentText,
+    error = semanticError,
+    onError = Color.White,
+    errorContainer = semanticError.copy(alpha = 0.10f),
+    onErrorContainer = errorText,
+    background = canvasBackground,
+    onBackground = inkPrimary,
+    surface = elevatedSurface,
+    onSurface = inkPrimary,
+    surfaceVariant = listBackground,
+    onSurfaceVariant = inkSecondary,
+    surfaceContainer = elevatedSurface,
+    surfaceContainerHigh = elevatedSurface,
+    surfaceContainerHighest = listBackground,
+    surfaceContainerLow = listBackground,
+    surfaceContainerLowest = canvasBackground,
+    outline = hairlineStrong,
+    outlineVariant = hairline,
+    surfaceTint = accentGold,
+    inverseSurface = inkPrimary,
+    inverseOnSurface = canvasBackground,
+    inversePrimary = accentGold,
+  )
+}
 
 internal fun isQiankunjieDarkBackground(background: Color): Boolean = background.luminance() < 0.5f
 
 internal fun systemBarsUseDarkIcons(appDarkTheme: Boolean): Boolean = !appDarkTheme
 
 @Composable
-fun isQiankunjieDarkTheme(): Boolean = isQiankunjieDarkBackground(MaterialTheme.colorScheme.background)
+fun isQiankunjieDarkTheme(): Boolean = LocalQiankunjiePalette.current.isDark
 
-@Composable
-fun QiankunjieTheme(
-  darkTheme: Boolean = isSystemInDarkTheme(),
-  content: @Composable () -> Unit,
-) {
-  MaterialTheme(
-    colorScheme = if (darkTheme) DarkColors else LightColors,
-    typography = QiankunjieTypography,
-    shapes = QiankunjieShapes,
-    content = content,
-  )
+/**
+ * 乾坤戒主题入口。同时以对象形式提供 `QiankunjieTheme.palette` 便捷读取。
+ * 换肤只通过 CompositionLocal 响应式刷新，绝不在 NavHost / Scaffold 外层套 key。
+ */
+object QiankunjieTheme {
+  val palette: QiankunjiePalette
+    @Composable get() = LocalQiankunjiePalette.current
+
+  @Composable
+  operator fun invoke(
+    themeStyle: AppThemeStyle = AppThemeStyle.ClassicJade,
+    darkTheme: Boolean = isSystemInDarkTheme(),
+    uiScale: UiScalePreset = UiScalePreset.Standard,
+    content: @Composable () -> Unit,
+  ) {
+    val palette = resolveQiankunjiePalette(themeStyle, darkTheme)
+    val density = LocalDensity.current
+    val scaledDensity = Density(
+      density = density.density,
+      fontScale = density.fontScale * uiScale.scale,
+    )
+    CompositionLocalProvider(
+      LocalQiankunjiePalette provides palette,
+      LocalDensity provides scaledDensity,
+    ) {
+      MaterialTheme(
+        colorScheme = palette.toColorScheme(darkTheme),
+        typography = QiankunjieTypography,
+        shapes = QiankunjieShapes,
+        content = content,
+      )
+    }
+  }
 }

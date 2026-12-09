@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -90,8 +91,10 @@ import com.idickies.storing.update.parseReleaseMarkdown
 import com.idickies.storing.update.ReleaseMarkdownBlock
 import com.idickies.storing.update.updateStageLabel
 import com.idickies.storing.reader.ReaderColorScheme
+import com.idickies.storing.ui.theme.AppThemeStyle
 import com.idickies.storing.ui.theme.AppearanceViewModel
 import com.idickies.storing.ui.theme.QiankunjieTheme
+import com.idickies.storing.ui.theme.UiScalePreset
 import com.idickies.storing.ui.theme.systemBarsUseDarkIcons
 import com.idickies.storing.security.BiometricLockScreen
 import com.idickies.storing.security.BiometricManager
@@ -124,6 +127,9 @@ fun QiankunjieApp(
   val updateState by updateViewModel.state.collectAsState()
   val gitHubTokenState by updateViewModel.gitHubTokenState.collectAsState()
   val themeMode by appearanceViewModel.themeMode.collectAsState()
+  val themeStyle by appearanceViewModel.themeStyle.collectAsState()
+  val uiScale by appearanceViewModel.uiScale.collectAsState()
+  val showReaderProgress by appearanceViewModel.showReaderProgress.collectAsState()
   val systemDark = isSystemInDarkTheme()
   val user = state.user
   val biometricEnabled by securityViewModel.biometricEnabled.collectAsState()
@@ -151,7 +157,7 @@ fun QiankunjieApp(
     }
   }
   val appDarkTheme = themeMode.resolve(systemDark)
-  QiankunjieTheme(darkTheme = appDarkTheme) {
+  QiankunjieTheme(themeStyle = themeStyle, darkTheme = appDarkTheme, uiScale = uiScale) {
   SideEffect {
     val activity = context as? Activity ?: return@SideEffect
     WindowCompat.getInsetsController(activity.window, activity.window.decorView).apply {
@@ -203,6 +209,12 @@ fun QiankunjieApp(
       onRemoveGitHubToken = updateViewModel::removeGitHubToken,
       themeMode = themeMode,
       onThemeModeChange = appearanceViewModel::selectThemeMode,
+      themeStyle = themeStyle,
+      onThemeStyleChange = appearanceViewModel::selectThemeStyle,
+      uiScale = uiScale,
+      onUiScaleChange = appearanceViewModel::selectUiScale,
+      showReaderProgress = showReaderProgress,
+      onShowReaderProgressChange = appearanceViewModel::setShowReaderProgress,
       isAuthenticated = user != null,
       isAdmin = user?.role == "admin",
       biometricAvailable = BiometricManager.canAuthenticate(context),
@@ -345,7 +357,7 @@ internal val loginPresentation = LoginPresentation(
   brandMarkSize = 56.dp,
   inputHeight = 56.dp,
   submitHeight = 52.dp,
-  cardRadius = 16.dp,
+  cardRadius = com.idickies.storing.ui.theme.QiankunjieRadius.Card,
   englishName = "Storing",
   tagline = "你的个人知识收藏空间",
   helpText = "账号由管理员创建，如需帮助请联系管理员",
@@ -364,22 +376,23 @@ internal fun LoginScreen(
   var passwordVisible by rememberSaveable { mutableStateOf(false) }
   val credentials = LoginCredentials(username, password)
   val colors = MaterialTheme.colorScheme
+  val palette = QiankunjieTheme.palette
   val fieldColors = OutlinedTextFieldDefaults.colors(
-    focusedBorderColor = colors.primary.copy(alpha = 0.68f),
-    unfocusedBorderColor = colors.outline,
-    disabledBorderColor = colors.outline.copy(alpha = 0.45f),
-    focusedLeadingIconColor = colors.primary,
-    unfocusedLeadingIconColor = colors.onSurfaceVariant,
-    focusedTrailingIconColor = colors.primary,
-    unfocusedTrailingIconColor = colors.onSurfaceVariant,
-    cursorColor = colors.primary,
+    focusedBorderColor = palette.accentBorder,
+    unfocusedBorderColor = palette.hairlineStrong,
+    disabledBorderColor = palette.hairline,
+    focusedLeadingIconColor = palette.accentText,
+    unfocusedLeadingIconColor = palette.inkMuted,
+    focusedTrailingIconColor = palette.accentText,
+    unfocusedTrailingIconColor = palette.inkMuted,
+    cursorColor = palette.accentGold,
   )
 
   BackHandler(onBack = onBack)
   Box(
     modifier = Modifier
       .fillMaxSize()
-      .background(colors.background)
+      .background(palette.canvasBackground)
       .windowInsetsPadding(WindowInsets.statusBars),
   ) {
     Column(
@@ -391,45 +404,51 @@ internal fun LoginScreen(
         .padding(top = 56.dp, bottom = 76.dp),
       horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-      Surface(
-        color = colors.primary.copy(alpha = 0.15f),
-        contentColor = colors.primary,
-        shape = RoundedCornerShape(loginPresentation.cardRadius),
-        border = androidx.compose.foundation.BorderStroke(1.dp, colors.primary.copy(alpha = 0.30f)),
-        modifier = Modifier.size(loginPresentation.brandMarkSize),
-      ) {
-        Box(contentAlignment = Alignment.Center) {
-          Image(
-            painter = painterResource(R.drawable.brand_logo),
-            contentDescription = "乾坤戒产品标志",
-            modifier = Modifier.size(38.dp),
-          )
-        }
+      // 「戒环光晕」品牌印记：原版 Logo 外衬克制的同心双环，静止不闪烁。
+      Box(modifier = Modifier.size(loginPresentation.brandMarkSize + 50.dp), contentAlignment = Alignment.Center) {
+        Box(
+          modifier = Modifier
+            .size(loginPresentation.brandMarkSize + 48.dp)
+            .clip(CircleShape)
+            .border(1.dp, palette.accentBorder, CircleShape),
+        )
+        Box(
+          modifier = Modifier
+            .size(loginPresentation.brandMarkSize + 30.dp)
+            .clip(CircleShape)
+            .background(palette.accentSoftPill, CircleShape)
+            .border(1.dp, palette.hairlineStrong, CircleShape),
+        )
+        Image(
+          painter = painterResource(R.drawable.brand_logo),
+          contentDescription = "乾坤戒产品标志",
+          modifier = Modifier.size(loginPresentation.brandMarkSize),
+        )
       }
       Text(
-        "乾坤戒",
+        "乾坤戒 · 秘境手札",
         style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-        color = colors.onBackground,
+        color = palette.inkPrimary,
         modifier = Modifier.padding(top = 16.dp),
       )
       Text(
         loginPresentation.englishName,
         style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 2.sp),
-        color = colors.onSurfaceVariant,
+        color = palette.inkMuted,
         modifier = Modifier.padding(top = 2.dp),
       )
       Text(
         loginPresentation.tagline,
         style = MaterialTheme.typography.bodyMedium,
-        color = colors.onSurfaceVariant,
+        color = palette.inkSecondary,
         modifier = Modifier.padding(top = 8.dp),
       )
 
       Surface(
-        color = colors.surface,
-        contentColor = colors.onSurface,
+        color = palette.elevatedSurface,
+        contentColor = palette.inkPrimary,
         shape = RoundedCornerShape(loginPresentation.cardRadius),
-        border = androidx.compose.foundation.BorderStroke(1.dp, colors.outlineVariant),
+        border = androidx.compose.foundation.BorderStroke(1.dp, palette.hairline),
         modifier = Modifier
           .fillMaxWidth()
           .padding(top = 32.dp),
@@ -526,16 +545,14 @@ internal fun LoginScreen(
           )
         }
       }
+      Text(
+        "v${BuildConfig.VERSION_NAME}",
+        style = MaterialTheme.typography.labelMedium,
+        color = colors.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth().padding(top = 24.dp),
+      )
     }
-    Text(
-      "v${BuildConfig.VERSION_NAME}",
-      style = MaterialTheme.typography.labelMedium,
-      color = colors.onSurfaceVariant,
-      modifier = Modifier
-        .align(Alignment.BottomCenter)
-        .windowInsetsPadding(WindowInsets.navigationBars)
-        .padding(bottom = 20.dp),
-    )
   }
 }
 
@@ -565,6 +582,12 @@ private fun HomeSkeleton(
   onRemoveGitHubToken: () -> Unit = {},
   themeMode: com.idickies.storing.ui.theme.ThemeMode,
   onThemeModeChange: (com.idickies.storing.ui.theme.ThemeMode) -> Unit,
+  themeStyle: AppThemeStyle,
+  onThemeStyleChange: (AppThemeStyle) -> Unit,
+  uiScale: UiScalePreset,
+  onUiScaleChange: (UiScalePreset) -> Unit,
+  showReaderProgress: Boolean,
+  onShowReaderProgressChange: (Boolean) -> Unit,
   isAuthenticated: Boolean,
   isAdmin: Boolean,
   biometricAvailable: Boolean,
@@ -609,6 +632,12 @@ private fun HomeSkeleton(
       onRemoveGitHubToken = onRemoveGitHubToken,
     themeMode = themeMode,
     onThemeModeChange = onThemeModeChange,
+    themeStyle = themeStyle,
+    onThemeStyleChange = onThemeStyleChange,
+    uiScale = uiScale,
+    onUiScaleChange = onUiScaleChange,
+    showReaderProgress = showReaderProgress,
+    onShowReaderProgressChange = onShowReaderProgressChange,
     isAuthenticated = isAuthenticated,
     isAdmin = isAdmin,
     biometricAvailable = biometricAvailable,
