@@ -1,14 +1,15 @@
 import { ExtensionApiClient, ExtensionApiError, ExtensionAuthError } from '../lib/api-client';
 import type { ExtensionMessage, ExtensionMessageResult } from '../lib/messages';
-import { clearConnectionSettings, getConnectionSettings, sessionStore, setConnectionSettings } from '../lib/storage';
+import { clearConnectionSettings, getConnectionSettings, readExtensionState, sessionStore, setConnectionSettings } from '../lib/storage';
+
+// Service Worker 模块级单例：并发请求共享同一把刷新锁，避免重复轮转 refresh token。
+const client = new ExtensionApiClient(sessionStore);
 
 async function state() {
-  return { settings: await getConnectionSettings(), session: await sessionStore.get() };
+  return readExtensionState();
 }
 
 async function handleMessage(message: ExtensionMessage): Promise<ExtensionMessageResult> {
-  const client = new ExtensionApiClient(sessionStore);
-
   switch (message.type) {
     case 'get-state':
       return { ok: true, state: await state() };
@@ -21,17 +22,17 @@ async function handleMessage(message: ExtensionMessage): Promise<ExtensionMessag
       return { ok: true, state: await state() };
     case 'logout': {
       const session = await sessionStore.get();
-      await client.logout();
-      await clearConnectionSettings();
+      try {
+        await client.logout();
+      } finally {
+        // 即使服务端登出失败，也必须完整清理本地连接设置
+        await clearConnectionSettings();
+      }
       return { ok: true, releasedApiBase: session?.apiBase };
     }
     case 'collect': {
       const job = await client.collect(message.url);
       return { ok: true, job };
-    }
-    case 'get-session': {
-      const result = await client.getSession();
-      return { ok: true, user: result.user };
     }
     case 'open-inbox': {
       const settings = await getConnectionSettings();

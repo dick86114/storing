@@ -21,6 +21,20 @@ export const sessionStore: SessionStore = {
   },
 };
 
+export type ExtensionStoredState = {
+  settings: ConnectionSettings | null;
+  session: ExtensionSession | null;
+};
+
+/** 单次批量读取，避免 Popup 打开时多次唤醒 Service Worker 与多轮 storage RTT。 */
+export async function readExtensionState(): Promise<ExtensionStoredState> {
+  const values = await chrome.storage.local.get([SETTINGS_KEY, SESSION_KEY]);
+  return {
+    settings: (values[SETTINGS_KEY] as ConnectionSettings | undefined) ?? null,
+    session: (values[SESSION_KEY] as ExtensionSession | undefined) ?? null,
+  };
+}
+
 export async function getConnectionSettings() {
   const values = await chrome.storage.local.get(SETTINGS_KEY);
   return (values[SETTINGS_KEY] as ConnectionSettings | undefined) ?? null;

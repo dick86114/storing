@@ -36,6 +36,8 @@ function App() {
       setState(next);
       setServerUrl(next?.settings?.serverUrl ?? '');
       setApiOverride(next?.settings?.apiOverride ?? '');
+    }).catch((error: unknown) => {
+      setMessage({ kind: 'error', text: error instanceof Error ? error.message : '无法读取插件状态' });
     });
   }, []);
 
@@ -91,16 +93,24 @@ function App() {
 
   async function logout() {
     setBusy(true);
-    const result = await sendExtensionMessage({ type: 'logout' });
-    if (result.ok && result.releasedApiBase) await removeServerPermission(result.releasedApiBase);
-    if (result.ok) {
-      setState(null);
-      setTested(false);
-      setMessage({ kind: 'success', text: '已退出并清除该服务器的插件访问权限。' });
-    } else {
-      setMessage({ kind: 'error', text: result.error.message });
+    try {
+      const result = await sendExtensionMessage({ type: 'logout' });
+      if (result.ok && result.releasedApiBase) {
+        await removeServerPermission(result.releasedApiBase).catch(() => undefined);
+      }
+      if (result.ok) {
+        setState(null);
+        setTested(false);
+        setMessage({ kind: 'success', text: '已退出并清除该服务器的插件访问权限。' });
+      } else {
+        setMessage({ kind: 'error', text: result.error.message });
+      }
+    } catch (error) {
+      // SW 被回收或离线时也必须回到可重试状态，而不是永久卡在“退出中”
+      setMessage({ kind: 'error', text: error instanceof Error ? error.message : '退出失败，请稍后重试' });
+    } finally {
+      setBusy(false);
     }
-    setBusy(false);
   }
 
   return <main className="options-shell">

@@ -12,7 +12,6 @@ export type ExtensionMessage =
   | { type: 'login'; settings: ConnectionSettings; apiBase: string; username: string; password: string; device: ExtensionDevice }
   | { type: 'logout' }
   | { type: 'collect'; url: string }
-  | { type: 'get-session' }
   | { type: 'open-inbox' };
 
 export type ExtensionMessageResult =

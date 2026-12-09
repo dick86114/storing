@@ -3,39 +3,41 @@ export function hostPermissionFor(apiBase: string) {
   return `${url.protocol}//${url.host}/*`;
 }
 
-function waitForServerPermission(apiBase: string) {
-  const origin = hostPermissionFor(apiBase);
-  let timer: ReturnType<typeof setTimeout> | undefined;
-
+function containsPermission(origin: string) {
   return new Promise<boolean>((resolve, reject) => {
-    const finish = (granted: boolean) => {
-      globalThis.clearTimeout(timer);
-      chrome.permissions.contains({ origins: [origin] }, (contains) => {
-        const error = chrome.runtime.lastError;
-        if (error) {
-          reject(new Error(error.message));
-          return;
-        }
-        resolve(Boolean(contains));
-      });
-    };
-
-    timer = globalThis.setTimeout(() => finish(true), 80);
-    chrome.permissions.request({ origins: [origin] }, (granted) => {
+    chrome.permissions.contains({ origins: [origin] }, (contains) => {
       const error = chrome.runtime.lastError;
       if (error) {
-        globalThis.clearTimeout(timer);
         reject(new Error(error.message));
         return;
       }
-      globalThis.clearTimeout(timer);
-      finish(Boolean(granted));
+      resolve(Boolean(contains));
     });
   });
 }
 
+function requestPermission(origin: string) {
+  return new Promise<boolean>((resolve, reject) => {
+    chrome.permissions.request({ origins: [origin] }, (granted) => {
+      const error = chrome.runtime.lastError;
+      if (error) {
+        reject(new Error(error.message));
+        return;
+      }
+      resolve(Boolean(granted));
+    });
+  });
+}
+
+/**
+ * 首次授权必须真正等待用户在系统弹窗里点击“允许”。
+ * 旧实现用 80ms 定时器提前 resolve，弹窗刚出现就被中断，导致首次配置永久失败。
+ * 现在：已授权直接返回；未授权时正常等待 chrome.permissions.request 的回调。
+ */
 export async function requestServerPermission(apiBase: string) {
-  return waitForServerPermission(apiBase);
+  const origin = hostPermissionFor(apiBase);
+  if (await containsPermission(origin)) return true;
+  return requestPermission(origin);
 }
 
 export async function removeServerPermission(apiBase: string) {
