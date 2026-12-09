@@ -15,6 +15,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -121,18 +122,47 @@ fun SharePosterScreen(
           Text("正在生成海报…", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         error != null -> Text("生成失败：$error", color = MaterialTheme.colorScheme.error)
-        posterBitmap != null -> Image(
-          bitmap = posterBitmap!!.asImageBitmap(),
-          contentDescription = "分享海报预览",
-          contentScale = ContentScale.Fit,
-          modifier = Modifier
-            .fillMaxSize()
-            .shadow(8.dp, RoundedCornerShape(QiankunjieRadius.Card))
-            .clip(RoundedCornerShape(QiankunjieRadius.Card))
-            .border(1.dp, palette.hairlineStrong, RoundedCornerShape(QiankunjieRadius.Card)),
-        )
+        posterBitmap != null -> PosterPreviewFrame(posterBitmap!!)
       }
     }
+  }
+}
+
+/**
+ * 海报预览框尺寸只取等比缩放后的真实海报大小，再挂投影/裁切/描边，
+ * 避免 `fillMaxSize` 先撑满再套边框造成的上下信箱式灰边。
+ */
+internal fun posterPreviewSize(
+  containerWidth: Float,
+  containerHeight: Float,
+  bitmapWidth: Int,
+  bitmapHeight: Int,
+): Pair<Float, Float> {
+  if (containerWidth <= 0f || containerHeight <= 0f || bitmapWidth <= 0 || bitmapHeight <= 0) return 0f to 0f
+  val scale = minOf(containerWidth / bitmapWidth, containerHeight / bitmapHeight)
+  return (bitmapWidth * scale) to (bitmapHeight * scale)
+}
+
+@Composable
+private fun PosterPreviewFrame(bitmap: Bitmap) {
+  val palette = QiankunjieTheme.palette
+  BoxWithConstraints(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    val (previewWidth, previewHeight) = posterPreviewSize(
+      containerWidth = maxWidth.value,
+      containerHeight = maxHeight.value,
+      bitmapWidth = bitmap.width,
+      bitmapHeight = bitmap.height,
+    )
+    Image(
+      bitmap = bitmap.asImageBitmap(),
+      contentDescription = "分享海报预览",
+      contentScale = ContentScale.Fit,
+      modifier = Modifier
+        .size(previewWidth.dp, previewHeight.dp)
+        .shadow(8.dp, RoundedCornerShape(QiankunjieRadius.Card))
+        .clip(RoundedCornerShape(QiankunjieRadius.Card))
+        .border(1.dp, palette.hairlineStrong, RoundedCornerShape(QiankunjieRadius.Card)),
+    )
   }
 }
 

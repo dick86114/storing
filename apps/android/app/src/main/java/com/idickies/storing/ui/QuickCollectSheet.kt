@@ -168,15 +168,19 @@ internal fun QuickCollectSheetContent(
       horizontalArrangement = Arrangement.SpaceBetween,
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      val wechatChannel = url.contains("mp.weixin.qq.com", ignoreCase = true) || url.isBlank()
+      val wechatChannel = url.contains("mp.weixin.qq.com", ignoreCase = true)
       Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(modifier = Modifier.size(6.dp).background(palette.accentJade, CircleShape))
+        Box(modifier = Modifier.size(6.dp).background(if (wechatChannel) palette.accentJade else palette.inkMuted, CircleShape))
         Text(
-          if (wechatChannel) "微信专用正文通道" else "SingleFile 完整网页镜像",
+          when {
+            url.isBlank() -> "粘贴任意公开网页链接即可收纳入戒"
+            wechatChannel -> "微信专用正文通道"
+            else -> "SingleFile 完整网页镜像"
+          },
           fontSize = 11.sp,
           lineHeight = 15.sp,
           fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
-          color = palette.accentJade,
+          color = if (wechatChannel) palette.accentJade else palette.inkMuted,
         )
       }
       Text(

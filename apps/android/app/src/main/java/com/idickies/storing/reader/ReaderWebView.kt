@@ -6,7 +6,6 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import com.idickies.storing.ui.theme.AppThemeStyle
-import org.json.JSONObject
 import kotlin.math.roundToInt
 
 /**
@@ -134,16 +133,37 @@ object ReaderWebView {
     colorScheme: ReaderColorScheme,
     preferences: ReaderPreferences,
     themeStyle: AppThemeStyle,
+    bottomPaddingPx: Int = ReaderDocument.defaultBottomPaddingPx,
   ) {
     webView.settings.textZoom = preferences.textZoomPercent
-    val css = ReaderDocument.appearanceCss(colorScheme, themeStyle, preferences)
+    val css = ReaderDocument.appearanceCss(colorScheme, themeStyle, preferences, bottomPaddingPx)
     val scheme = if (colorScheme == ReaderColorScheme.Dark) "dark" else "light"
-    val script = "(function(){var el=document.getElementById('qiankunjie-mobile-reader');" +
+    webView.evaluateJavascript(appearanceScript(css, scheme, bottomPaddingPx), null)
+  }
+
+  /** 热同步脚本：重建样式表的同时把底部滚动余量写回 CSS 变量。 */
+  internal fun appearanceScript(css: String, scheme: String, bottomPaddingPx: Int): String =
+    "(function(){var el=document.getElementById('qiankunjie-mobile-reader');" +
       "if(!el){el=document.createElement('style');el.id='qiankunjie-mobile-reader';document.head.appendChild(el);}" +
-      "el.textContent=${JSONObject.quote(css)};" +
+      "el.textContent=${jsStringLiteral(css)};" +
       "document.documentElement.style.colorScheme='$scheme';" +
+      "document.documentElement.style.setProperty('--qj-bottom-pad','${bottomPaddingPx.coerceAtLeast(0)}px');" +
       "document.body.style.background='var(--qj-bg)';})();"
-    webView.evaluateJavascript(script, null)
+
+  /** 纯 Kotlin 的 JS 字符串转义，避免单元测试里依赖未实现的 android org.json。 */
+  internal fun jsStringLiteral(value: String): String = buildString {
+    append('"')
+    value.forEach { c ->
+      when (c) {
+        '\\' -> append("\\\\")
+        '"' -> append("\\\"")
+        '\n' -> append("\\n")
+        '\r' -> append("\\r")
+        '\t' -> append("\\t")
+        else -> append(c)
+      }
+    }
+    append('"')
   }
 
   internal fun readerScrollProgress(
@@ -178,10 +198,11 @@ object ReaderWebView {
     headerHtml: String = "",
     documentBaseUrl: String = baseUrl,
     themeStyle: AppThemeStyle = AppThemeStyle.ClassicJade,
+    bottomPaddingPx: Int = ReaderDocument.defaultBottomPaddingPx,
   ) {
     webView.loadDataWithBaseURL(
       documentBaseUrl,
-      ReaderDocument.forWebView(capturedHtml, colorScheme, preferences, headerHtml, themeStyle),
+      ReaderDocument.forWebView(capturedHtml, colorScheme, preferences, headerHtml, themeStyle, bottomPaddingPx),
       "text/html",
       "UTF-8",
       null,

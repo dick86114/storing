@@ -42,6 +42,6 @@ class ReaderDocumentCssTest {
     assertTrue(document.contains(".qj-header { padding:12px 0 0; margin-bottom:8px; }"))
     assertTrue(document.contains(".qj-ai-divider { display:flex; align-items:center; gap:10px; margin:12px 0 10px;"))
     assertTrue(document.contains(".qj-article-body > :first-child, .qj-article-body > :first-child > :first-child { margin-top:0 !important; padding-top:0 !important; }"))
-    assertTrue(document.contains("padding:0 15px 108px"))
+    assertTrue(document.contains("padding:0 15px var(--qj-bottom-pad)"))
   }
 }

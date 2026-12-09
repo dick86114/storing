@@ -291,13 +291,20 @@ fun QiankunjieSettingsScreen(
             SettingsRowDivider()
             SettingsSegmentedRow(
               title = "列表默认布局",
-              subtitle = "紧凑列表 / 2.35:1 封面卡片",
-              options = listOf("紧凑", "卡片"),
-              selectedIndex = if (presentationMode == com.idickies.storing.library.ArticleListPresentationMode.Card) 1 else 0,
+              subtitle = "紧凑列表 / 2.35:1 封面卡片 / 双列网格",
+              options = listOf("紧凑", "卡片", "网格"),
+              selectedIndex = when (presentationMode) {
+                com.idickies.storing.library.ArticleListPresentationMode.Card -> 1
+                com.idickies.storing.library.ArticleListPresentationMode.Grid -> 2
+                else -> 0
+              },
               onSelect = { index ->
                 onPresentationModeChange(
-                  if (index == 1) com.idickies.storing.library.ArticleListPresentationMode.Card
-                  else com.idickies.storing.library.ArticleListPresentationMode.CompactList,
+                  when (index) {
+                    1 -> com.idickies.storing.library.ArticleListPresentationMode.Card
+                    2 -> com.idickies.storing.library.ArticleListPresentationMode.Grid
+                    else -> com.idickies.storing.library.ArticleListPresentationMode.CompactList
+                  },
                 )
               },
             )
@@ -325,6 +332,7 @@ fun QiankunjieSettingsScreen(
             modifier = Modifier.fillMaxWidth(),
             shape = MaterialTheme.shapes.medium,
             color = MaterialTheme.colorScheme.primaryContainer,
+            border = androidx.compose.foundation.BorderStroke(1.dp, QiankunjieTheme.palette.hairline),
           ) {
             Row(
               modifier = Modifier.padding(start = 14.dp, top = 8.dp, bottom = 8.dp, end = 6.dp),
@@ -826,7 +834,10 @@ private fun SettingsToggleRow(
     shape = MaterialTheme.shapes.medium,
   ) {
     Row(
-      modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+      modifier = Modifier
+        .fillMaxWidth()
+        .clickable { onCheckedChange(!checked) }
+        .padding(horizontal = 14.dp, vertical = 12.dp),
       horizontalArrangement = Arrangement.spacedBy(12.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -845,7 +856,7 @@ private fun ReadingJournalCard(snapshot: ReadingJournalSnapshot) {
   val palette = QiankunjieTheme.palette
   Surface(
     modifier = Modifier.fillMaxWidth(),
-    shape = MaterialTheme.shapes.large,
+    shape = RoundedCornerShape(QiankunjieRadius.Card),
     color = palette.elevatedSurface,
     border = androidx.compose.foundation.BorderStroke(1.dp, palette.hairline),
   ) {
@@ -858,17 +869,20 @@ private fun ReadingJournalCard(snapshot: ReadingJournalSnapshot) {
         androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
           val stroke = 3.dp.toPx()
           drawCircle(color = palette.hairline, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke))
+          // 外圈金弧与内圈青弧随今日篇数 / 连续天数动态计算，最多各转满一圈。
+          val todaySweep = (snapshot.todayCount.coerceIn(0, 10) / 10f) * 360f
           drawArc(
             color = palette.accentGold,
             startAngle = -90f,
-            sweepAngle = 300f,
+            sweepAngle = todaySweep,
             useCenter = false,
             style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round),
           )
+          val streakSweep = (((snapshot.streakDays.coerceIn(0, 30)) / 30f) * 300f).coerceAtLeast(if (snapshot.streakDays > 0) 12f else 0f)
           drawArc(
             color = palette.accentJade,
             startAngle = 210f,
-            sweepAngle = 120f,
+            sweepAngle = streakSweep,
             useCenter = false,
             style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round),
           )
@@ -940,7 +954,10 @@ private fun SettingsCompactToggleRow(
   onCheckedChange: (Boolean) -> Unit,
 ) {
   Row(
-    modifier = Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 10.dp),
+    modifier = Modifier
+      .fillMaxWidth()
+      .clickable { onCheckedChange(!checked) }
+      .padding(horizontal = 11.dp, vertical = 10.dp),
     horizontalArrangement = Arrangement.spacedBy(8.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {

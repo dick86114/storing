@@ -56,6 +56,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -334,6 +335,7 @@ private fun DeepAnalysisTopBar(
         IconButton(
           onClick = { overflowExpanded = true },
           enabled = !loading && !deleting,
+          modifier = Modifier.size(40.dp),
         ) {
           Icon(
             Icons.Outlined.MoreVert,
@@ -417,75 +419,6 @@ internal fun DeepAnalysisDeleteConfirmation(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DeepAnalysisHero(
-  article: DeepAnalysisArticleContext,
-  report: DeepAnalysisReport,
-  offline: Boolean,
-  errorMessage: String?,
-) {
-  Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-    Text(
-      article.title,
-      style = MaterialTheme.typography.headlineMedium,
-      color = MaterialTheme.colorScheme.onBackground,
-    )
-
-    val source = article.source?.takeIf { it.isNotBlank() }
-    val author = article.author?.takeIf { it.isNotBlank() }
-    val metadata = buildList {
-      source?.let { add("来源 $it") }
-      author?.takeIf { it != source }?.let { add("作者 $it") }
-      article.publishTime?.takeIf { it.isNotBlank() }?.let { add(formatShortDate(it)) }
-    }
-    if (metadata.isNotEmpty()) {
-      FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(7.dp),
-        verticalArrangement = Arrangement.spacedBy(7.dp),
-      ) {
-        metadata.forEach { item ->
-          Surface(
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            shape = CircleShape,
-          ) {
-            Text(
-              item,
-              modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-              style = MaterialTheme.typography.labelMedium,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-            )
-          }
-        }
-      }
-    }
-
-    article.coverImage?.takeIf { it.isNotBlank() }?.let { cover ->
-      AsyncImage(
-        model = cover,
-        contentDescription = null,
-        contentScale = ContentScale.Crop,
-        modifier = Modifier
-          .fillMaxWidth()
-          .height(178.dp)
-          .clip(RoundedCornerShape(18.dp))
-          .background(MaterialTheme.colorScheme.surfaceVariant),
-      )
-    }
-
-    ThesisCard(report.executiveSummary)
-
-    if (offline) {
-      NoticeRow("当前离线，重新生成需要网络连接。", Icons.Outlined.Info)
-    }
-    errorMessage?.let {
-      NoticeRow("加载提示：$it", Icons.Outlined.WarningAmber, isError = true)
-    }
-
-  }
-}
-
-@Composable
 private fun ThesisCard(summary: String) {
   val palette = com.idickies.storing.ui.theme.QiankunjieTheme.palette
   Column(
@@ -526,7 +459,8 @@ private fun ThesisCard(summary: String) {
       }
       Text(
         summary,
-        style = MaterialTheme.typography.bodyMedium,
+        fontSize = 12.5.sp,
+        lineHeight = 19.sp,
         color = palette.inkPrimary,
       )
     }
@@ -646,56 +580,6 @@ private fun GoldRingGauge(percent: Int) {
 }
 
 @Composable
-private fun DeepAnalysisMetrics(report: DeepAnalysisReport) {
-  val evidence = remember(report) { DeepAnalysisReportAnalytics.evidenceMix(report) }
-  val stances = remember(report) { DeepAnalysisReportAnalytics.stanceMix(report) }
-
-  Column(
-    modifier = Modifier.padding(top = 24.dp),
-    verticalArrangement = Arrangement.spacedBy(10.dp),
-  ) {
-    Row(
-      modifier = Modifier.height(IntrinsicSize.Min),
-      horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-      MetricCard(
-        value = report.coreArguments.size,
-        label = "核心论点",
-        detail = "文章的主要主张",
-        icon = Icons.Outlined.Star,
-        modifier = Modifier.weight(1f).fillMaxHeight(),
-      )
-      MetricCard(
-        value = report.keyFacts.size,
-        label = "关键信息",
-        detail = "${evidence.source} 条有原文依据",
-        icon = Icons.Outlined.CheckCircle,
-        modifier = Modifier.weight(1f).fillMaxHeight(),
-      )
-    }
-    Row(
-      modifier = Modifier.height(IntrinsicSize.Min),
-      horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-      MetricCard(
-        value = report.viewpoints.size,
-        label = "不同观点",
-        detail = "${stances.total} 个判断角度",
-        icon = Icons.AutoMirrored.Outlined.ArrowForward,
-        modifier = Modifier.weight(1f).fillMaxHeight(),
-      )
-      MetricCard(
-        value = report.actions.size,
-        label = "行动建议",
-        detail = "附适用条件",
-        icon = Icons.Outlined.TaskAlt,
-        modifier = Modifier.weight(1f).fillMaxHeight(),
-      )
-    }
-  }
-}
-
-@Composable
 private fun MetricCard(
   value: Int,
   label: String,
@@ -733,47 +617,6 @@ private fun MetricCard(
         overflow = TextOverflow.Ellipsis,
       )
     }
-  }
-}
-
-@Composable
-private fun EvidenceCard(report: DeepAnalysisReport) {
-  val evidence = remember(report) { DeepAnalysisReportAnalytics.evidenceMix(report) }
-  InsightCard(title = "信息依据", subtitle = "关键信息从哪里来") {
-    Row(
-      horizontalArrangement = Arrangement.spacedBy(18.dp),
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      EvidenceDonut(percent = evidence.sourcePercent, size = 92.dp)
-      Column(
-        modifier = Modifier.weight(1f),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-      ) {
-        LegendRow(
-          color = MaterialTheme.colorScheme.primary,
-          label = "原文有依据",
-          count = evidence.source,
-        )
-        LegendRow(
-          color = MaterialTheme.colorScheme.outline,
-          label = "AI 推测",
-          count = evidence.inference,
-        )
-        Text(
-          "圆环只统计关键信息来源比例，不代表报告准确率。",
-          style = MaterialTheme.typography.labelMedium,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-      }
-    }
-  }
-}
-
-@Composable
-private fun StanceCard(report: DeepAnalysisReport) {
-  val stances = remember(report) { DeepAnalysisReportAnalytics.stanceMix(report) }
-  InsightCard(title = "观点分布", subtitle = "同一件事的不同看法") {
-    StanceDistribution(stances)
   }
 }
 
@@ -915,32 +758,6 @@ private fun StanceDistribution(mix: com.idickies.storing.reader.DeepAnalysisStan
 }
 
 @Composable
-private fun StanceRow(label: String, count: Int, percent: Int, color: Color) {
-  Row(
-    modifier = Modifier
-      .fillMaxWidth()
-      .background(
-        MaterialTheme.colorScheme.surfaceVariant,
-        RoundedCornerShape(9.dp),
-      )
-      .padding(horizontal = 10.dp, vertical = 6.dp),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(7.dp),
-  ) {
-    Box(Modifier.size(7.dp).background(color, CircleShape))
-    Text(label, style = MaterialTheme.typography.bodyMedium)
-    Spacer(Modifier.weight(1f))
-    Text("$count 个", style = MaterialTheme.typography.labelLarge)
-    Text(
-      "$percent%",
-      style = MaterialTheme.typography.labelMedium,
-      color = MaterialTheme.colorScheme.onSurfaceVariant,
-      modifier = Modifier.width(38.dp),
-    )
-  }
-}
-
-@Composable
 private fun ReportSectionBlock(
   section: DeepAnalysisReportSection,
   thought: String?,
@@ -1003,138 +820,6 @@ private fun MainIdeaCard(text: String) {
           color = MaterialTheme.colorScheme.primary,
         )
         Text(text, style = MaterialTheme.typography.bodyMedium)
-      }
-    }
-  }
-}
-
-@Composable
-private fun AiWritingCard(
-  report: DeepAnalysisReport,
-) {
-  val writing = report.aiWriting
-  if (writing == null) {
-    Surface(
-      color = MaterialTheme.colorScheme.surface,
-      shape = RoundedCornerShape(18.dp),
-      border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-    ) {
-      Column(
-        modifier = Modifier.padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-      ) {
-        Text("这份报告暂无写作倾向判断", style = MaterialTheme.typography.titleMedium)
-        Text(
-          "重新生成后会补充分数、判断依据和不确定性说明。",
-          style = MaterialTheme.typography.bodyMedium,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-      }
-    }
-    return
-  }
-
-  val band = DeepAnalysisReportAnalytics.aiWritingBand(writing.score)
-  val score = writing.score.coerceIn(0, 100)
-
-  Surface(
-    color = MaterialTheme.colorScheme.surface,
-    shape = RoundedCornerShape(18.dp),
-    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-  ) {
-    Column(
-      modifier = Modifier.padding(18.dp),
-      verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-      Row(
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.Top,
-      ) {
-        Column(
-          modifier = Modifier.weight(1f),
-          verticalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
-          Text("这篇文章像 AI 写的吗？", style = MaterialTheme.typography.titleLarge)
-          Text(
-            "根据用词、结构、细节和引用方式做倾向判断，不是作者身份鉴定。",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
-        }
-        Surface(
-          color = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
-          shape = RoundedCornerShape(14.dp),
-        ) {
-          Column(
-            modifier = Modifier.padding(horizontal = 13.dp, vertical = 10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-          ) {
-            Row(verticalAlignment = Alignment.Bottom) {
-              Text(
-                score.toString(),
-                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onSurface,
-              )
-              Text(
-                "/100",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-              )
-            }
-            Text(
-              band?.label ?: "倾向不明显",
-              style = MaterialTheme.typography.labelMedium,
-              color = MaterialTheme.colorScheme.primary,
-            )
-          }
-        }
-      }
-
-      AiWritingMeter(score)
-
-      Text(
-        writing.summary,
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurface,
-      )
-
-      if (writing.signals.isNotEmpty()) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          Text(
-            "判断依据 · ${writing.signals.size} 条文本线索",
-            style = MaterialTheme.typography.labelLarge,
-          )
-          writing.signals.forEach { signal ->
-            AiSignalCard(
-              leaning = signal.leaning,
-              label = signal.label,
-              detail = signal.detail,
-            )
-          }
-        }
-      }
-
-      Surface(
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        shape = RoundedCornerShape(12.dp),
-      ) {
-        Row(
-          modifier = Modifier.padding(12.dp),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-          verticalAlignment = Alignment.Top,
-        ) {
-          Icon(
-            Icons.Outlined.Info,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(17.dp),
-          )
-          Text(
-            "这是基于文本特征的倾向判断，不是作者身份鉴定。改写、模板化写作和人机协作都可能造成误判。",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
-        }
       }
     }
   }
@@ -1317,7 +1002,7 @@ private fun ReasoningContent(report: DeepAnalysisReport) {
           horizontalAlignment = Alignment.CenterHorizontally,
         ) {
           Box(
-            modifier = Modifier.padding(top = 4.dp).size(15.dp),
+            modifier = Modifier.size(15.dp),
             contentAlignment = Alignment.Center,
           ) {
             Box(
@@ -1359,16 +1044,17 @@ private fun ReasoningContent(report: DeepAnalysisReport) {
 @Composable
 private fun FactsContent(report: DeepAnalysisReport) {
   val evidence = remember(report) { DeepAnalysisReportAnalytics.evidenceMix(report) }
-  Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+  val palette = com.idickies.storing.ui.theme.QiankunjieTheme.palette
+  Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
     report.keyFacts.forEach { fact ->
       val source = fact.basis == "source"
       Surface(
-        color = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        color = palette.elevatedSurface,
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, palette.hairline),
       ) {
         Column(
-          modifier = Modifier.padding(14.dp),
+          modifier = Modifier.padding(13.dp),
           verticalArrangement = Arrangement.spacedBy(7.dp),
         ) {
           Surface(
@@ -1407,16 +1093,17 @@ private fun FactsContent(report: DeepAnalysisReport) {
 @Composable
 private fun ViewpointsContent(report: DeepAnalysisReport) {
   val stances = remember(report) { DeepAnalysisReportAnalytics.stanceMix(report) }
-  Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+  val palette = com.idickies.storing.ui.theme.QiankunjieTheme.palette
+  Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
     report.viewpoints.forEach { viewpoint ->
       val color = stanceColor(viewpoint.stance)
       Surface(
-        color = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        color = palette.elevatedSurface,
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, palette.hairline),
       ) {
         Column(
-          modifier = Modifier.padding(15.dp),
+          modifier = Modifier.padding(13.dp),
           verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
           Surface(color = color.copy(alpha = 0.10f), shape = CircleShape) {
@@ -1441,12 +1128,13 @@ private fun ViewpointsContent(report: DeepAnalysisReport) {
 
 @Composable
 private fun RisksContent(report: DeepAnalysisReport) {
+  val palette = com.idickies.storing.ui.theme.QiankunjieTheme.palette
   Surface(
-    color = MaterialTheme.colorScheme.surface,
-    shape = RoundedCornerShape(16.dp),
-    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+    color = palette.elevatedSurface,
+    shape = RoundedCornerShape(12.dp),
+    border = BorderStroke(1.dp, palette.hairline),
   ) {
-    Column(modifier = Modifier.padding(horizontal = 15.dp, vertical = 4.dp)) {
+    Column(modifier = Modifier.padding(horizontal = 13.dp, vertical = 2.dp)) {
       report.risks.forEachIndexed { index, risk ->
         Row(
           modifier = Modifier.padding(vertical = 12.dp),
@@ -1474,7 +1162,7 @@ private fun RisksContent(report: DeepAnalysisReport) {
 @Composable
 private fun ActionsContent(report: DeepAnalysisReport) {
   val palette = com.idickies.storing.ui.theme.QiankunjieTheme.palette
-  var checked by remember(report) { mutableStateOf(emptySet<Int>()) }
+  var checked by rememberSaveable(report) { mutableStateOf(emptyList<Int>()) }
   Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
     report.actions.forEachIndexed { index, action ->
       val isChecked = index in checked
@@ -1530,11 +1218,13 @@ private fun ActionsContent(report: DeepAnalysisReport) {
 
 @Composable
 private fun QuestionsContent(report: DeepAnalysisReport) {
+  val palette = com.idickies.storing.ui.theme.QiankunjieTheme.palette
   Surface(
-    color = MaterialTheme.colorScheme.surfaceVariant,
-    shape = RoundedCornerShape(16.dp),
+    color = palette.elevatedSurface,
+    shape = RoundedCornerShape(12.dp),
+    border = BorderStroke(1.dp, palette.hairline),
   ) {
-    Column(modifier = Modifier.padding(horizontal = 15.dp, vertical = 4.dp)) {
+    Column(modifier = Modifier.padding(horizontal = 13.dp, vertical = 2.dp)) {
       report.questions.forEachIndexed { index, question ->
         Row(
           modifier = Modifier.padding(vertical = 12.dp),

@@ -112,7 +112,7 @@ fun QiankunjieCompactBottomBar(
     modifier = modifier
       .fillMaxWidth()
       .windowInsetsPadding(WindowInsets.navigationBars)
-      .padding(start = 10.dp, end = 10.dp, bottom = 14.dp),
+      .padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
     horizontalArrangement = Arrangement.spacedBy(8.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
@@ -217,7 +217,7 @@ fun CompactBottomBarItem(
           color = palette.accentGold,
           contentColor = palette.onAccentGold,
           shape = CircleShape,
-          modifier = Modifier.offset(x = 9.dp, y = (-7).dp),
+          modifier = Modifier.offset(x = 11.dp, y = (-9).dp),
         ) {
           Text(
             if (badgeCount > 99) "99+" else badgeCount.toString(),

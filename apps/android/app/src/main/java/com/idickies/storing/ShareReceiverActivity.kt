@@ -174,7 +174,7 @@ class ShareReceiverActivity : ComponentActivity() {
 }
 
 @Composable
-private fun ShareReceiverScreen(
+internal fun ShareReceiverScreen(
   sharedText: String,
   importFiles: List<SharedImportFile>,
   onFinished: () -> Unit,

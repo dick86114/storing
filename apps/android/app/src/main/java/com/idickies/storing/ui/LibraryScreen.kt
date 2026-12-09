@@ -99,8 +99,6 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Favorite
-import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.IosShare
@@ -125,7 +123,7 @@ import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Star
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material3.AssistChip
@@ -136,8 +134,6 @@ import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
@@ -244,7 +240,6 @@ import com.idickies.storing.library.shouldLoadMore
 import com.idickies.storing.library.canManageArticle
 import com.idickies.storing.library.publicationAction
 import com.idickies.storing.library.remainingCategoryAssignmentIds
-import com.idickies.storing.ui.DeepAnalysisSheet
 import com.idickies.storing.library.archiveSourceFilters
 import com.idickies.storing.library.toggleArchiveBatchSelection
 import com.idickies.storing.reader.ReaderWebView
@@ -411,9 +406,15 @@ internal val libraryControlMetrics = LibraryControlMetrics(
 
 internal val libraryArchiveControlMetrics = LibraryArchiveControlMetrics(
   maxRows = 2,
-  toolbarHeight = 40.dp,
+  toolbarHeight = 32.dp,
   batchActionSharesToolbar = true,
 )
+
+/** 资料库全页统一左右对齐参考线：顶栏、分类条、归档工具栏、文章行与悬浮底栏共用 14dp。 */
+internal val libraryListHorizontalRail = 14.dp
+
+/** 分类芯片条固定高度（不再被 M3 TextButton 的 48dp 最小可点高撑开）。 */
+internal val libraryCategoryChipHeight = 28.dp
 
 internal val libraryMenuMetrics = LibraryMenuMetrics(
   moreMenuWidth = 216.dp,
@@ -496,7 +497,7 @@ internal fun LibrarySortMenu(
         text = sort.label,
         icon = when (sort) {
           LibrarySort.Collected -> Icons.Outlined.MoveToInbox
-          LibrarySort.Favorited -> Icons.Outlined.FavoriteBorder
+          LibrarySort.Favorited -> Icons.Outlined.StarBorder
           LibrarySort.Archived -> Icons.Outlined.Archive
           LibrarySort.Published -> Icons.Outlined.Public
         },
@@ -550,118 +551,6 @@ internal fun LibrarySortMenu(
 }
 
 @Composable
-internal fun LibraryPresentationModeSelector(
-  selected: ArticleListPresentationMode,
-  onSelect: (ArticleListPresentationMode) -> Unit,
-) {
-  val isDark = isQiankunjieDarkTheme()
-  Surface(
-    modifier = Modifier
-      .height(libraryControlMetrics.triggerHeight)
-      .let { base ->
-        if (isDark) base else base.liquidGlass(
-          shape = libraryControlShape,
-          role = LiquidGlassRole.Control,
-          shadowElevation = 2.dp,
-        )
-      },
-    color = Color.Transparent,
-    shape = libraryControlShape,
-    border = if (isDark) androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline) else null,
-  ) {
-    Row(modifier = Modifier.padding(2.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-      listOf(
-        ArticleListPresentationMode.CompactList to Icons.AutoMirrored.Outlined.ViewList,
-        ArticleListPresentationMode.Grid to Icons.Outlined.ViewModule,
-        ArticleListPresentationMode.Card to Icons.Outlined.ViewAgenda,
-      ).forEach { (mode, icon) ->
-        val isSelected = mode == selected
-        Box(
-          modifier = Modifier
-            .size(libraryControlMetrics.presentationCellSize)
-            .clip(RoundedCornerShape(10.dp))
-            .background(
-              if (isSelected) {
-                if (isDark) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.primaryContainer
-              } else Color.Transparent,
-            )
-            .border(
-              width = 0.7.dp,
-              color = if (isSelected && !isDark) Color.Transparent else Color.Transparent,
-              shape = RoundedCornerShape(10.dp),
-            ),
-          contentAlignment = Alignment.Center,
-        ) {
-          IconButton(onClick = { onSelect(mode) }) {
-            Icon(
-              icon,
-              contentDescription = mode.label,
-              tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-              modifier = Modifier.size(22.dp),
-            )
-          }
-        }
-      }
-    }
-  }
-}
-
-@Composable
-internal fun LibrarySourceMenu(
-  expanded: Boolean,
-  onDismissRequest: () -> Unit,
-  anchorWidth: androidx.compose.ui.unit.Dp,
-  options: List<ArchiveSourceFilter>,
-  selected: ArchiveSourceFilter,
-  sourceCounts: Map<String, Int>,
-  onSelect: (ArchiveSourceFilter) -> Unit,
-) {
-  val palette = com.idickies.storing.ui.theme.QiankunjieTheme.palette
-  QiankunjieOverflowMenu(
-    expanded = expanded,
-    onDismissRequest = onDismissRequest,
-    anchorWidth = anchorWidth,
-    menuWidth = libraryMenuMetrics.sourceMenuWidth,
-  ) {
-    QiankunjieMenuSectionLabel("选择来源")
-    Row(
-      modifier = Modifier
-        .fillMaxWidth()
-        .horizontalScroll(rememberScrollState())
-        .padding(horizontal = 12.dp, vertical = 2.dp)
-        .padding(bottom = 10.dp),
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-      options.forEach { filter ->
-        val isSelected = filter == selected
-        val count = filter.category?.let(sourceCounts::get) ?: sourceCounts.values.sum()
-        val label = if (filter.category == null) "全部" else filter.label
-        Surface(
-          modifier = Modifier.clickable { onSelect(filter); onDismissRequest() },
-          color = if (isSelected) palette.accentSoftPill else palette.subtleFill,
-          contentColor = if (isSelected) palette.accentText else palette.inkSecondary,
-          shape = RoundedCornerShape(99.dp),
-          border = androidx.compose.foundation.BorderStroke(
-            0.8.dp,
-            if (isSelected) palette.accentBorder else palette.hairline,
-          ),
-        ) {
-          Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            if (isSelected) Icon(Icons.Outlined.Check, contentDescription = "当前来源筛选", modifier = Modifier.size(15.dp))
-            Text(label, fontSize = 12.sp, maxLines = 1)
-            Text("($count)", fontSize = 12.sp, color = palette.inkMuted)
-          }
-        }
-      }
-    }
-  }
-}
-
-@Composable
 internal fun LibraryMoreMenu(
   expanded: Boolean,
   onDismissRequest: () -> Unit,
@@ -679,8 +568,8 @@ internal fun LibraryMoreMenu(
     anchorWidth = anchorWidth,
     menuWidth = libraryMenuMetrics.moreMenuWidth,
   ) {
-    libraryMoreMenuItems(activeJobCount).forEachIndexed { index, row ->
-      if (index > 0) QiankunjieMenuDivider()
+    libraryMoreMenuItems(activeJobCount).forEach { row ->
+      if (row.item == LibraryMoreMenuItem.Update) QiankunjieMenuDivider()
       when (row.item) {
         LibraryMoreMenuItem.Tasks -> QiankunjieMenuItem(
           text = "采集任务",
@@ -711,6 +600,14 @@ internal fun LibraryMoreMenu(
           text = "检查更新",
           icon = Icons.Outlined.Sync,
           onClick = { onDismissRequest(); onCheckUpdate() },
+          trailing = {
+            Text(
+              "v${BuildConfig.VERSION_NAME}",
+              fontSize = 12.sp,
+              color = palette.inkMuted,
+              maxLines = 1,
+            )
+          },
         )
         LibraryMoreMenuItem.About -> QiankunjieMenuItem(
           text = "关于",
@@ -974,6 +871,10 @@ fun LibraryScreen(
 
   val detail = state.detail
   val detailError = state.detailError
+  // 任何来源加载出的文章详情（含公开阅读 / 离线阅读）都计入今日阅历；记录按天去重。
+  LaunchedEffect(detail?.id) {
+    detail?.id?.let(readingJournalViewModel::recordOpen)
+  }
   when {
     showLibrarySearch -> LibrarySearchScreen(initialQuery = state.searchQuery, state = state, onBack = { libraryViewModel.search(""); showLibrarySearch = false }, onSearch = libraryViewModel::search, onOpen = { id -> lastOpenedArticleId = id; readingJournalViewModel.recordOpen(id); libraryViewModel.open(id) }, onLongPress = { longPressedArticle = it })
 
@@ -1134,7 +1035,7 @@ fun LibraryScreen(
               modifier = Modifier
                 .fillMaxWidth()
                 .height(46.dp)
-                .padding(start = 14.dp, end = 12.dp),
+                .padding(start = libraryListHorizontalRail, end = 8.dp),
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -1213,13 +1114,12 @@ fun LibraryScreen(
                     icon = Icons.Outlined.MoreVert,
                     contentDescription = "更多与设置",
                     onClick = { moreExpanded = true },
-                    hitSize = 40.dp,
-                    iconSize = 22.dp,
+                    iconSize = 20.dp,
                   )
                   LibraryMoreMenu(
                     expanded = moreExpanded,
                     onDismissRequest = { moreExpanded = false },
-                    anchorWidth = 40.dp,
+                    anchorWidth = 30.dp,
                     activeJobCount = jobsState.activeJobCount,
                     onOpenTasks = { showTasks = true },
                     onOpenSettings = { showSettings = true },
@@ -1279,7 +1179,7 @@ fun LibraryScreen(
                 icon = when (item) {
                   LibraryView.Published -> Icons.Outlined.Public
                   LibraryView.Inbox -> Icons.Outlined.Inbox
-                  LibraryView.Favorites -> if (state.view == item) Icons.Outlined.Star else Icons.Outlined.StarBorder
+                  LibraryView.Favorites -> if (state.view == item) Icons.Filled.Star else Icons.Outlined.StarBorder
                   LibraryView.Archive -> Icons.Outlined.Inventory2
                 },
                 selected = state.view == item && state.searchQuery.isBlank(),
@@ -1326,7 +1226,7 @@ fun LibraryScreen(
           collectSubmitting = collectState.submitting, collectMessage = collectState.message, activeJobCount = jobsState.activeJobCount,
           onOpenTasks = { showTasks = true },
           onEmptyAction = {
-            if (state.view == LibraryView.Inbox) openManualCollect()
+            if (renderedView == LibraryView.Inbox) openManualCollect()
             else libraryViewModel.select(LibraryView.Inbox)
           },
           onSort = libraryViewModel::selectSort, onToggleSortOrder = libraryViewModel::toggleSortOrder,
@@ -1342,6 +1242,7 @@ fun LibraryScreen(
           onPrepareArchiveCategories = libraryViewModel::prepareArchiveCategories,
           onDownloadBulkExport = libraryViewModel::downloadBulkExport,
           onClearBulkResult = libraryViewModel::clearBulkResult,
+          onDismissBulkExport = libraryViewModel::dismissBulkExportJob,
           onCategoryStripPressedChanged = { pressed -> categoryStripPressed = pressed },
           onRefresh = ::refreshListPreservingPosition, onLoadMore = libraryViewModel::loadMore, onOpen = { id -> lastOpenedArticleId = id; readingJournalViewModel.recordOpen(id); libraryViewModel.open(id) },
           activeArticleId = lastOpenedArticleId,
@@ -1550,45 +1451,61 @@ private fun CollectJobsDialog(
     sheetState = sheetState,
     containerColor = com.idickies.storing.ui.theme.QiankunjieTheme.palette.listBackground,
   ) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-      Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-          Text("采集任务", style = MaterialTheme.typography.titleMedium)
-          if (state.activeJobCount > 0) {
-            Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = MaterialTheme.shapes.small) {
-              Text("${state.activeJobCount} 进行中", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
-            }
-          }
-        }
-        if (state.jobs.any { it.isTerminal }) {
-          val palette = com.idickies.storing.ui.theme.QiankunjieTheme.palette
-          TextButton(onClick = { viewModel.clearFinished() }) {
-            Icon(Icons.Outlined.DeleteSweep, contentDescription = null, tint = palette.inkSecondary, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.size(4.dp))
-            Text("清理已完成", fontSize = 12.5.sp, color = palette.inkSecondary)
-          }
-        }
-      }
-      when {
-        state.loading -> Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(modifier = Modifier.size(24.dp)) }
-        state.error != null && state.jobs.isEmpty() -> Text(state.error ?: "加载失败", color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(20.dp))
-        state.jobs.isEmpty() -> EmptyCollectJobs()
-        else -> LazyColumn(
-          modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
-          contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-          verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-          items(state.jobs, key = { it.id }) { job ->
-            CompactCollectJobRow(job = job, onRetry = { viewModel.retry(job.id) }, onOpenArticle = { job.articleId?.let(onOpenArticle) })
+    CollectJobsSheetContent(
+      state = state,
+      onClearFinished = { viewModel.clearFinished() },
+      onRetry = { id -> viewModel.retry(id) },
+      onOpenArticle = onOpenArticle,
+    )
+  }
+}
+
+/** 采集任务面板的纯内容：不依赖 ViewModel，便于 UILab 直接渲染生产样式。 */
+@Composable
+internal fun CollectJobsSheetContent(
+  state: com.idickies.storing.collect.CollectJobsUiState,
+  onClearFinished: () -> Unit,
+  onRetry: (Int) -> Unit,
+  onOpenArticle: (Int) -> Unit,
+) {
+  Column(modifier = Modifier.fillMaxWidth()) {
+    Row(
+      modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("采集任务", style = MaterialTheme.typography.titleMedium)
+        if (state.activeJobCount > 0) {
+          Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = MaterialTheme.shapes.small) {
+            Text("${state.activeJobCount} 进行中", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
           }
         }
       }
-      Spacer(Modifier.height(24.dp))
+      if (state.jobs.any { it.isTerminal }) {
+        val palette = com.idickies.storing.ui.theme.QiankunjieTheme.palette
+        TextButton(onClick = onClearFinished) {
+          Icon(Icons.Outlined.DeleteSweep, contentDescription = null, tint = palette.inkSecondary, modifier = Modifier.size(16.dp))
+          Spacer(Modifier.size(4.dp))
+          Text("清理已完成", fontSize = 12.5.sp, color = palette.inkSecondary)
+        }
+      }
     }
+    when {
+      state.loading -> Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(modifier = Modifier.size(24.dp)) }
+      state.error != null && state.jobs.isEmpty() -> Text(state.error ?: "加载失败", color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(20.dp))
+      state.jobs.isEmpty() -> EmptyCollectJobs()
+      else -> LazyColumn(
+        modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+      ) {
+        items(state.jobs, key = { it.id }) { job ->
+          CompactCollectJobRow(job = job, onRetry = { onRetry(job.id) }, onOpenArticle = { job.articleId?.let(onOpenArticle) })
+        }
+      }
+    }
+    Spacer(Modifier.height(24.dp))
   }
 }
 
@@ -1762,7 +1679,7 @@ private fun ArticleLongPressSheet(
       Text(article.displayTitle, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
       androidx.compose.material3.HorizontalDivider()
       Spacer(Modifier.height(4.dp))
-      LongPressActionRow(icon = if (article.isFavorited) Icons.Outlined.Favorite else Icons.Outlined.FavoriteBorder, label = if (article.isFavorited) "取消收藏" else "收藏", tint = MaterialTheme.colorScheme.primary, onClick = onFavorite)
+      LongPressActionRow(icon = if (article.isFavorited) Icons.Filled.Star else Icons.Outlined.StarBorder, label = if (article.isFavorited) "取消收藏" else "收藏", tint = MaterialTheme.colorScheme.primary, onClick = onFavorite)
       LongPressActionRow(icon = if (article.isArchived) Icons.Outlined.MoveToInbox else Icons.Outlined.Archive, label = if (article.isArchived) "移回收件箱" else "归档并分类", tint = MaterialTheme.colorScheme.primary, onClick = onArchive)
       if (isPublished) LongPressActionRow(icon = Icons.AutoMirrored.Outlined.Label, label = "取消发布", tint = MaterialTheme.colorScheme.primary, onClick = onUnpublish)
       LongPressActionRow(icon = Icons.Outlined.DeleteOutline, label = "删除", tint = MaterialTheme.colorScheme.error, onClick = onDelete)
@@ -1801,7 +1718,7 @@ private fun collectStageLabel(stage: String): String = when (stage.lowercase()) 
 }
 
 @Composable
-private fun LibraryCatChip(
+internal fun LibraryCatChip(
   label: String,
   selected: Boolean,
   dotColor: Color? = null,
@@ -1810,6 +1727,7 @@ private fun LibraryCatChip(
   val palette = com.idickies.storing.ui.theme.QiankunjieTheme.palette
   Row(
     modifier = Modifier
+      .height(libraryCategoryChipHeight)
       .clip(RoundedCornerShape(7.dp))
       .background(if (selected) palette.accentSoftPill else palette.elevatedSurface)
       .border(
@@ -1818,7 +1736,7 @@ private fun LibraryCatChip(
         shape = RoundedCornerShape(7.dp),
       )
       .clickable(onClick = onClick)
-      .padding(horizontal = 9.dp, vertical = 4.dp),
+      .padding(horizontal = 10.dp),
     horizontalArrangement = Arrangement.spacedBy(5.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
@@ -1836,7 +1754,7 @@ private fun LibraryCatChip(
 }
 
 @Composable
-private fun LibraryToolChip(
+internal fun LibraryToolChip(
   label: String,
   leading: ImageVector? = null,
   trailing: ImageVector? = null,
@@ -1861,7 +1779,7 @@ private fun LibraryToolChip(
 }
 
 @Composable
-private fun LibraryTopBarIcon(
+internal fun LibraryTopBarIcon(
   icon: ImageVector,
   contentDescription: String,
   onClick: () -> Unit,
@@ -1904,6 +1822,7 @@ private fun LibraryList(
   onPrepareArchiveCategories: () -> Unit,
   onDownloadBulkExport: () -> Unit,
   onClearBulkResult: () -> Unit,
+  onDismissBulkExport: () -> Unit,
   onCategoryStripPressedChanged: (Boolean) -> Unit,
   onRefresh: () -> Unit,
   onLoadMore: () -> Unit,
@@ -1959,25 +1878,23 @@ private fun LibraryList(
       modifier = Modifier.fillMaxSize().background(listPalette.listBackground),
       state = listState,
       contentPadding = PaddingValues(
-        start = 10.dp,
-        end = 10.dp,
-        top = 8.dp,
+        start = libraryListHorizontalRail,
+        end = libraryListHorizontalRail,
+        top = 10.dp,
         bottom = 96.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
       ),
-      verticalItemSpacing = 6.dp,
+      verticalItemSpacing = 8.dp,
       horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+    if (batchMode || state.view == LibraryView.Archive || state.searchQuery.isNotBlank()) {
     item(span = StaggeredGridItemSpan.FullLine) {
       var sortExpanded by remember { mutableStateOf(false) }
       var sortAnchorWidth by remember { mutableStateOf(96.dp) }
       var sourceExpanded by remember { mutableStateOf(false) }
       var tagExpanded by remember { mutableStateOf(false) }
-      val sourceOptions = archiveSourceFilters(state.archiveSources)
-      val sourceCounts = state.archiveSources.associate { it.source to it.count }
-      if (batchMode || state.view == LibraryView.Archive || state.searchQuery.isNotBlank()) {
         Column(
-          modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
-          verticalArrangement = Arrangement.spacedBy(6.dp),
+          modifier = Modifier.fillMaxWidth(),
+          verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
         if (ArchiveSourceFilter.isAvailableFor(state.view, state.searchQuery)) {
           Row(
@@ -2001,8 +1918,15 @@ private fun LibraryList(
                 onClick = { onArchiveCategory(category.id) },
               )
             }
-            TextButton(onClick = onOpenCategoryManagement, contentPadding = PaddingValues(horizontal = 6.dp)) {
-              Text("管理", fontSize = 11.sp)
+            Box(
+              modifier = Modifier
+                .height(libraryCategoryChipHeight)
+                .clip(RoundedCornerShape(7.dp))
+                .clickable(onClick = onOpenCategoryManagement)
+                .padding(horizontal = 8.dp),
+              contentAlignment = Alignment.Center,
+            ) {
+              Text("管理", fontSize = 11.sp, lineHeight = 14.sp, color = listPalette.accentText)
             }
           }
           if (state.archiveCategoriesLoading && state.archiveCategories.isEmpty()) {
@@ -2056,6 +1980,7 @@ private fun LibraryList(
             },
             onDismissResult = onClearBulkResult,
             onDownloadExport = onDownloadBulkExport,
+            onDismissExportJob = onDismissBulkExport,
           )
           if (!batchMode) Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
           if (state.view != LibraryView.Published && state.searchQuery.isBlank()) {
@@ -2434,12 +2359,6 @@ private fun ArticleReader(article: ArticleDetail, sourceViewTitle: String, uiSca
                   icon = Icons.Outlined.Sync,
                   onClick = { moreExpanded = false; confirmDeepAnalysisRegenerate = true },
                 )
-                QiankunjieMenuItem(
-                  text = "删除深度解析报告",
-                  icon = Icons.Outlined.DeleteOutline,
-                  danger = true,
-                  onClick = { moreExpanded = false; confirmDeepAnalysisDelete = true },
-                )
                 QiankunjieMenuDivider()
               }
               QiankunjieMenuItem(
@@ -2470,7 +2389,7 @@ private fun ArticleReader(article: ArticleDetail, sourceViewTitle: String, uiSca
               )
               if (canManage) QiankunjieMenuItem(
                 text = if (article.isFavorited) "取消收藏" else "收藏",
-                icon = if (article.isFavorited) Icons.Outlined.Favorite else Icons.Outlined.FavoriteBorder,
+                icon = if (article.isFavorited) Icons.Filled.Star else Icons.Outlined.StarBorder,
                 onClick = { moreExpanded = false; onFavorite() },
               )
               if (canManage) QiankunjieMenuItem(
@@ -2503,12 +2422,6 @@ private fun ArticleReader(article: ArticleDetail, sourceViewTitle: String, uiSca
                   )
                 }
               }
-              if (canManage) QiankunjieMenuItem(
-                text = "删除",
-                icon = Icons.Outlined.DeleteOutline,
-                danger = true,
-                onClick = { moreExpanded = false; confirmDelete = true },
-              )
               if (canManage && !downloadingOffline) {
                 if (isOfflineAvailable) {
                   QiankunjieMenuItem(
@@ -2530,12 +2443,27 @@ private fun ArticleReader(article: ArticleDetail, sourceViewTitle: String, uiSca
                   )
                 }
               }
-              if (canManage) QiankunjieMenuItem(
-                text = "永久删除",
-                icon = Icons.Outlined.DeleteForever,
-                danger = true,
-                onClick = { moreExpanded = false; confirmPermanentDelete = true },
-              )
+              if (readerMode == "analysis" || canManage) {
+                QiankunjieMenuDivider()
+                if (readerMode == "analysis") QiankunjieMenuItem(
+                  text = "删除深度解析报告",
+                  icon = Icons.Outlined.DeleteOutline,
+                  danger = true,
+                  onClick = { moreExpanded = false; confirmDeepAnalysisDelete = true },
+                )
+                if (canManage) QiankunjieMenuItem(
+                  text = "删除",
+                  icon = Icons.Outlined.DeleteOutline,
+                  danger = true,
+                  onClick = { moreExpanded = false; confirmDelete = true },
+                )
+                if (canManage) QiankunjieMenuItem(
+                  text = "永久删除",
+                  icon = Icons.Outlined.DeleteForever,
+                  danger = true,
+                  onClick = { moreExpanded = false; confirmPermanentDelete = true },
+                )
+              }
             }
           }
       }
@@ -2617,7 +2545,12 @@ private fun ArticleReader(article: ArticleDetail, sourceViewTitle: String, uiSca
         onReload = onDeepAnalysis,
         onDelete = { confirmDeepAnalysisDelete = true },
         standalone = false,
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 112.dp),
+        contentPadding = PaddingValues(
+          start = 20.dp,
+          end = 20.dp,
+          top = 12.dp,
+          bottom = 112.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+        ),
       )
       }
       }
@@ -2626,15 +2559,14 @@ private fun ArticleReader(article: ArticleDetail, sourceViewTitle: String, uiSca
     var webLoaded by remember(article.id, detailRefreshVersion) { mutableStateOf(false) }
     var pendingRestorePosition by remember(article.id, detailRefreshVersion) { mutableStateOf<Float?>(null) }
     var hasRestoredPosition by remember(article.id, detailRefreshVersion) { mutableStateOf(false) }
-    // 底部悬浮操作栏会覆盖正文末行：把 Scaffold 的底栏内边距 + 24dp 呼吸空间
-    // 交给 WebView 容器，滚到底时可以完整看到最后一行。
+    // WebView 通铺至屏幕底边，正文可自然滑入悬浮底栏后方；
+    // 滚动余量通过 CSS --qj-bottom-pad 注入，末行落在底栏上方 24dp，无硬截断。
+    val readerBottomPaddingPx = (padding.calculateBottomPadding().value.roundToInt() + 24)
+      .coerceAtLeast(108)
     Column(
       modifier = Modifier
         .fillMaxSize()
-        .padding(
-          top = padding.calculateTopPadding(),
-          bottom = padding.calculateBottomPadding() + 24.dp,
-        ),
+        .padding(top = padding.calculateTopPadding()),
     ) {
         if (showReaderProgress && !html.isNullOrBlank()) {
           Box(
@@ -2662,7 +2594,7 @@ private fun ArticleReader(article: ArticleDetail, sourceViewTitle: String, uiSca
               themeStyle,
             )
             val webViewHolder = remember(article.id, detailRefreshVersion) { mutableStateOf<android.webkit.WebView?>(null) }
-            LaunchedEffect(readerColorScheme, effectiveReaderPreferences, themeStyle) {
+            LaunchedEffect(readerColorScheme, effectiveReaderPreferences, themeStyle, readerBottomPaddingPx) {
               if (!webLoaded) return@LaunchedEffect
               val target = webViewHolder.value ?: return@LaunchedEffect
               ReaderWebView.applyAppearance(
@@ -2670,6 +2602,7 @@ private fun ArticleReader(article: ArticleDetail, sourceViewTitle: String, uiSca
                 readerColorScheme,
                 effectiveReaderPreferences,
                 themeStyle,
+                bottomPaddingPx = readerBottomPaddingPx,
               )
             }
             // Fallback: ensure skeleton disappears even if onPageCommitVisible doesn't fire.
@@ -2716,6 +2649,7 @@ private fun ArticleReader(article: ArticleDetail, sourceViewTitle: String, uiSca
                       headerHtml,
                       documentBaseUrl = documentBaseUrl,
                       themeStyle = themeStyle,
+                      bottomPaddingPx = readerBottomPaddingPx,
                     )
                   }
                   SwipeRefreshLayout(webContext).apply {
@@ -2753,7 +2687,12 @@ private fun ArticleReader(article: ArticleDetail, sourceViewTitle: String, uiSca
           ) {
             LazyColumn(
               modifier = Modifier.fillMaxSize(),
-              contentPadding = PaddingValues(horizontal = 22.dp, vertical = 18.dp),
+              contentPadding = PaddingValues(
+                start = 22.dp,
+                end = 22.dp,
+                top = 18.dp,
+                bottom = padding.calculateBottomPadding() + 24.dp,
+              ),
               verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
             article.coverImage?.trim()?.takeIf { it.startsWith("https://") || it.startsWith("http://") }?.let { coverUrl ->
@@ -3006,7 +2945,7 @@ internal fun QiankunjieReaderTopBar(
         modifier = Modifier
           .fillMaxWidth()
           .height(46.dp)
-          .padding(start = 4.dp, end = 8.dp),
+          .padding(start = 4.dp, end = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
@@ -3139,11 +3078,20 @@ internal fun LibraryEmptyState(view: LibraryView, isSearchResult: Boolean, onAct
     verticalArrangement = Arrangement.spacedBy(10.dp),
   ) {
     val darkTheme = isQiankunjieDarkTheme()
-    Image(
-      painter = painterResource(if (darkTheme) R.drawable.empty_library_dark else R.drawable.empty_library_light),
-      contentDescription = null,
+    val emptyGlowPalette = com.idickies.storing.ui.theme.QiankunjieTheme.palette
+    Box(
       modifier = Modifier.fillMaxWidth(0.6f).aspectRatio(1f),
-    )
+      contentAlignment = Alignment.Center,
+    ) {
+      // 极轻淡同心双环微光，衬在空态水墨图背后，不抢墨线。
+      Box(modifier = Modifier.fillMaxSize().border(0.8.dp, emptyGlowPalette.hairline, CircleShape))
+      Box(modifier = Modifier.fillMaxSize(0.82f).border(0.8.dp, emptyGlowPalette.hairline, CircleShape))
+      Image(
+        painter = painterResource(if (darkTheme) R.drawable.empty_library_dark else R.drawable.empty_library_light),
+        contentDescription = null,
+        modifier = Modifier.fillMaxSize(0.9f),
+      )
+    }
     Text(title, style = MaterialTheme.typography.titleMedium, fontSize = 15.5.sp, color = MaterialTheme.colorScheme.onBackground)
     if (!isSearchResult) {
       val poetic = when (view) {

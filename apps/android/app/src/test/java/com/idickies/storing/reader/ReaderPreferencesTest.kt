@@ -19,7 +19,8 @@ class ReaderPreferencesTest {
       preferences = ReaderPreferences(textZoomPercent = 110, lineHeight = 2.0f, horizontalPaddingPx = 28),
     )
 
-    assertTrue(document.contains("padding:0 28px 108px"))
+    assertTrue(document.contains("padding:0 28px var(--qj-bottom-pad)"))
+    assertTrue(document.contains("--qj-bottom-pad: 108px"))
     assertTrue(document.contains("line-height:2.0"))
   }
 }

@@ -118,7 +118,6 @@ val articleCardLayout = ArticleCardLayout(
 )
 
 private val CompactThumbnailSize = 58.dp
-private val UnreadSlotWidth = 8.dp
 
 /** Article card state markers share one order across every list presentation. */
 internal enum class ArticleCardStatusMarker { Favorite, Archived, Published }
@@ -357,25 +356,37 @@ fun QiankunjieCompactArticleRow(
       }
     }
     Row(
-      modifier = Modifier.padding(start = 6.dp, end = 9.dp, top = 9.dp, bottom = 9.dp),
+      modifier = Modifier.padding(
+        start = if (highlighted) 10.dp else 0.dp,
+        end = if (highlighted) 10.dp else 0.dp,
+        top = 9.dp,
+        bottom = 9.dp,
+      ),
       horizontalArrangement = Arrangement.spacedBy(8.dp),
       verticalAlignment = Alignment.Top,
     ) {
-      UnreadSlot(article)
       Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         if (selectionEnabled) {
           SelectionMark(selected = selected, onClick = { onSelectionChange(article.id) })
         }
-        Text(
-          article.displayTitle,
-          style = MaterialTheme.typography.bodyMedium,
-          fontSize = 13.5.sp,
-          lineHeight = 18.sp,
-          fontWeight = FontWeight.SemiBold,
-          color = palette.inkPrimary,
-          maxLines = 2,
-          overflow = TextOverflow.Ellipsis,
-        )
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Top) {
+          if (article.showsUnreadDot) {
+            Box(
+              modifier = Modifier.padding(top = 5.dp).size(5.5.dp).background(palette.accentGold, CircleShape),
+            )
+          }
+          Text(
+            article.displayTitle,
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyMedium,
+            fontSize = 13.5.sp,
+            lineHeight = 18.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = palette.inkPrimary,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
         article.aiSummary?.takeIf { it.isNotBlank() }?.let { summary ->
           Text(
             summary,
@@ -394,22 +405,6 @@ fun QiankunjieCompactArticleRow(
           modifier = Modifier.size(CompactThumbnailSize),
           shape = RoundedCornerShape(9.dp),
         )
-      }
-    }
-  }
-}
-
-@Composable
-private fun UnreadSlot(article: ArticleCard) {
-  val palette = QiankunjieTheme.palette
-  Box(
-    modifier = Modifier.width(UnreadSlotWidth).padding(top = 6.dp),
-    contentAlignment = Alignment.TopCenter,
-  ) {
-    if (article.showsUnreadDot) {
-      Box(modifier = Modifier.size(9.dp), contentAlignment = Alignment.Center) {
-        Box(Modifier.size(9.dp).background(palette.accentSoftPill, CircleShape))
-        Box(Modifier.size(5.5.dp).background(palette.accentGold, CircleShape))
       }
     }
   }
