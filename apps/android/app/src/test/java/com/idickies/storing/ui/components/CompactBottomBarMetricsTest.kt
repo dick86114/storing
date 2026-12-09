@@ -3,6 +3,7 @@ package com.idickies.storing.ui.components
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CompactBottomBarMetricsTest {
@@ -33,6 +34,21 @@ class CompactBottomBarSelectionStyleTest {
   fun `两套主题的选中项都使用 accentSoftPill 胶囊容器`() {
     assertEquals(true, compactBottomBarItemMetrics(isDark = false).showsSelectionContainer)
     assertEquals(true, compactBottomBarItemMetrics(isDark = true).showsSelectionContainer)
+  }
+}
+
+class CompactBottomBarLabelMetricsTest {
+  @Test
+  fun `标签容器高度不小于显式行高，展开态文字不被裁切`() {
+    val label = compactBottomBarLabelMetrics
+
+    assertEquals(10f, label.fontSize.value)
+    assertTrue("行高应不小于字号", label.lineHeight.value >= label.fontSize.value)
+    assertTrue(
+      "容器高度 ${label.containerHeight.value}dp 应不小于行高 ${label.lineHeight.value}sp",
+      label.containerHeight.value >= label.lineHeight.value,
+    )
+    assertEquals(false, label.includeFontPadding)
   }
 }
 

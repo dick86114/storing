@@ -10,12 +10,14 @@ import org.junit.Test
 
 class LiquidGlassTokensTest {
   @Test
-  fun `light chrome keeps the approved restrained 0_88 to 0_92 frosted band`() {
+  fun `light chrome keeps the strengthened restrained readable frosted band`() {
     val panel = liquidGlassTokens(isDark = false, role = LiquidGlassRole.Panel)
     val chrome = liquidGlassTokens(isDark = false, role = LiquidGlassRole.Chrome)
 
     assertTrue(panel.surfaceAlpha >= 0.94f)
-    assertTrue(chrome.surfaceAlpha in 0.88f..0.92f)
+    // 底栏允许正文滚到胶囊后方，浅色 Chrome 提到 0.96 压住正文，同时仍保留半透明。
+    assertTrue(chrome.surfaceAlpha >= 0.95f)
+    assertTrue(chrome.surfaceAlpha < 1f)
     assertTrue(chrome.shadowElevation > panel.shadowElevation)
   }
 
@@ -28,7 +30,9 @@ class LiquidGlassTokensTest {
       assertTrue(tokens.borderAlpha > 0f)
     }
     val chrome = liquidGlassTokens(isDark = true, role = LiquidGlassRole.Chrome)
-    assertTrue(chrome.surfaceAlpha in 0.88f..0.92f)
+    // 深色正文对比更强，Chrome 收紧到 0.94 但依旧不是全实色。
+    assertTrue(chrome.surfaceAlpha >= 0.93f)
+    assertTrue(chrome.surfaceAlpha < 1f)
   }
 
   @Test
@@ -57,5 +61,19 @@ class LiquidGlassTokensTest {
     assertTrue("light chrome border alpha=${lightBorder.alpha}", lightBorder.alpha <= 0.25f)
     assertNotEquals(Color.White, lightBorder)
     assertEquals(ClassicJadeLightPalette.hairlineStrong, lightBorder)
+  }
+
+  @Test
+  fun `底栏玻璃叠加同色 scrim 后足以让正文不再透出`() {
+    val light = liquidGlassTokens(isDark = false, role = LiquidGlassRole.Chrome)
+    val dark = liquidGlassTokens(isDark = true, role = LiquidGlassRole.Chrome)
+    val lightEffective = 1f - (1f - light.surfaceAlpha) * (1f - liquidGlassChromeScrimAlpha)
+    val darkEffective = 1f - (1f - dark.surfaceAlpha) * (1f - liquidGlassChromeScrimAlpha)
+
+    assertTrue("浅色实际不透明度应 >= 0.98，实际 $lightEffective", lightEffective >= 0.98f)
+    assertTrue("深色实际不透明度应 >= 0.97，实际 $darkEffective", darkEffective >= 0.97f)
+    // scrim 不能把材质变成全实色，仍保留克制半透明。
+    assertTrue(lightEffective < 1f)
+    assertTrue(darkEffective < 1f)
   }
 }
