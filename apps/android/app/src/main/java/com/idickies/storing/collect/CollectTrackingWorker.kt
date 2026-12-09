@@ -36,7 +36,14 @@ class CollectTrackingWorker @AssistedInject constructor(
       MobileAuthResult.Forbidden -> return Result.failure()
     }
 
-    val job = runCatching { api.job(jobId).job }.getOrElse { return Result.retry() }
+    // 取消必须向上传播；网络失败才重试。
+    val job = try {
+      api.job(jobId).job
+    } catch (e: kotlinx.coroutines.CancellationException) {
+      throw e
+    } catch (_: Throwable) {
+      return Result.retry()
+    }
     if (!CollectNotificationPolicy.shouldNotify(job)) return Result.retry()
     CollectNotificationHelper.notify(applicationContext, job)
     return Result.success()

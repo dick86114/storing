@@ -1,8 +1,10 @@
 package com.idickies.storing.library
 
+import androidx.compose.runtime.Immutable
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
+@Immutable
 @Serializable
 data class ArticleCategory(
   val id: Int,
@@ -205,6 +207,7 @@ data class UserNotificationsResponse(
 )
 
 @Serializable
+@Immutable
 data class ArticleCard(
   val id: Int,
   val title: String? = null,
@@ -241,6 +244,7 @@ data class ArticleCard(
 }
 
 @Serializable
+@Immutable
 data class ArticleSource(
   val source: String,
   val count: Int,
@@ -248,6 +252,7 @@ data class ArticleSource(
 )
 
 @Serializable
+@Immutable
 data class ArticleTag(
   val tag: String,
   val count: Int,
@@ -269,6 +274,7 @@ data class ArticleListResponse(
 )
 
 @Serializable
+@Immutable
 data class ArticleDetail(
   val id: Int,
   val title: String? = null,

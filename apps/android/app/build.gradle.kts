@@ -58,7 +58,8 @@ android {
   buildTypes {
     release {
       if (hasReleaseSigning) signingConfig = signingConfigs.getByName("qiankunjieRelease")
-      isMinifyEnabled = false
+      isMinifyEnabled = true
+      isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
     }
     debug {
@@ -93,11 +94,9 @@ dependencies {
   implementation(libs.androidx.lifecycle.runtime)
   implementation(libs.androidx.lifecycle.viewmodel)
   implementation(libs.androidx.lifecycle.runtime.compose)
-  implementation(libs.androidx.navigation.compose)
   implementation(platform(libs.compose.bom))
   implementation(libs.compose.ui)
   implementation(libs.compose.ui.graphics)
-  implementation(libs.compose.ui.tooling.preview)
   implementation(libs.compose.material3)
   implementation(libs.compose.material.icons.extended)
   implementation(libs.hilt.android)
@@ -108,7 +107,7 @@ dependencies {
   implementation(libs.retrofit)
   implementation(libs.retrofit.serialization)
   implementation(libs.okhttp)
-  implementation(libs.okhttp.logging)
+  debugImplementation(libs.okhttp.logging)
   implementation(libs.serialization.json)
   implementation(libs.work.runtime)
   implementation(libs.coil.compose)

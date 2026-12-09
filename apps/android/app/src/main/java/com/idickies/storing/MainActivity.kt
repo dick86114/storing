@@ -23,6 +23,7 @@ class MainActivity : FragmentActivity() {
   private val articleId = mutableStateOf<Int?>(null)
   private val publicId = mutableStateOf<String?>(null)
   private val collectJobId = mutableStateOf<Int?>(null)
+  private val openDeepAnalysis = mutableStateOf(false)
   private val openMcpSettings = mutableStateOf(false)
   private val clipboardCollectUrl = mutableStateOf<String?>(null)
   private var lastClipboardPrompted: ClipboardCollectCandidate? = null
@@ -30,7 +31,8 @@ class MainActivity : FragmentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     handleIntent(intent)
-    checkClipboardForCollectionPrompt()
+    // 剪贴板只在 onResume 读取一次：onCreate 后必然进入 onResume，
+    // 避免 Android 12+ 因连读两次触发系统“已读取剪贴板”双提示。
     if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
       requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 101)
     }
@@ -45,6 +47,8 @@ class MainActivity : FragmentActivity() {
         onPublicIdOpened = { publicId.value = null },
         openCollectJobs = collectJobId.value != null,
         onCollectJobsOpened = { collectJobId.value = null },
+        openDeepAnalysis = openDeepAnalysis.value,
+        onDeepAnalysisOpened = { openDeepAnalysis.value = false },
         openMcpSettings = openMcpSettings.value,
         onMcpSettingsOpened = { openMcpSettings.value = false },
         clipboardCollectUrl = clipboardCollectUrl.value,
@@ -69,6 +73,15 @@ class MainActivity : FragmentActivity() {
     // Share text
     intent.getStringExtra(EXTRA_SHARED_TEXT)?.let {
       sharedText.value = it
+    }
+
+    // 通知深链：采集完成/失败、深度报告生成完成都会附带以下 extra。
+    intent.getIntExtra(EXTRA_ARTICLE_ID, -1).takeIf { it > 0 }?.let { articleId.value = it }
+    intent.getIntExtra(EXTRA_COLLECT_JOB_ID, -1).takeIf { it > 0 }?.let { collectJobId.value = it }
+    val deepAnalysisId = intent.getIntExtra(EXTRA_DEEP_ANALYSIS_ID, -1)
+    val deepAnalysisUserId = intent.getIntExtra(EXTRA_DEEP_ANALYSIS_USER_ID, -1)
+    if (deepAnalysisId > 0 && deepAnalysisUserId > 0) {
+      openDeepAnalysis.value = true
     }
 
     when (intent.action) {
@@ -118,6 +131,7 @@ class MainActivity : FragmentActivity() {
   private fun readClipboardCollectCandidate(): ClipboardCollectCandidate? {
     val clipboard = getSystemService(ClipboardManager::class.java) ?: return null
     val clip = clipboard.primaryClip ?: return null
+    if (clip.itemCount <= 0) return null
     val url = ManualCollectUrl.fromClipboardText(clip.getItemAt(0).coerceToText(this)) ?: return null
     return ClipboardCollectCandidate(url = url, timestamp = clip.description.timestamp)
   }

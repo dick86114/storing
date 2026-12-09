@@ -7,6 +7,7 @@ import com.idickies.storing.network.ArticleApi
 import com.idickies.storing.network.ArticleCounts
 import com.idickies.storing.network.PermanentDeleteResponse
 import com.idickies.storing.library.UserNotificationsResponse
+import com.idickies.storing.util.cancellationSafeSuspendRunCatching
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -29,7 +30,8 @@ class ArticleRepository @Inject constructor(
   ): ArticleListLoad {
     val userId = sessionStore.read()?.userId
     val canUseViewCache = sort == LibrarySort.defaultFor(view) && categories.isNullOrEmpty() && categoryId == null && tags.isNullOrEmpty() && order == "desc"
-    return runCatching { api.articles(view.apiValue, page, sort = sort.apiValue, order = order, categories = categories, categoryId = categoryId, tags = tags) }
+    // 快速切 Tab 导致的协程取消必须继续传播，不能误走 Room 回退查库。
+    return cancellationSafeSuspendRunCatching { api.articles(view.apiValue, page, sort = sort.apiValue, order = order, categories = categories, categoryId = categoryId, tags = tags) }
       .onSuccess { response ->
         if (userId != null && page == 1 && canUseViewCache) {
           cacheDao.replace(userId, view.apiValue, response.articles.map { it.toCached(userId, view.apiValue) })

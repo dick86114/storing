@@ -10,14 +10,16 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 object DiagnosticsExporter {
 
-  fun export(context: Context) {
+  suspend fun export(context: Context) {
     val timestamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
     val report = buildReport(context)
     val file = File(context.cacheDir, "diagnostics-$timestamp.txt")
-    file.writeText(report)
+    withContext(Dispatchers.IO) { file.writeText(report) }
 
     val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
     val intent = Intent(Intent.ACTION_SEND).apply {
@@ -26,7 +28,12 @@ object DiagnosticsExporter {
       putExtra(Intent.EXTRA_SUBJECT, "乾坤戒诊断信息 $timestamp")
       addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
-    context.startActivity(Intent.createChooser(intent, "导出诊断信息"))
+    try {
+      context.startActivity(Intent.createChooser(intent, "导出诊断信息"))
+    } catch (e: android.content.ActivityNotFoundException) {
+      Toast.makeText(context, "没有可用的分享应用", Toast.LENGTH_SHORT).show()
+      return
+    }
     Toast.makeText(context, "诊断信息已生成，不含敏感凭据", Toast.LENGTH_SHORT).show()
   }
 

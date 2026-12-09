@@ -3,6 +3,7 @@ package com.idickies.storing.ui
 import com.idickies.storing.ui.theme.isQiankunjieDarkTheme
 
 import android.content.ClipboardManager
+import android.content.Context
 import android.Manifest
 import android.view.ViewGroup
 import android.content.Intent
@@ -38,6 +39,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
@@ -157,6 +159,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -168,6 +171,7 @@ import androidx.core.app.ActivityCompat
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -638,6 +642,8 @@ fun LibraryScreen(
   onPublicIdOpened: () -> Unit = {},
   openCollectJobs: Boolean,
   onCollectJobsOpened: () -> Unit,
+  openDeepAnalysis: Boolean = false,
+  onDeepAnalysisOpened: () -> Unit = {},
   openMcpSettings: Boolean = false,
   onMcpSettingsOpened: () -> Unit = {},
   clipboardCollectUrl: String? = null,
@@ -678,11 +684,11 @@ fun LibraryScreen(
 ) {
   val isDarkAppearance = isQiankunjieDarkTheme()
   val palette = com.idickies.storing.ui.theme.QiankunjieTheme.palette
-  val readingJournal by readingJournalViewModel.snapshot.collectAsState()
-  val state by libraryViewModel.state.collectAsState()
-  val readerPreferences by readerPreferencesViewModel.preferences.collectAsState()
-  val collectState by collectViewModel.state.collectAsState()
-  val jobsState by jobsViewModel.state.collectAsState()
+  val readingJournal by readingJournalViewModel.snapshot.collectAsStateWithLifecycle()
+  val state by libraryViewModel.state.collectAsStateWithLifecycle()
+  val readerPreferences by readerPreferencesViewModel.preferences.collectAsStateWithLifecycle()
+  val collectState by collectViewModel.state.collectAsStateWithLifecycle()
+  val jobsState by jobsViewModel.state.collectAsStateWithLifecycle()
   val lifecycleOwner = LocalLifecycleOwner.current
   var showTasks by remember { mutableStateOf(false) }
   var showManualCollect by remember { mutableStateOf(false) }
@@ -704,7 +710,7 @@ fun LibraryScreen(
   var lastOpenedArticleId by rememberSaveable { mutableStateOf<Int?>(null) }
   var showLibrarySearch by rememberSaveable { mutableStateOf(false) }
   // 布局偏好持久化在 SharedPreferences 里，冷启动也能沿用上次选择。
-  val presentationMode by libraryLayoutViewModel.presentationMode.collectAsState()
+  val presentationMode by libraryLayoutViewModel.presentationMode.collectAsStateWithLifecycle()
   val inboxListState = rememberLazyStaggeredGridState()
   val favoritesListState = rememberLazyStaggeredGridState()
   val archiveListState = rememberLazyStaggeredGridState()
@@ -732,7 +738,6 @@ fun LibraryScreen(
   var longPressedArticle by remember { mutableStateOf<com.idickies.storing.library.ArticleCard?>(null) }
   var pendingPurgeCard by remember { mutableStateOf<com.idickies.storing.library.ArticleCard?>(null) }
   var archiveCategoryTarget by remember { mutableStateOf<ArchiveCategoryTarget?>(null) }
-  val isScrolledDown by remember(libraryListState) { derivedStateOf { libraryListState.firstVisibleItemIndex > 0 || libraryListState.firstVisibleItemScrollOffset > 200 } }
   val scope = androidx.compose.runtime.rememberCoroutineScope()
   val density = LocalDensity.current
   val bottomBarCollapseController = remember(density) { com.idickies.storing.ui.components.BottomBarScrollCollapseController(density.density) }
@@ -820,7 +825,13 @@ fun LibraryScreen(
   }
   DisposableEffect(Unit) {
     if (android.os.Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-      ActivityCompat.requestPermissions(context as ComponentActivity, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 102)
+      // 通过 ContextWrapper 安全解包 Activity，避免在非 Activity 宿主下强转崩溃。
+      val activity = generateSequence(context as Context?) { (it as? android.content.ContextWrapper)?.baseContext }
+        .filterIsInstance<androidx.activity.ComponentActivity>()
+        .firstOrNull()
+      activity?.let {
+        ActivityCompat.requestPermissions(it, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 102)
+      }
     }
     onDispose { }
   }
@@ -875,6 +886,14 @@ fun LibraryScreen(
     if (openCollectJobs) {
       showTasks = true
       onCollectJobsOpened()
+    }
+  }
+  // 深度报告通知深链：等目标文章详情加载完成后再自动切到解析页并拉取报告。
+  var pendingOpenAnalysis by remember { mutableStateOf(false) }
+  LaunchedEffect(openDeepAnalysis, state.detail?.id) {
+    if (openDeepAnalysis && state.detail != null) {
+      pendingOpenAnalysis = true
+      onDeepAnalysisOpened()
     }
   }
   LaunchedEffect(clipboardCollectUrl, isAuthenticated) {
@@ -1027,6 +1046,8 @@ fun LibraryScreen(
       isReadingCached = state.isReadingCached,
       downloadingOffline = state.downloadingOffline,
       deepAnalysis = state.deepAnalysis,
+      startInAnalysisMode = pendingOpenAnalysis,
+      onAnalysisStarted = { pendingOpenAnalysis = false },
       onOpenOfflineAsset = libraryViewModel::openOfflineAsset,
       onLoadReaderImage = { url, headers -> libraryViewModel.loadReaderImage(detail.id, url, headers) },
       onReaderPageFinished = { libraryViewModel.refreshReaderAssets(detail.id) },
@@ -1467,7 +1488,7 @@ private fun ManualCollectDialog(
   recentJobTitle: String? = null,
   recentJobStatus: String? = null,
 ) {
-  val state by viewModel.state.collectAsState()
+  val state by viewModel.state.collectAsStateWithLifecycle()
   val context = LocalContext.current
   var url by rememberSaveable(sessionId, initialUrl) { mutableStateOf(initialUrl) }
   var submittedByThisDialog by rememberSaveable(sessionId) { mutableStateOf(false) }
@@ -1481,7 +1502,12 @@ private fun ManualCollectDialog(
     if (shouldDismissManualCollectDialog(submittedByThisDialog, state.submissionAccepted)) onDismiss()
   }
   val palette = com.idickies.storing.ui.theme.QiankunjieTheme.palette
-  val clipboardText = remember { context.getSystemService(ClipboardManager::class.java)?.primaryClip?.getItemAt(0)?.coerceToText(context) }
+  val clipboardText = remember {
+    context.getSystemService(ClipboardManager::class.java)?.primaryClip
+      ?.takeIf { it.itemCount > 0 }
+      ?.getItemAt(0)
+      ?.coerceToText(context)
+  }
   val clipboardUrl = remember { ManualCollectUrl.fromClipboardText(clipboardText).orEmpty() }
   androidx.compose.material3.ModalBottomSheet(
     onDismissRequest = onDismiss,
@@ -1522,7 +1548,7 @@ private fun ManualCollectDialog(
       onPasteFromClipboard = {
         val clipboard = context.getSystemService(ClipboardManager::class.java)
         url = ManualCollectUrl.fromClipboardText(
-          clipboard?.primaryClip?.getItemAt(0)?.coerceToText(context),
+          clipboard?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context),
         ).orEmpty()
       },
       recentJobTitle = recentJobTitle,
@@ -1538,7 +1564,7 @@ private fun CollectJobsDialog(
   onOpenArticle: (Int) -> Unit,
   viewModel: CollectJobsViewModel,
 ) {
-  val state by viewModel.state.collectAsState()
+  val state by viewModel.state.collectAsStateWithLifecycle()
   val sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
   androidx.compose.material3.ModalBottomSheet(
     onDismissRequest = onDismiss,
@@ -1703,13 +1729,6 @@ private fun collectJobStatusPresentation(status: String): CollectJobStatusPresen
   else -> CollectJobStatusPresentation("正在采集", Icons.Outlined.Sync, CollectJobTone.Progress)
 }
 
-private fun collectMethodLabel(method: String): String = when (method) {
-  "singlefile" -> "SingleFile"
-  "reader" -> "Reader API"
-  "local" -> "本地兜底"
-  else -> method
-}
-
 private sealed interface ArchiveCategoryTarget {
   data class Card(val article: ArticleCard) : ArchiveCategoryTarget
   data class Detail(val article: ArticleDetail) : ArchiveCategoryTarget
@@ -1747,8 +1766,6 @@ private fun ArchiveCategoryPickerSheet(
     onAssigned = onAssigned,
   )
 }
-
-private fun parseCategoryColor(value: String): Color = runCatching { Color(android.graphics.Color.parseColor(value)) }.getOrDefault(Color.Unspecified)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -1794,12 +1811,7 @@ private fun LongPressActionRow(icon: androidx.compose.ui.graphics.vector.ImageVe
   }
 }
 
-private fun collectStrategyLabel(strategy: String): String = when (strategy) {
-  "full_page" -> "完整页面"
-  "article_only" -> "仅正文"
-  "auto" -> "自动"
-  else -> strategy
-}
+// (removed dead helper)
 
 private fun collectStageLabel(stage: String): String = when (stage.lowercase()) {
   "queued" -> "等待开始"
@@ -2407,9 +2419,32 @@ internal fun ArticleDetailSkeleton(modifier: Modifier = Modifier) {
   }
 }
 
+@Composable
+private fun ReaderProgressBar(
+  progress: () -> Float,
+  track: Color,
+  start: Color,
+  end: Color,
+) {
+  val brush = remember(start, end) { Brush.horizontalGradient(listOf(start, end)) }
+  // 进度只在 draw 阶段读取与绘制，滚动时 0 次 Compose 重组。
+  Box(
+    modifier = Modifier
+      .fillMaxWidth()
+      .height(2.dp)
+      .background(track)
+      .drawBehind {
+        val fraction = progress().coerceIn(0f, 1f)
+        if (fraction > 0f) {
+          drawRect(brush = brush, size = Size(size.width * fraction, size.height))
+        }
+      },
+  )
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ArticleReader(article: ArticleDetail, sourceViewTitle: String, uiScale: UiScalePreset, canManage: Boolean, themeStyle: AppThemeStyle, showReaderProgress: Boolean, readerColorScheme: ReaderColorScheme, readerPreferences: ReaderPreferences, processingAction: ArticleProcessingAction?, permanentDeleting: Boolean, detailRefreshing: Boolean, detailRefreshVersion: Int, savedReadingPosition: Float?, isOfflineAvailable: Boolean, isReadingOffline: Boolean, isReadingCached: Boolean, downloadingOffline: Boolean, deepAnalysis: DeepAnalysisUiState, onOpenOfflineAsset: (Uri) -> android.webkit.WebResourceResponse?, onLoadReaderImage: (String, Map<String, String>) -> android.webkit.WebResourceResponse?, onReaderPageFinished: () -> Unit, onBack: () -> Unit, onFavorite: () -> Unit, onArchive: () -> Unit, archiveCategories: List<ArticleCategory>, recentArchiveCategories: List<ArticleCategory>, archiveCategoriesLoading: Boolean, archiveCategoriesError: String?, onRetryArchiveCategories: () -> Unit, onAssignCategory: suspend (ArticleCategory) -> CategoryAssignmentResult, onCreateCategory: suspend (CategoryMutationRequest) -> CategoryCreationResult, onCategoryAssigned: (String) -> Unit, onReclassify: () -> Unit, onPublication: () -> Unit, onOpenSharePoster: () -> Unit, onProcess: (ArticleProcessingAction) -> Unit, onDownloadOffline: () -> Unit, onUpdateOffline: () -> Unit, onDeleteOffline: () -> Unit, onDelete: () -> Unit, onDeletePermanent: () -> Unit, onRefresh: () -> Unit, onUpdateTitle: (String) -> Unit, onSaveReadingPosition: (Float) -> Unit, onDeepAnalysis: () -> Unit, onDismissDeepAnalysis: () -> Unit, onSubmitDeepAnalysis: () -> Unit, onDeleteDeepAnalysis: () -> Unit, onRestoreDeepAnalysis: (Int) -> Unit, onLoadDeepAnalysisOffline: suspend (Int) -> DeepAnalysisReport?) {
+private fun ArticleReader(article: ArticleDetail, sourceViewTitle: String, uiScale: UiScalePreset, canManage: Boolean, themeStyle: AppThemeStyle, showReaderProgress: Boolean, readerColorScheme: ReaderColorScheme, readerPreferences: ReaderPreferences, processingAction: ArticleProcessingAction?, permanentDeleting: Boolean, detailRefreshing: Boolean, detailRefreshVersion: Int, savedReadingPosition: Float?, isOfflineAvailable: Boolean, isReadingOffline: Boolean, isReadingCached: Boolean, downloadingOffline: Boolean, deepAnalysis: DeepAnalysisUiState, startInAnalysisMode: Boolean = false, onAnalysisStarted: () -> Unit = {}, onOpenOfflineAsset: (Uri) -> android.webkit.WebResourceResponse?, onLoadReaderImage: (String, Map<String, String>) -> android.webkit.WebResourceResponse?, onReaderPageFinished: () -> Unit, onBack: () -> Unit, onFavorite: () -> Unit, onArchive: () -> Unit, archiveCategories: List<ArticleCategory>, recentArchiveCategories: List<ArticleCategory>, archiveCategoriesLoading: Boolean, archiveCategoriesError: String?, onRetryArchiveCategories: () -> Unit, onAssignCategory: suspend (ArticleCategory) -> CategoryAssignmentResult, onCreateCategory: suspend (CategoryMutationRequest) -> CategoryCreationResult, onCategoryAssigned: (String) -> Unit, onReclassify: () -> Unit, onPublication: () -> Unit, onOpenSharePoster: () -> Unit, onProcess: (ArticleProcessingAction) -> Unit, onDownloadOffline: () -> Unit, onUpdateOffline: () -> Unit, onDeleteOffline: () -> Unit, onDelete: () -> Unit, onDeletePermanent: () -> Unit, onRefresh: () -> Unit, onUpdateTitle: (String) -> Unit, onSaveReadingPosition: (Float) -> Unit, onDeepAnalysis: () -> Unit, onDismissDeepAnalysis: () -> Unit, onSubmitDeepAnalysis: () -> Unit, onDeleteDeepAnalysis: () -> Unit, onRestoreDeepAnalysis: (Int) -> Unit, onLoadDeepAnalysisOffline: suspend (Int) -> DeepAnalysisReport?) {
   val context = LocalContext.current
   val isDarkAppearance = isQiankunjieDarkTheme()
   val palette = com.idickies.storing.ui.theme.QiankunjieTheme.palette
@@ -2426,10 +2461,18 @@ private fun ArticleReader(article: ArticleDetail, sourceViewTitle: String, uiSca
     readerCollapseController.reset()
     readerBottomBarCollapsed = false
   }
-  var readerMode by rememberSaveable(article.id) { mutableStateOf("article") }
+  var readerMode by rememberSaveable(article.id) { mutableStateOf(if (startInAnalysisMode) "analysis" else "article") }
   LaunchedEffect(readerMode) {
     readerCollapseController.reset()
     readerBottomBarCollapsed = false
+  }
+  // 通知深链要求直接进入深度解析时，切到解析页并拉取报告一次。
+  LaunchedEffect(article.id, startInAnalysisMode) {
+    if (startInAnalysisMode) {
+      readerMode = "analysis"
+      onAnalysisStarted()
+      onDeepAnalysis()
+    }
   }
   var currentScrollPercentage by remember(article.id) { mutableStateOf(0f) }
   var confirmDelete by remember { mutableStateOf(false) }
@@ -2451,7 +2494,6 @@ private fun ArticleReader(article: ArticleDetail, sourceViewTitle: String, uiSca
   }
   var confirmDeepAnalysisDelete by remember(article.id) { mutableStateOf(false) }
   var confirmDeepAnalysisRegenerate by remember(article.id) { mutableStateOf(false) }
-  var showLibrarySearch by rememberSaveable { mutableStateOf(false) }
   val currentDeepAnalysisStatus = deepAnalysis.status ?: article.deepAnalysis?.status
   val hasDeepAnalysisReport = offlineReport != null || deepAnalysis.report != null
   val canDeleteDeepAnalysis = com.idickies.storing.reader.DeepAnalysisPresentation.hasDeletableDeepAnalysis(
@@ -2464,7 +2506,11 @@ private fun ArticleReader(article: ArticleDetail, sourceViewTitle: String, uiSca
 
   fun shareOriginalUrl() {
     article.originalUrl?.let { url ->
-      context.startActivity(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url))
+      try {
+        context.startActivity(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url))
+      } catch (e: android.content.ActivityNotFoundException) {
+        android.widget.Toast.makeText(context, "没有可用的分享应用", android.widget.Toast.LENGTH_SHORT).show()
+      }
     }
   }
 
@@ -2482,7 +2528,11 @@ private fun ArticleReader(article: ArticleDetail, sourceViewTitle: String, uiSca
       val intent = Intent(Intent.ACTION_SEND).setType("text/plain")
         .putExtra(Intent.EXTRA_TEXT, url)
         .putExtra(Intent.EXTRA_SUBJECT, article.displayTitle)
-      context.startActivity(Intent.createChooser(intent, "分享公开链接"))
+      try {
+        context.startActivity(Intent.createChooser(intent, "分享公开链接"))
+      } catch (e: android.content.ActivityNotFoundException) {
+        android.widget.Toast.makeText(context, "没有可用的分享应用", android.widget.Toast.LENGTH_SHORT).show()
+      }
     }
   }
   Scaffold(
@@ -2676,14 +2726,12 @@ private fun ArticleReader(article: ArticleDetail, sourceViewTitle: String, uiSca
     if (readerMode == "analysis") {
       Column(modifier = Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
       if (showReaderProgress) {
-        Box(modifier = Modifier.fillMaxWidth().height(2.dp).background(palette.subtleFill)) {
-          Box(
-            modifier = Modifier
-              .fillMaxWidth(currentScrollPercentage.coerceIn(0f, 1f))
-              .height(2.dp)
-              .background(Brush.horizontalGradient(listOf(palette.accentGold, palette.accentJade))),
-          )
-        }
+        ReaderProgressBar(
+          progress = { currentScrollPercentage },
+          track = palette.subtleFill,
+          start = palette.accentGold,
+          end = palette.accentJade,
+        )
       }
       Box(modifier = Modifier.weight(1f)) {
       DeepAnalysisReportContent(
@@ -2749,19 +2797,12 @@ private fun ArticleReader(article: ArticleDetail, sourceViewTitle: String, uiSca
         .padding(top = padding.calculateTopPadding()),
     ) {
         if (showReaderProgress && !html.isNullOrBlank()) {
-          Box(
-            modifier = Modifier
-              .fillMaxWidth()
-              .height(2.dp)
-              .background(palette.subtleFill),
-          ) {
-            Box(
-              modifier = Modifier
-                .fillMaxWidth(currentScrollPercentage.coerceIn(0f, 1f))
-                .height(2.dp)
-                .background(Brush.horizontalGradient(listOf(palette.accentGold, palette.accentJade))),
-            )
-          }
+          ReaderProgressBar(
+            progress = { currentScrollPercentage },
+            track = palette.subtleFill,
+            start = palette.accentGold,
+            end = palette.accentJade,
+          )
         }
         if (!html.isNullOrBlank()) {
           val documentBaseUrl = if (isReadingOffline) com.idickies.storing.offline.offlineDocumentBaseUrl(article.id) else "https://storing.idickies.cc"
@@ -2860,6 +2901,25 @@ private fun ArticleReader(article: ArticleDetail, sourceViewTitle: String, uiSca
                   }
                 },
                 update = { swipeRefresh -> swipeRefresh.isRefreshing = detailRefreshing },
+                onRelease = { swipeRefresh ->
+                  // 彻底退出阅读页或切换文章时销毁 Chromium 原生堆，防止 WebView 泄漏 Activity。
+                  swipeRefresh.setOnRefreshListener(null)
+                  val webView = (0 until swipeRefresh.childCount)
+                    .map { swipeRefresh.getChildAt(it) }
+                    .filterIsInstance<android.webkit.WebView>()
+                    .firstOrNull()
+                  if (webView != null) {
+                    webView.stopLoading()
+                    webView.webViewClient = android.webkit.WebViewClient()
+                    webView.setOnScrollChangeListener(null)
+                    webView.loadUrl("about:blank")
+                    webView.clearHistory()
+                    webView.clearCache(false)
+                    swipeRefresh.removeView(webView)
+                    webView.destroy()
+                  }
+                  swipeRefresh.removeAllViews()
+                },
                 modifier = Modifier.fillMaxSize(),
               )
               if (!webLoaded) {

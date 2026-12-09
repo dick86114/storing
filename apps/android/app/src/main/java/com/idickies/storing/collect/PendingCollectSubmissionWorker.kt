@@ -37,8 +37,13 @@ class PendingCollectSubmissionWorker @AssistedInject constructor(
     val userId = sessionAuthenticator.currentTokens()?.userId ?: return Result.success()
     repeat(MAX_SUBMISSIONS_PER_RUN) {
       val pending = pendingSubmissionDao.next(userId) ?: return Result.success()
-      val job = runCatching { collectApi.submit(MobileCollectRequest(pending.url, pending.source)).job }
-        .getOrElse { return Result.retry() }
+      val job = try {
+        collectApi.submit(MobileCollectRequest(pending.url, pending.source)).job
+      } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+      } catch (_: Throwable) {
+        return Result.retry()
+      }
       pendingSubmissionDao.delete(pending.id)
       CollectTrackingScheduler.schedule(applicationContext, job.id)
     }

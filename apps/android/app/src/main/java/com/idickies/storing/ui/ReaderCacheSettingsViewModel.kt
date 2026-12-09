@@ -38,15 +38,14 @@ class ReaderCacheSettingsViewModel @Inject constructor(
 
   fun refresh() {
     viewModelScope.launch {
-      val automaticBytes = offlineDownloadManager.automaticCacheSize()
-      val automaticCount = offlineDownloadManager.automaticCacheCount()
-      val automaticImageCount = offlineDownloadManager.automaticImageCount()
+      // 单遍扫描：一次拿齐自动缓存数量/图片数/占用，避免三次全量遍历。
+      val summary = offlineDownloadManager.automaticCacheSummary()
       val imageBytes = CacheManager.imageCacheSize(context)
       mutableState.update {
         it.copy(
-          automaticBytes = automaticBytes,
-          automaticCount = automaticCount,
-          automaticImageCount = automaticImageCount,
+          automaticBytes = summary.bytes,
+          automaticCount = summary.count,
+          automaticImageCount = summary.imageCount,
           imageBytes = imageBytes,
           loading = false,
         )

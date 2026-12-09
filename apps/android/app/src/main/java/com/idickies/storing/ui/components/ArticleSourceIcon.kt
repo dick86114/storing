@@ -9,11 +9,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import coil3.compose.SubcomposeAsyncImage
-import coil3.compose.SubcomposeAsyncImageContent
+import coil3.compose.AsyncImage
 import com.idickies.storing.R
 import java.net.URI
 
@@ -47,23 +47,20 @@ fun ArticleSourceIdentityIcon(
   size: Dp = 16.dp,
 ) {
   val identity = remember(source, originalUrl) { articleSourceIcon(source, originalUrl) }
+  // 列表内 favicon 用轻量 AsyncImage，避免 SubcomposeAsyncImage 的嵌套子组合开销。
+  val fallbackPainter = rememberVectorPainter(Icons.Outlined.Public)
   when (identity.type) {
     ArticleSourceIconType.Wechat -> Image(
       painter = painterResource(R.drawable.ic_source_wechat),
       contentDescription = "微信公众号来源",
       modifier = modifier.size(size),
     )
-    ArticleSourceIconType.Website -> SubcomposeAsyncImage(
+    ArticleSourceIconType.Website -> AsyncImage(
       model = identity.faviconUrl,
       contentDescription = "网站来源",
       modifier = modifier.size(size),
-      loading = {
-        Icon(Icons.Outlined.Public, contentDescription = "网页来源", tint = tint, modifier = Modifier.size(size))
-      },
-      error = {
-        Icon(Icons.Outlined.Public, contentDescription = "网页来源", tint = tint, modifier = Modifier.size(size))
-      },
-      success = { SubcomposeAsyncImageContent() },
+      placeholder = fallbackPainter,
+      error = fallbackPainter,
     )
     ArticleSourceIconType.Globe -> Icon(
       imageVector = Icons.Outlined.Public,

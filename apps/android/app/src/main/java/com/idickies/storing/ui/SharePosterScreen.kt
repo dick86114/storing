@@ -46,6 +46,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,6 +62,7 @@ import com.idickies.storing.ui.theme.QiankunjieTheme
 import com.idickies.storing.ui.theme.QiankunjieRadius
 import com.idickies.storing.ui.components.liquidGlassSurfaceColor
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -72,6 +74,7 @@ fun SharePosterScreen(
 ) {
   val context = LocalContext.current
   val palette = com.idickies.storing.ui.theme.QiankunjieTheme.palette
+  val scope = rememberCoroutineScope()
   var posterBitmap by remember { mutableStateOf<Bitmap?>(null) }
   var isGenerating by remember { mutableStateOf(true) }
   var error by remember { mutableStateOf<String?>(null) }
@@ -102,8 +105,8 @@ fun SharePosterScreen(
     bottomBar = {
       if (posterBitmap != null) {
         PosterActionBar(
-          onSave = { savePosterToGallery(context, posterBitmap!!) },
-          onShare = { sharePoster(context, posterBitmap!!, article.displayTitle) },
+          onSave = { scope.launch { savePosterToGallery(context, posterBitmap!!) } },
+          onShare = { scope.launch { sharePoster(context, posterBitmap!!, article.displayTitle) } },
         )
       }
     },
@@ -205,7 +208,7 @@ private fun PosterActionBar(onSave: () -> Unit, onShare: () -> Unit) {
   }
 }
 
-private fun savePosterToGallery(context: Context, bitmap: Bitmap) {
+private suspend fun savePosterToGallery(context: Context, bitmap: Bitmap) {
   val filename = "qiankunjie-${System.currentTimeMillis()}.png"
   val contentValues = ContentValues().apply {
     put(MediaStore.MediaColumns.DISPLAY_NAME, filename)
@@ -223,29 +226,36 @@ private fun savePosterToGallery(context: Context, bitmap: Bitmap) {
     MediaStore.Images.Media.EXTERNAL_CONTENT_URI
   }
 
-  val uri = resolver.insert(collection, contentValues) ?: return
-  resolver.openOutputStream(uri)?.use { out ->
-    bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+  val saved = withContext(Dispatchers.IO) {
+    val uri = resolver.insert(collection, contentValues) ?: return@withContext false
+    resolver.openOutputStream(uri)?.use { out ->
+      bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+    }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+      contentValues.clear()
+      contentValues.put(MediaStore.MediaColumns.IS_PENDING, 0)
+      resolver.update(uri, contentValues, null, null)
+    }
+    true
   }
-
-  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-    contentValues.clear()
-    contentValues.put(MediaStore.MediaColumns.IS_PENDING, 0)
-    resolver.update(uri, contentValues, null, null)
+  if (saved) {
+    android.widget.Toast.makeText(context, "已保存到相册", android.widget.Toast.LENGTH_SHORT).show()
   }
-
-  android.widget.Toast.makeText(context, "已保存到相册", android.widget.Toast.LENGTH_SHORT).show()
 }
 
-private fun sharePoster(context: Context, bitmap: Bitmap, title: String) {
-  val uri = saveBitmapToCache(context, bitmap, title) ?: return
+private suspend fun sharePoster(context: Context, bitmap: Bitmap, title: String) {
+  val uri = withContext(Dispatchers.IO) { saveBitmapToCache(context, bitmap, title) } ?: return
   val intent = Intent(Intent.ACTION_SEND).apply {
     type = "image/png"
     putExtra(Intent.EXTRA_STREAM, uri)
     putExtra(Intent.EXTRA_TEXT, title)
     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
   }
-  context.startActivity(Intent.createChooser(intent, "分享海报"))
+  try {
+    context.startActivity(Intent.createChooser(intent, "分享海报"))
+  } catch (e: android.content.ActivityNotFoundException) {
+    android.widget.Toast.makeText(context, "没有可用的分享应用", android.widget.Toast.LENGTH_SHORT).show()
+  }
 }
 
 private fun saveBitmapToCache(context: Context, bitmap: Bitmap, title: String): Uri? {
@@ -253,13 +263,8 @@ private fun saveBitmapToCache(context: Context, bitmap: Bitmap, title: String): 
     val cacheDir = context.cacheDir
     val file = java.io.File(cacheDir, "share-${title.take(20).replace(Regex("[^a-zA-Z0-9\\u4e00-\\u9fa5]"), "_")}-${System.currentTimeMillis()}.png")
     file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-    // Use FileProvider if available; fallback to file://
-    val fileProviderAuthority = "${context.packageName}.fileprovider"
-    try {
-      androidx.core.content.FileProvider.getUriForFile(context, fileProviderAuthority, file)
-    } catch (_: Exception) {
-      Uri.fromFile(file)
-    }
+    // minSdk=31 下 file:// URI 会抛 FileUriExposedException，必须只用 FileProvider。
+    androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
   } catch (e: Exception) {
     null
   }

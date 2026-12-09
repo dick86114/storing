@@ -35,15 +35,24 @@ object CacheManager {
 
   /** Clear image cache only. Preserves Room cache (article metadata, pending submissions). */
   suspend fun clearImageCache(context: Context): Long = withContext(Dispatchers.IO) {
-    val freed = clearDir(context.cacheDir, "image_cache") + clearDir(context.cacheDir, "coil")
+    val freed = clearDir(context.cacheDir, "image_cache") +
+      clearDir(context.cacheDir, "coil") +
+      // Coil 3 实际磁盘缓存目录
+      clearDir(context.cacheDir, "coil3_disk_cache")
+    // 同时清空 Coil 内存缓存，避免刚清理完又被内存命中显示旧图。
+    try {
+      coil3.SingletonImageLoader.get(context).memoryCache?.clear()
+    } catch (_: Throwable) {
+      // ImageLoader 尚未初始化时忽略。
+    }
     freed
   }
 
   private fun imageCacheSizeInternal(context: Context): Long {
     val cacheDir = context.cacheDir
-    val coilDir = File(cacheDir, "image_cache")
-    val coilDir2 = File(cacheDir, "coil")
-    return dirSize(coilDir) + dirSize(coilDir2)
+    return dirSize(File(cacheDir, "image_cache")) +
+      dirSize(File(cacheDir, "coil")) +
+      dirSize(File(cacheDir, "coil3_disk_cache"))
   }
 
   private fun databaseSize(context: Context): Long {

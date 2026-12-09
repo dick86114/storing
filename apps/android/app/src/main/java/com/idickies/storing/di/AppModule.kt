@@ -2,7 +2,6 @@ package com.idickies.storing.di
 
 import android.content.Context
 import com.idickies.storing.ApiConfiguration
-import com.idickies.storing.BuildConfig
 import com.idickies.storing.auth.DeviceIdentityProvider
 import com.idickies.storing.auth.KeystoreSessionStore
 import com.idickies.storing.auth.SessionStore
@@ -13,6 +12,7 @@ import com.idickies.storing.database.ReadingPositionDao
 import com.idickies.storing.offline.OfflineArticleDao
 import com.idickies.storing.network.AccessTokenInterceptor
 import com.idickies.storing.network.ClientHeadersInterceptor
+import com.idickies.storing.network.NetworkLogging
 import com.idickies.storing.network.SessionRecoveryAuthenticator
 import com.idickies.storing.network.ArticleApi
 import com.idickies.storing.network.AiApi
@@ -31,7 +31,6 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
-import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
 import com.idickies.storing.network.KotlinxSerializationFactory
 import javax.inject.Named
@@ -91,14 +90,8 @@ object AppModule {
       .addInterceptor(AccessTokenInterceptor(sessionStore))
       .authenticator(sessionRecoveryAuthenticator)
       .apply {
-        if (BuildConfig.ENABLE_NETWORK_LOGGING) {
-          addInterceptor(
-            HttpLoggingInterceptor().apply {
-              level = HttpLoggingInterceptor.Level.BASIC
-              redactHeader("X-GitHub-Token")
-            },
-          )
-        }
+        // 网络日志拦截器只存在于 debug 源集，release 中该方法返回 null。
+        NetworkLogging.interceptor()?.let { addInterceptor(it) }
       }
       .build()
 
@@ -109,6 +102,18 @@ object AppModule {
       .baseUrl(ApiConfiguration.baseUrl)
       .client(okHttpClient)
       .addConverterFactory(KotlinxSerializationFactory.create(json))
+      .build()
+
+  /**
+   * 供更新下载等外部域名使用的客户端：复用同一连接池，但绝不携带
+   * Storing 鉴权拦截器与 401 重放 authenticator，杜绝凭证外泄。
+   */
+  @Provides
+  @Singleton
+  @Named("external")
+  fun provideExternalHttpClient(baseClient: OkHttpClient): OkHttpClient =
+    baseClient.newBuilder()
+      .authenticator(okhttp3.Authenticator.NONE)
       .build()
 
   @Provides
@@ -171,6 +176,12 @@ abstract class AuthBindingsModule {
   @Binds
   @Singleton
   abstract fun bindMobileSessionAuthenticator(authRepository: com.idickies.storing.auth.AuthRepository): com.idickies.storing.auth.MobileSessionAuthenticator
+
+  @Binds
+  @Singleton
+  abstract fun bindAccountLocalCacheCleaner(
+    cleaner: com.idickies.storing.auth.RoomAccountLocalCacheCleaner,
+  ): com.idickies.storing.auth.AccountLocalCacheCleaner
 }
 
 @Module

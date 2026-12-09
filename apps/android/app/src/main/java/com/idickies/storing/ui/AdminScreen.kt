@@ -51,6 +51,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -78,7 +79,7 @@ fun AdminScreen(
   onBack: () -> Unit,
   viewModel: AdminViewModel = hiltViewModel(),
 ) {
-  val state by viewModel.state.collectAsState()
+  val state by viewModel.state.collectAsStateWithLifecycle()
   var selectedTab by remember { mutableIntStateOf(0) }
   var showCreateUser by remember { mutableStateOf(false) }
   var editingUser by remember { mutableStateOf<AdminUser?>(null) }

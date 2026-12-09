@@ -14,7 +14,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import com.idickies.storing.categories.CategoryCatalogRepository
 import com.idickies.storing.categories.CategoryCreationResult
 import com.idickies.storing.library.ArticleCard
@@ -24,6 +23,7 @@ import com.idickies.storing.network.ArticleCounts
 import com.idickies.storing.reader.ReadingPositionRepository
 import com.idickies.storing.offline.OfflineDownloadManager
 import com.idickies.storing.offline.offlineReaderDetail
+import com.idickies.storing.util.cancellationSafeSuspendRunCatching
 import javax.inject.Inject
 
 private const val SEARCH_DEBOUNCE_MILLIS = 350L
@@ -161,6 +161,7 @@ class LibraryViewModel @Inject constructor(
   private val lastSeenCounts = mutableMapOf<LibraryView, Int>()
   private var deepAnalysisJob: Job? = null
   private var deepAnalysisPollJob: Job? = null
+  private var detailLoadJob: Job? = null
 
   init {
     viewModelScope.launch {
@@ -682,7 +683,8 @@ class LibraryViewModel @Inject constructor(
   fun open(id: Int) {
     deepAnalysisJob?.cancel()
     deepAnalysisPollJob?.cancel()
-    viewModelScope.launch {
+    detailLoadJob?.cancel()
+    detailLoadJob = viewModelScope.launch {
       val card = mutableState.value.articles.firstOrNull { it.id == id }
       mutableState.update {
         it.copy(
@@ -711,7 +713,7 @@ class LibraryViewModel @Inject constructor(
         }
         return@launch
       }
-      runCatching { repository.detail(id, card?.publicId.takeIf { mutableState.value.view == LibraryView.Published }) }
+      cancellationSafeSuspendRunCatching { repository.detail(id, card?.publicId.takeIf { mutableState.value.view == LibraryView.Published }) }
         .onSuccess { article ->
           val offlineAvailable = runCatching { offlineDownloadManager.isPinned(id) }.getOrDefault(false)
           mutableState.update {
@@ -736,7 +738,8 @@ class LibraryViewModel @Inject constructor(
   fun openOffline(id: Int) {
     deepAnalysisJob?.cancel()
     deepAnalysisPollJob?.cancel()
-    viewModelScope.launch {
+    detailLoadJob?.cancel()
+    detailLoadJob = viewModelScope.launch {
       mutableState.update {
         it.copy(
           loadingDetail = true,
@@ -816,7 +819,8 @@ class LibraryViewModel @Inject constructor(
   fun openByPublicId(publicId: String) {
     deepAnalysisJob?.cancel()
     deepAnalysisPollJob?.cancel()
-    viewModelScope.launch {
+    detailLoadJob?.cancel()
+    detailLoadJob = viewModelScope.launch {
       mutableState.update {
         it.copy(
           loadingDetail = true,
@@ -829,7 +833,7 @@ class LibraryViewModel @Inject constructor(
           deepAnalysis = DeepAnalysisUiState(),
         )
       }
-      runCatching { repository.detail(0, publicId) }
+      cancellationSafeSuspendRunCatching { repository.detail(0, publicId) }
         .onSuccess { article ->
           mutableState.update { it.copy(loadingDetail = false, detail = article, isReadingOffline = false, isReadingCached = false) }
           runCatching { offlineDownloadManager.saveAutomatic(article) }
@@ -841,6 +845,7 @@ class LibraryViewModel @Inject constructor(
   fun closeDetail() {
     deepAnalysisPollJob?.cancel()
     deepAnalysisJob?.cancel()
+    detailLoadJob?.cancel()
     mutableState.update { it.copy(deepAnalysis = DeepAnalysisUiState()) }
     mutableState.value.detail?.id?.let(::refreshReaderAssets)
     mutableState.update { it.copy(detail = null, detailError = null, loadingDetail = false, detailRefreshing = false, savedReadingPosition = null, isReadingOffline = false, isReadingCached = false) }
@@ -1415,7 +1420,10 @@ class LibraryViewModel @Inject constructor(
   fun clearBulkResult() = mutableState.update { it.copy(bulkResult = null) }
 
   /** 关闭批量导出结果弹窗，避免 Succeeded / Failed 状态把用户困在对话框里。 */
-  fun dismissBulkExportJob() = mutableState.update { it.copy(bulkExportJob = null) }
+  fun dismissBulkExportJob() {
+    bulkExportPollJob?.cancel()
+    mutableState.update { it.copy(bulkExportJob = null) }
+  }
 
   fun downloadBulkExport() {
     val job = mutableState.value.bulkExportJob ?: return
@@ -1560,6 +1568,6 @@ class LibraryViewModel @Inject constructor(
     offlineDownloadManager.saveDeepAnalysis(articleId, report)
   }
 
-  fun loadDeepAnalysisOffline(articleId: Int): DeepAnalysisReport? =
-    runBlocking { offlineDownloadManager.loadDeepAnalysis(articleId) }
+  suspend fun loadDeepAnalysisOffline(articleId: Int): DeepAnalysisReport? =
+    offlineDownloadManager.loadDeepAnalysis(articleId)
 }

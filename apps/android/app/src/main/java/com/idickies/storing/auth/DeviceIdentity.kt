@@ -21,14 +21,21 @@ fun interface DeviceIdentitySource {
 class DeviceIdentityProvider(context: Context) : DeviceIdentitySource {
   private val prefs = context.getSharedPreferences(DEVICE_PREFS, Context.MODE_PRIVATE)
 
+  // 设备标识与名称在进程内恒定，缓存后避免每次请求都读取 SharedPreferences。
+  @Volatile private var cached: DeviceIdentity? = null
+
   override fun current(): DeviceIdentity {
-    val deviceId = prefs.getString(DEVICE_ID_KEY, null)
-      ?: UUID.randomUUID().toString().also { prefs.edit().putString(DEVICE_ID_KEY, it).apply() }
-    val deviceName = listOfNotNull(Build.MANUFACTURER, Build.MODEL)
-      .joinToString(" ")
-      .trim()
-      .take(128)
-      .ifBlank { "Android device" }
-    return DeviceIdentity(deviceId, deviceName, BuildConfig.VERSION_NAME)
+    cached?.let { return it }
+    return synchronized(this) {
+      cached?.let { return it }
+      val deviceId = prefs.getString(DEVICE_ID_KEY, null)
+        ?: UUID.randomUUID().toString().also { prefs.edit().putString(DEVICE_ID_KEY, it).apply() }
+      val deviceName = listOfNotNull(Build.MANUFACTURER, Build.MODEL)
+        .joinToString(" ")
+        .trim()
+        .take(128)
+        .ifBlank { "Android device" }
+      DeviceIdentity(deviceId, deviceName, BuildConfig.VERSION_NAME).also { cached = it }
+    }
   }
 }

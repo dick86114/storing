@@ -75,7 +75,9 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -178,8 +180,9 @@ fun QiankunjieSettingsScreen(
       localExpandedSections + section
     }
   }
-  val readerCacheState by readerCacheViewModel.state.collectAsState()
+  val readerCacheState by readerCacheViewModel.state.collectAsStateWithLifecycle()
   val context = LocalContext.current
+  val diagnosticsScope = androidx.compose.runtime.rememberCoroutineScope()
   val settingsPreferences = remember {
     context.getSharedPreferences(SETTINGS_UI_PREFERENCES, Context.MODE_PRIVATE)
   }
@@ -539,7 +542,7 @@ fun QiankunjieSettingsScreen(
             icon = Icons.Outlined.BugReport,
             title = "导出诊断信息",
             detail = "生成设备与应用诊断报告，不含敏感凭据",
-            onClick = { DiagnosticsExporter.export(context) },
+            onClick = { diagnosticsScope.launch { DiagnosticsExporter.export(context) } },
           )
           SettingsRow(
             icon = Icons.Outlined.Info,
