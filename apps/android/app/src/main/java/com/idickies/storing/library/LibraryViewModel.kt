@@ -110,6 +110,10 @@ data class LibraryUiState(
   val counts: ArticleCounts? = null,
   val badgeCounts: Map<LibraryView, Int> = emptyMap(),
   val permanentDeleting: Boolean = false,
+  val togglingFavoriteIds: Set<Int> = emptySet(),
+  val favoriteMessage: String? = null,
+  val deletingArticleIds: Set<Int> = emptySet(),
+  val deleteProgress: DeleteProgressState? = null,
   val savedReadingPosition: Float? = null,
   val isOfflineAvailable: Boolean = false,
   val isReadingOffline: Boolean = false,
@@ -843,14 +847,26 @@ class LibraryViewModel @Inject constructor(
   }
 
   fun toggleFavoriteCard(article: ArticleCard) {
+    if (FavoriteOptimisticReducer.isPending(mutableState.value, article.id)) return
+    val original = article.isFavorited
+    val target = !original
+    mutableState.update { FavoriteOptimisticReducer.begin(it, article.id, target) }
     viewModelScope.launch {
-      runCatching { repository.toggleFavorite(article.id) }.onSuccess { result ->
-        mutableState.update { state ->
-          state.copy(articles = state.articles.map { if (it.id == article.id) it.copy(isFavorited = result.isFavorited) else it })
+      runCatching { repository.toggleFavorite(article.id) }
+        .onSuccess { result ->
+          mutableState.update { FavoriteOptimisticReducer.succeed(it, article.id, result.isFavorited) }
+          loadCounts()
+          runCatching { offlineDownloadManager.updateFavorite(article.id, result.isFavorited) }
         }
-      }
+        .onFailure { error ->
+          mutableState.update {
+            FavoriteOptimisticReducer.fail(it, article.id, original, error.message, offline = it.isReadingOffline)
+          }
+        }
     }
   }
+
+  fun clearFavoriteMessage() = mutableState.update { FavoriteOptimisticReducer.clearMessage(it) }
 
   fun toggleArchiveCard(article: ArticleCard, categoryId: Int? = null) {
     viewModelScope.launch {
@@ -866,22 +882,59 @@ class LibraryViewModel @Inject constructor(
   }
 
   fun deleteCard(article: ArticleCard) {
+    if (article.id in mutableState.value.deletingArticleIds) return
+    beginDelete(setOf(article.id), isPermanent = false)
     viewModelScope.launch {
-      runCatching { repository.delete(article.id) }.onSuccess {
-        mutableState.update { state -> state.copy(articles = state.articles.filterNot { it.id == article.id }) }
-        loadCounts()
-      }
+      runCatching { repository.delete(article.id) }
+        .onSuccess {
+          mutableState.update { state -> state.copy(articles = state.articles.filterNot { it.id == article.id }) }
+          finishDelete(setOf(article.id))
+          loadCounts()
+        }
+        .onFailure { error -> failDelete(error.message ?: "删除文章失败") }
     }
   }
 
   fun deletePermanentCard(article: ArticleCard) {
+    if (article.id in mutableState.value.deletingArticleIds) return
+    beginDelete(setOf(article.id), isPermanent = true)
     viewModelScope.launch {
-      runCatching { repository.deletePermanent(article.id) }.onSuccess {
-        mutableState.update { state -> state.copy(articles = state.articles.filterNot { it.id == article.id }) }
-        loadCounts()
-      }
+      runCatching { repository.deletePermanent(article.id) }
+        .onSuccess {
+          mutableState.update { state -> state.copy(articles = state.articles.filterNot { it.id == article.id }) }
+          finishDelete(setOf(article.id))
+          loadCounts()
+        }
+        .onFailure { error -> failDelete(error.message ?: "永久删除失败") }
     }
   }
+
+  private fun beginDelete(ids: Set<Int>, isPermanent: Boolean) {
+    mutableState.update {
+      it.copy(
+        deletingArticleIds = ids,
+        deleteProgress = DeleteProgressPolicy.start(ids, isPermanent),
+      )
+    }
+  }
+
+  private fun finishDelete(succeeded: Set<Int>) {
+    mutableState.update { state ->
+      val progress = state.deleteProgress
+      state.copy(
+        deletingArticleIds = state.deletingArticleIds - succeeded,
+        deleteProgress = progress?.let { DeleteProgressPolicy.finish(it, succeeded.size) },
+      )
+    }
+  }
+
+  private fun failDelete(message: String) {
+    mutableState.update {
+      it.copy(deletingArticleIds = emptySet(), deleteProgress = null, processingError = message)
+    }
+  }
+
+  fun dismissDeleteProgress() = mutableState.update { it.copy(deleteProgress = null, deletingArticleIds = emptySet()) }
 
   fun unpublishCard(article: ArticleCard) {
     viewModelScope.launch {
@@ -915,15 +968,22 @@ class LibraryViewModel @Inject constructor(
   }
 
   fun toggleFavorite(article: ArticleDetail) {
+    if (FavoriteOptimisticReducer.isPending(mutableState.value, article.id)) return
+    val original = article.isFavorited
+    val target = !original
+    mutableState.update { FavoriteOptimisticReducer.begin(it, article.id, target) }
     viewModelScope.launch {
-      runCatching { repository.toggleFavorite(article.id) }.onSuccess { result ->
-        mutableState.update { state ->
-          state.copy(
-            detail = state.detail?.copy(isFavorited = result.isFavorited),
-            articles = state.articles.map { if (it.id == article.id) it.copy(isFavorited = result.isFavorited) else it },
-          )
+      runCatching { repository.toggleFavorite(article.id) }
+        .onSuccess { result ->
+          mutableState.update { FavoriteOptimisticReducer.succeed(it, article.id, result.isFavorited) }
+          loadCounts()
+          runCatching { offlineDownloadManager.updateFavorite(article.id, result.isFavorited) }
         }
-      }
+        .onFailure { error ->
+          mutableState.update {
+            FavoriteOptimisticReducer.fail(it, article.id, original, error.message, offline = it.isReadingOffline)
+          }
+        }
     }
   }
 
@@ -1200,7 +1260,17 @@ class LibraryViewModel @Inject constructor(
     if (action == BulkToolbarAction.SetCategory) return
     if (mutableState.value.bulkRunningAction != null) return
     val articleIds = validatedBulkArticleIds(ids)
-    mutableState.update { it.copy(bulkRunningAction = action, bulkResult = null, processingError = null) }
+    val isDelete = action == BulkToolbarAction.Delete || action == BulkToolbarAction.PermanentDelete
+    mutableState.update {
+      it.copy(
+        bulkRunningAction = action,
+        bulkResult = null,
+        processingError = null,
+        deletingArticleIds = if (isDelete) articleIds.toSet() else it.deletingArticleIds,
+        deleteProgress = if (isDelete) DeleteProgressPolicy.start(articleIds.toSet(), action == BulkToolbarAction.PermanentDelete) else it.deleteProgress,
+      )
+    }
+    val progressTicker = if (isDelete) viewModelScope.launch { animateDeleteProgress() } else null
     viewModelScope.launch {
       runCatching {
         when (action) {
@@ -1223,10 +1293,17 @@ class LibraryViewModel @Inject constructor(
           }
           is ArticleBulkActionResult -> {
             val result = NativeBulkResult.from(value)
+            progressTicker?.cancel()
             mutableState.update { state ->
               state.copy(
                 bulkResult = result,
                 bulkRunningAction = null,
+                deletingArticleIds = state.deletingArticleIds - value.succeededIds.toSet(),
+                deleteProgress = if (isDelete) {
+                  state.deleteProgress?.let { DeleteProgressPolicy.finish(it, value.succeededIds.size) }
+                } else {
+                  state.deleteProgress
+                },
                 articles = if (action == BulkToolbarAction.Delete || action == BulkToolbarAction.PermanentDelete) {
                   state.articles.filterNot { it.id in value.succeededIds }
                 } else {
@@ -1239,7 +1316,29 @@ class LibraryViewModel @Inject constructor(
           }
         }
       }.onFailure { error ->
-        mutableState.update { it.copy(bulkRunningAction = null, processingError = error.message ?: "批量操作失败") }
+        progressTicker?.cancel()
+        mutableState.update {
+          it.copy(
+            bulkRunningAction = null,
+            processingError = error.message ?: "批量操作失败",
+            deletingArticleIds = if (isDelete) emptySet() else it.deletingArticleIds,
+            deleteProgress = if (isDelete) null else it.deleteProgress,
+          )
+        }
+      }
+    }
+  }
+
+  /** 请求进行中用轻量渐进插值把进度推到接近完成，接口返回后由 finishDelete 收到 1.0f。 */
+  private suspend fun animateDeleteProgress() {
+    val total = mutableState.value.deleteProgress?.totalCount ?: return
+    if (total <= 1) return
+    repeat(6) { step ->
+      delay(90)
+      val completed = ((total * (step + 1)) / 8).coerceIn(1, total - 1)
+      mutableState.update { state ->
+        state.deleteProgress?.let { progress -> state.copy(deleteProgress = DeleteProgressPolicy.advance(progress, completed)) }
+          ?: state
       }
     }
   }
@@ -1403,27 +1502,35 @@ class LibraryViewModel @Inject constructor(
   }
 
   fun delete(article: ArticleDetail) {
+    if (article.id in mutableState.value.deletingArticleIds) return
+    beginDelete(setOf(article.id), isPermanent = false)
     viewModelScope.launch {
-      runCatching { repository.delete(article.id) }.onSuccess {
-        offlineDownloadManager.delete(article.id)
-        readingPositionRepository.delete(article.id)
-        mutableState.update { state -> state.copy(detail = null, articles = state.articles.filterNot { it.id == article.id }) }
-        loadCounts()
-      }
+      runCatching { repository.delete(article.id) }
+        .onSuccess {
+          offlineDownloadManager.delete(article.id)
+          readingPositionRepository.delete(article.id)
+          mutableState.update { state -> state.copy(detail = null, articles = state.articles.filterNot { it.id == article.id }) }
+          finishDelete(setOf(article.id))
+          loadCounts()
+        }
+        .onFailure { error -> failDelete(error.message ?: "删除文章失败") }
     }
   }
 
   fun deletePermanent(article: ArticleDetail) {
     if (mutableState.value.permanentDeleting) return
+    beginDelete(setOf(article.id), isPermanent = true)
     viewModelScope.launch {
       mutableState.update { it.copy(permanentDeleting = true) }
       runCatching { repository.deletePermanent(article.id) }.onSuccess {
         offlineDownloadManager.delete(article.id)
         readingPositionRepository.delete(article.id)
         mutableState.update { state -> state.copy(detail = null, permanentDeleting = false, articles = state.articles.filterNot { it.id == article.id }) }
+        finishDelete(setOf(article.id))
         loadCounts()
       }.onFailure { error ->
-        mutableState.update { it.copy(permanentDeleting = false, processingError = error.message ?: "永久删除失败") }
+        mutableState.update { it.copy(permanentDeleting = false) }
+        failDelete(error.message ?: "永久删除失败")
       }
     }
   }

@@ -297,6 +297,10 @@ internal fun UiLabScreen(
     )
     return
   }
+  if (scenario.route.startsWith("r5-")) {
+    UiLabV362Showcase(scenario)
+    return
+  }
   if (captureMode) {
     when (scenario) {
       UiLabScenario.Library -> Box(modifier = Modifier.fillMaxSize()) {
@@ -411,6 +415,13 @@ internal fun UiLabScreen(
         UiLabScenario.Categories,
         UiLabScenario.CategoryPicker,
         UiLabScenario.CategoryManagementError -> Unit
+        UiLabScenario.R5Update,
+        UiLabScenario.R5BulkTop,
+        UiLabScenario.R5BulkScrolled,
+        UiLabScenario.R5Favorite,
+        UiLabScenario.R5DeleteProgress,
+        UiLabScenario.R5BottomBar,
+        UiLabScenario.R5ExternalJump -> Unit
       }
     }
   }

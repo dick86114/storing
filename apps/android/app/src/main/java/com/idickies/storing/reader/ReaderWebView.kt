@@ -56,6 +56,7 @@ object ReaderWebView {
     onPageFinished: (() -> Unit)? = null,
     onPageCommitVisible: (() -> Unit)? = null,
     onScrollChanged: ((Float) -> Unit)? = null,
+    onScrollMetrics: ((dy: Int, scrollY: Int, percentage: Float) -> Unit)? = null,
   ) {
     with(webView.settings) {
       javaScriptEnabled = safeReaderWebViewPolicy.javaScriptEnabled
@@ -98,16 +99,17 @@ object ReaderWebView {
         onPageCommitVisible?.invoke()
       }
     }
-    if (onScrollChanged != null) {
-      webView.setOnScrollChangeListener { _, _, _, _, _ ->
-        onScrollChanged(
-          readerScrollProgress(
-            scrollY = webView.scrollY,
-            contentHeightCss = webView.contentHeight,
-            scale = webView.scale,
-            viewHeightPx = webView.height,
-          ),
+    if (onScrollChanged != null || onScrollMetrics != null) {
+      webView.setOnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
+        val percentage = readerScrollProgress(
+          scrollY = webView.scrollY,
+          contentHeightCss = webView.contentHeight,
+          scale = webView.scale,
+          viewHeightPx = webView.height,
         )
+        onScrollChanged?.invoke(percentage)
+        // scrollY 增大 = 正向阅读更多内容，与底栏收小控制器的 deltaDown 方向一致。
+        onScrollMetrics?.invoke(scrollY - oldScrollY, scrollY, percentage)
       }
     }
   }

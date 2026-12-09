@@ -36,10 +36,11 @@ fun ReaderActionBar(
   onArchive: () -> Unit,
   onShare: () -> Unit,
   modifier: Modifier = Modifier,
+  collapsed: Boolean = false,
 ) {
   // 微信导入等内部内容使用 qiankunjie:// 标识，不能当作网页原文打开。
   val originalEnabled = originalUrl?.let { it.startsWith("http://") || it.startsWith("https://") } == true
-  QiankunjieCompactBottomBar(modifier = modifier) {
+  QiankunjieCompactBottomBar(modifier = modifier, collapsed = collapsed) {
     CompactBottomBarItem(
       label = "原文",
       icon = Icons.AutoMirrored.Outlined.OpenInNew,
@@ -52,6 +53,7 @@ fun ReaderActionBar(
       label = if (isFavorited) "已收藏" else "收藏",
       icon = if (isFavorited) Icons.Outlined.Star else Icons.Outlined.StarBorder,
       selected = isFavorited,
+      hapticFeedback = true,
       modifier = Modifier.weight(1f),
       onClick = onFavorite,
     )

@@ -17,6 +17,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material.icons.Icons
@@ -120,46 +121,83 @@ fun AndroidBulkActionBar(
     return
   }
 
-  Row(
+  Surface(
+    color = palette.canvasBackground,
+    contentColor = palette.inkPrimary,
     modifier = modifier.fillMaxWidth(),
-    horizontalArrangement = Arrangement.spacedBy(6.dp),
-    verticalAlignment = Alignment.CenterVertically,
   ) {
-    Text("已选 ${selectedIds.size}", style = MaterialTheme.typography.labelMedium)
-    TextButton(onClick = onSelectAll, enabled = runningAction == null) { Text("全选") }
-    TextButton(onClick = onInvert, enabled = runningAction == null) { Text("反选") }
-    Box(modifier = Modifier.onGloballyPositioned { coords ->
-      menuAnchorWidth = with(density) { coords.size.width.toDp() }
-    }) {
-      Button(
-        onClick = { onMenuExpandedChange(true) },
-        enabled = selectedIds.isNotEmpty() && runningAction == null,
+    Column {
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .height(46.dp)
+          .padding(horizontal = 14.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
       ) {
-        Text("批量操作")
-      }
-      QiankunjieOverflowMenu(
-        expanded = menuExpanded,
-        onDismissRequest = { onMenuExpandedChange(false) },
-        anchorWidth = menuAnchorWidth,
-        menuWidth = 216.dp,
-      ) {
-        QiankunjieMenuSectionLabel("批量动作")
-        bulkToolbarActions(view, selectedArticles).forEach { action ->
-          QiankunjieMenuItem(
-            text = bulkToolbarActionTitle(action),
-            icon = bulkToolbarActionIcon(action),
-            onClick = {
-              onMenuExpandedChange(false)
-              pendingAction = action
-            },
+        Surface(
+          color = palette.accentSoftPill,
+          contentColor = palette.accentText,
+          shape = RoundedCornerShape(8.dp),
+          border = androidx.compose.foundation.BorderStroke(1.dp, palette.accentBorder),
+        ) {
+          Text(
+            "已选 ${selectedIds.size}",
+            fontSize = 11.5.sp,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+          )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+          BulkPill(
+            label = "全选",
+            enabled = runningAction == null,
+            onClick = onSelectAll,
+          )
+          BulkPill(
+            label = "反选",
+            enabled = runningAction == null,
+            onClick = onInvert,
+          )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+          Box(modifier = Modifier.onGloballyPositioned { coords ->
+            menuAnchorWidth = with(density) { coords.size.width.toDp() }
+          }) {
+            BulkPill(
+              label = "批量操作 ▾",
+              primary = true,
+              enabled = selectedIds.isNotEmpty() && runningAction == null,
+              onClick = { onMenuExpandedChange(true) },
+            )
+            QiankunjieOverflowMenu(
+              expanded = menuExpanded,
+              onDismissRequest = { onMenuExpandedChange(false) },
+              anchorWidth = menuAnchorWidth,
+              menuWidth = 216.dp,
+            ) {
+              QiankunjieMenuSectionLabel("批量动作")
+              bulkToolbarActions(view, selectedArticles).forEach { action ->
+                QiankunjieMenuItem(
+                  text = bulkToolbarActionTitle(action),
+                  icon = bulkToolbarActionIcon(action),
+                  onClick = {
+                    onMenuExpandedChange(false)
+                    pendingAction = action
+                  },
+                )
+              }
+            }
+          }
+          BulkPill(
+            label = "退出",
+            outlined = true,
+            enabled = runningAction == null,
+            onClick = onExit,
           )
         }
       }
-    }
-    OutlinedButton(onClick = {
-      onExit()
-    }, enabled = runningAction == null) {
-      Text("退出")
+      androidx.compose.material3.HorizontalDivider(color = palette.hairline, thickness = 0.8.dp)
     }
   }
 
@@ -248,8 +286,49 @@ fun AndroidBulkActionBar(
   }
 }
 
-private fun bulkToolbarActionIcon(action: BulkToolbarAction) = when (action) {
-  BulkToolbarAction.Favorite -> Icons.Outlined.StarBorder
+@Composable
+private fun BulkPill(
+  label: String,
+  enabled: Boolean = true,
+  primary: Boolean = false,
+  outlined: Boolean = false,
+  onClick: () -> Unit,
+) {
+  val palette = QiankunjieTheme.palette
+  val container = when {
+    !enabled -> palette.subtleFill
+    primary -> palette.accentGold
+    else -> palette.subtleFill
+  }
+  val content = when {
+    !enabled -> palette.inkMuted.copy(alpha = 0.5f)
+    primary -> palette.onAccentGold
+    else -> palette.inkSecondary
+  }
+  Surface(
+    color = container,
+    contentColor = content,
+    shape = RoundedCornerShape(8.dp),
+    border = if (outlined) androidx.compose.foundation.BorderStroke(1.dp, palette.hairline) else null,
+    modifier = Modifier
+      .height(30.dp)
+      .clickable(enabled = enabled, onClick = onClick),
+  ) {
+    Box(
+      modifier = Modifier.padding(horizontal = 10.dp),
+      contentAlignment = Alignment.Center,
+    ) {
+      Text(
+        label,
+        fontSize = 11.5.sp,
+        fontWeight = if (primary) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Medium,
+        maxLines = 1,
+      )
+    }
+  }
+}
+
+private fun bulkToolbarActionIcon(action: BulkToolbarAction) = when (action) {  BulkToolbarAction.Favorite -> Icons.Outlined.StarBorder
   BulkToolbarAction.Unfavorite -> Icons.Filled.Star
   BulkToolbarAction.Archive -> Icons.Outlined.Archive
   BulkToolbarAction.Unarchive -> Icons.Outlined.MoveToInbox

@@ -25,6 +25,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -112,16 +116,38 @@ internal fun DeepAnalysisReportContent(
   onReload: () -> Unit,
   onDelete: () -> Unit,
   standalone: Boolean = true,
+  onScrollCollapse: ((deltaDownPx: Float, atTop: Boolean, atEnd: Boolean) -> Unit)? = null,
   contentPadding: PaddingValues = PaddingValues(start = 20.dp, end = 20.dp, bottom = 36.dp),
 ) {
   val thoughts = remember(report) {
     report?.let(DeepAnalysisReportAnalytics::sectionThoughts).orEmpty()
   }
+  val listState = rememberLazyListState()
+  val scrollCallback = androidx.compose.runtime.rememberUpdatedState(onScrollCollapse)
+  val collapseConnection = remember {
+    object : NestedScrollConnection {
+      override fun onPostScroll(
+        consumed: Offset,
+        available: Offset,
+        source: NestedScrollSource,
+      ): Offset {
+        if (source == NestedScrollSource.UserInput && consumed.y != 0f) {
+          val info = listState.layoutInfo
+          val atTop = listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < 40
+          val atEnd = info.visibleItemsInfo.lastOrNull()?.index?.let { it >= info.totalItemsCount - 1 } == true
+          scrollCallback.value?.invoke(-consumed.y, atTop, atEnd)
+        }
+        return Offset.Zero
+      }
+    }
+  }
 
   LazyColumn(
+    state = listState,
     modifier = Modifier
       .fillMaxSize()
       .background(MaterialTheme.colorScheme.background)
+      .then(if (onScrollCollapse != null) Modifier.nestedScroll(collapseConnection) else Modifier)
       .then(if (standalone) Modifier.statusBarsPadding().navigationBarsPadding() else Modifier),
     contentPadding = contentPadding,
   ) {
@@ -150,7 +176,6 @@ internal fun DeepAnalysisReportContent(
           onGenerate = onGenerate,
           onRetry = onRetry,
           onReload = onReload,
-          onDelete = onDelete,
           deleting = deleting,
         )
       }
@@ -1355,7 +1380,6 @@ private fun DeepAnalysisEmptyReport(
   onGenerate: () -> Unit,
   onRetry: () -> Unit,
   onReload: () -> Unit,
-  onDelete: () -> Unit,
   deleting: Boolean,
 ) {
   Column(
@@ -1417,7 +1441,6 @@ private fun DeepAnalysisEmptyReport(
           Text("生成深度报告")
         }
       }
-      TextButton(onClick = onDelete, enabled = !loading && !deleting) { Text("删除报告") }
     }
   }
 }

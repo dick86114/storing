@@ -49,11 +49,15 @@ class UpdateRepository @Inject constructor(
   suspend fun checkNow(): AndroidRelease? = check(force = true)
 
   private suspend fun check(force: Boolean): AndroidRelease? {
-    if (BuildConfig.DEBUG) return null
+    // Debug 包默认不访问发布源；仅 UI Lab / 本地验证可通过 Debug 门禁打开。
+    if (BuildConfig.DEBUG && !UpdateDebugCheckGate.enabled) return null
+    val previousLastCheck = preferences.getLong(KEY_LAST_CHECK, 0L)
     val now = System.currentTimeMillis()
-    if (!UpdateCheckPolicy.shouldRequest(preferences.getLong(KEY_LAST_CHECK, 0L), now, force)) return null
-    preferences.edit().putLong(KEY_LAST_CHECK, now).apply()
     val response = api.latest(BuildConfig.VERSION_CODE, gitHubTokenStore.read())
+    // 失败不写入时间戳，避免一次弱网就阻塞下一次冷启动检测。
+    preferences.edit()
+      .putLong(KEY_LAST_CHECK, UpdateCheckPolicy.nextLastCheck(previousLastCheck, response.isSuccessful, now))
+      .apply()
     if (!response.isSuccessful) {
       val statusCode = response.code()
       val kind = when (statusCode) {
@@ -70,8 +74,11 @@ class UpdateRepository @Inject constructor(
       throw UpdateCheckException(statusCode, message, kind)
     }
     val release = response.body()
-    if (release != null && preferences.getInt(KEY_IGNORED_VERSION_CODE, 0) == release.versionCode &&
-      AndroidReleaseUpdatePolicy.canIgnore(BuildConfig.VERSION_CODE, release)
+    if (release != null && UpdateCheckPolicy.isIgnoredRelease(
+        ignoredVersionCode = preferences.getInt(KEY_IGNORED_VERSION_CODE, 0),
+        releaseVersionCode = release.versionCode,
+        canIgnore = AndroidReleaseUpdatePolicy.canIgnore(BuildConfig.VERSION_CODE, release),
+      )
     ) return null
     return release
   }
