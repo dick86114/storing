@@ -1,6 +1,7 @@
 import './env.js';
 import { serve } from '@hono/node-server';
 import { Hono } from 'hono';
+import { compress } from 'hono/compress';
 import { cors } from 'hono/cors';
 import { logger } from 'hono/logger';
 import { articlesRoutes } from './routes/articles.js';
@@ -22,18 +23,30 @@ import { initAdminAuditSchema } from './services/admin-audit.service.js';
 import { initMobileSessionSchema } from './services/mobile-session.service.js';
 import { ensureDatabaseIndexes } from './services/db-indexes.service.js';
 import { ensureUserAiSettingsSchema } from './services/user-ai-settings.service.js';
-import { ensureAiGenerationSchema, resumeAiGenerationJobs } from './services/ai-generation.service.js';
-import { ensureDeepAnalysisSchema } from './services/deep-analysis.service.js';
+import {
+  ensureAiGenerationSchema,
+  resumeAiGenerationJobs,
+  startAiGenerationRetrySweeper,
+  stopAiGenerationRetrySweeper,
+} from './services/ai-generation.service.js';
+import {
+  ensureDeepAnalysisSchema,
+  resumeDeepAnalysisJobs,
+  startDeepAnalysisScheduler,
+  stopDeepAnalysisScheduler,
+} from './services/deep-analysis.service.js';
 import { ensureUserNotificationSchema } from './services/user-notification.service.js';
-import { cleanupExpiredBulkExportJobs, ensureBulkExportSchema } from './services/bulk-export-job.service.js';
+import { cleanupExpiredBulkExportJobs, ensureBulkExportSchema, recoverInterruptedBulkExportJobs, startBulkExportCleanupScheduler, stopBulkExportCleanupScheduler } from './services/bulk-export-job.service.js';
 import { aiRoutes } from './routes/ai.js';
 import { deepAnalysisRoutes } from './routes/deep-analysis.js';
 import { requireCsrfProtection } from './middleware/auth.js';
 import { createAllowedCorsOrigins, resolveAllowedCorsOrigin } from './services/browser-extension-origin.service.js';
+import { closeDbPools } from './db/index.js';
 
 const app = new Hono();
 
 app.use('*', logger());
+app.use('*', compress());
 app.use('*', requireCsrfProtection);
 
 const allowedCorsOrigins = createAllowedCorsOrigins({
@@ -65,6 +78,10 @@ app.onError((err, c) => {
   return c.json({ error: { code: 'INTERNAL_ERROR', message: '服务器内部错误' } }, 500);
 });
 
+let mcpLogCleanupTimer: NodeJS.Timeout | null = null;
+let httpServer: ReturnType<typeof serve> | null = null;
+let shuttingDown = false;
+
 // 启动服务
 async function startServer() {
   await initMcpSchema().catch((err) => console.error('初始化 MCP 表失败:', err));
@@ -89,13 +106,49 @@ async function startServer() {
   await resumePendingCollectJobs().catch((err) => console.error('恢复采集队列失败:', err));
   await resumeWeChatImportJobs().catch((err) => console.error('恢复微信导入队列失败:', err));
   await ensureDatabaseIndexes().catch((err) => console.error('初始化数据库索引失败:', err));
-  await resumeAiGenerationJobs().catch((err) => console.error('恢复 AI 生成任务失败:', err));
+  await recoverInterruptedBulkExportJobs().catch((err) => console.error('恢复中断的批量导出任务失败:', err));
   await cleanupExpiredBulkExportJobs().catch((err) => console.error('清理过期批量导出任务失败:', err));
-  startMcpLogCleanupScheduler();
-  serve({ fetch: app.fetch, port: 1052 }, (info) => {
+  mcpLogCleanupTimer = startMcpLogCleanupScheduler();
+  startBulkExportCleanupScheduler();
+  startAiGenerationRetrySweeper();
+  startDeepAnalysisScheduler();
+
+  httpServer = serve({ fetch: app.fetch, port: 1052 }, (info) => {
     console.log(`API server running on http://localhost:${info.port}`);
+    // HTTP 端口就绪后再异步恢复队列。绝不在 serve() 之前等待外部 LLM 调用，
+    // 否则一次模型服务抖动就会让健康检查失败并触发容器重启风暴。
+    void resumeAiGenerationJobs().catch((err) => console.error('恢复 AI 生成任务失败:', err));
+    void resumeDeepAnalysisJobs().catch((err) => console.error('恢复深度分析任务失败:', err));
   });
 }
+
+async function shutdown(signal: string) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`[api] received ${signal}, shutting down gracefully`);
+  if (mcpLogCleanupTimer) clearInterval(mcpLogCleanupTimer);
+  stopBulkExportCleanupScheduler();
+  stopAiGenerationRetrySweeper();
+  stopDeepAnalysisScheduler();
+  const serverClosed = new Promise<void>((resolve) => {
+    if (!httpServer) return resolve();
+    try {
+      (httpServer as unknown as { close: (cb?: () => void) => void }).close(() => resolve());
+    } catch {
+      resolve();
+    }
+  });
+  const timeout = new Promise<void>((resolve) => setTimeout(resolve, 5000).unref());
+  await Promise.race([serverClosed, timeout]);
+  await closeDbPools().catch((err) => console.error('[api] 关闭数据库连接池失败:', err));
+  process.exit(0);
+}
+
+process.on('SIGTERM', () => void shutdown('SIGTERM'));
+process.on('SIGINT', () => void shutdown('SIGINT'));
+process.on('unhandledRejection', (reason) => {
+  console.error('[api] unhandled promise rejection:', reason);
+});
 
 startServer().catch((err) => {
   console.error('API 服务启动失败:', err);

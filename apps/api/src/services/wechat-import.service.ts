@@ -114,6 +114,8 @@ function extractZipFiles(buffer: Buffer): Promise<ZipEntryFile[]> {
       }
       const files: ZipEntryFile[] = [];
       let total = 0;
+      // ZIP header 中的 uncompressedSize 可被伪造；另行统计真实解压字节数。
+      let actualTotal = 0;
       let failed = false;
       const fail = (err: Error) => {
         if (failed) return;
@@ -143,9 +145,27 @@ function extractZipFiles(buffer: Buffer): Promise<ZipEntryFile[]> {
             return;
           }
           const chunks: Buffer[] = [];
-          readStream.on('data', (chunk: Buffer) => chunks.push(chunk));
-          readStream.on('error', () => fail(new WeChatImportError(`读取 ZIP 内文件失败：${name}`, 'UNSUPPORTED')));
+          let actualBytes = 0;
+          readStream.on('data', (chunk: Buffer) => {
+            actualBytes += chunk.length;
+            actualTotal += chunk.length;
+            if (actualBytes > WECHAT_IMPORT_MAX_SINGLE_FILE_BYTES) {
+              readStream.destroy(new WeChatImportError(`ZIP 内文件解压后超过限制：${name}`, 'BAD_REQUEST'));
+              return;
+            }
+            if (actualTotal > WECHAT_IMPORT_MAX_TOTAL_BYTES) {
+              readStream.destroy(new WeChatImportError('ZIP 解压总量超过限制', 'BAD_REQUEST'));
+              return;
+            }
+            chunks.push(chunk);
+          });
+          readStream.on('error', (streamError) => {
+            fail(streamError instanceof WeChatImportError
+              ? streamError
+              : new WeChatImportError(`读取 ZIP 内文件失败：${name}`, 'UNSUPPORTED'));
+          });
           readStream.on('end', () => {
+            if (failed) return;
             files.push({ name, data: Buffer.concat(chunks) });
             zipFile.readEntry();
           });

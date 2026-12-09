@@ -63,7 +63,7 @@ export async function listUserNotifications(
     SELECT COUNT(*)::int AS unread_count
     FROM user_notifications
     WHERE user_id = ${userId} AND read_at IS NULL
-  `)).rows as Array<{ unreadCount: number }>;
+  `)).rows as Array<{ unread_count: number }>;
   return {
     notifications: notifications.rows.map((row) => ({
       id: row.id as number,
@@ -75,7 +75,8 @@ export async function listUserNotifications(
       readAt: row.read_at ? new Date(row.read_at as string) : null,
       createdAt: new Date(row.created_at as string),
     })),
-    unreadCount: count?.unreadCount ?? 0,
+    // pg 返回的列名是 SQL 投影别名 unread_count；读取驼峰会导致永远为 0。
+    unreadCount: Number(count?.unread_count ?? 0),
   };
 }
 

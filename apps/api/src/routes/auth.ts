@@ -299,7 +299,7 @@ authRoutes.post('/extension/auth/refresh', async (c) => {
   const [user] = await db.select({ id: users.id, username: users.username, role: users.role, status: users.status }).from(users).where(eq(users.id, rotated.userId)).limit(1);
   if (!user || user.status !== 'active') {
     if (user) await revokeMobileSessionsForUser(user.id, 'browser_extension');
-    return handleInactiveRefreshUser(c, rotated.userId, 'android');
+    return handleInactiveRefreshUser(c, rotated.userId, 'browser_extension');
   }
 
   return c.json(extensionAuthResponse(user, rotated.session, rotated.refreshToken));
@@ -1072,28 +1072,31 @@ authRoutes.delete('/admin/trash/:articleId', requireAdmin, async (c) => {
   const articleId = Number(c.req.param('articleId'));
   if (!Number.isFinite(articleId) || articleId <= 0) return c.json({ error: { code: 'BAD_REQUEST', message: '文章 ID 无效' } }, 400);
 
-  const [exists] = await db.select({ id: articles.id }).from(articles).where(eq(articles.id, articleId)).limit(1);
-  if (!exists) return c.json({ error: { code: 'NOT_FOUND', message: '回收站中没有这篇文章' } }, 404);
+  const purged = await db.transaction(async (purgeTx) => {
+    const [purgingArticle] = await purgeTx
+      .select({ title: articles.title })
+      .from(articles)
+      .where(eq(articles.id, articleId))
+      .limit(1);
+    if (!purgingArticle) return false;
 
-  // 解除任务与审计对文章的外键引用（保留历史），再执行物理删除；
-  // article_id 与标题写入本次审计 detail，便于事后追溯。
-  const [purgingArticle] = await db
-    .select({ title: articles.title })
-    .from(articles)
-    .where(eq(articles.id, articleId))
-    .limit(1);
-  await db.update(collectJobs).set({ articleId: null }).where(eq(collectJobs.articleId, articleId));
-  await db.update(adminAuditLogs).set({ articleId: null }).where(eq(adminAuditLogs.articleId, articleId));
-  await db.update(wechatImportJobs).set({ articleId: null }).where(eq(wechatImportJobs.articleId, articleId));
-  await writeAdminAudit({
-    actorUserId: getCurrentUser(c).id,
-    articleId: null,
-    action: 'article_purged',
-    detail: { article_id: articleId, title: purgingArticle?.title ?? null },
+    // 解除任务与审计对文章的外键引用（保留历史），再执行物理删除；
+    // article_id 与标题写入本次审计 detail，便于事后追溯。
+    await purgeTx.update(collectJobs).set({ articleId: null }).where(eq(collectJobs.articleId, articleId));
+    await purgeTx.update(adminAuditLogs).set({ articleId: null }).where(eq(adminAuditLogs.articleId, articleId));
+    await purgeTx.update(wechatImportJobs).set({ articleId: null }).where(eq(wechatImportJobs.articleId, articleId));
+    await writeAdminAudit({
+      actorUserId: getCurrentUser(c).id,
+      articleId: null,
+      action: 'article_purged',
+      detail: { article_id: articleId, title: purgingArticle.title ?? null },
+    }, purgeTx);
+
+    await purgeTx.delete(articleMetadata).where(eq(articleMetadata.articleId, articleId));
+    await purgeTx.delete(articles).where(eq(articles.id, articleId));
+    return true;
   });
-
-  await db.delete(articleMetadata).where(eq(articleMetadata.articleId, articleId));
-  await db.delete(articles).where(eq(articles.id, articleId));
+  if (!purged) return c.json({ error: { code: 'NOT_FOUND', message: '回收站中没有这篇文章' } }, 404);
   return c.json({ article_id: articleId, deleted: true, scope: 'permanent' });
 });
 

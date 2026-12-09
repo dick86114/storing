@@ -387,14 +387,18 @@ async function failAiGenerationJob(job: AiGenerationJobRow, error: unknown) {
   const errorMessage = errorText(error).slice(0, 1000);
   const canRetry = shouldRetryAiError(error) && job.attempts < AI_GENERATION_MAX_ATTEMPTS;
   if (canRetry) {
+    const retryDelayMs = Math.pow(2, job.attempts) * 1000;
     await db.update(aiGenerationJobs).set({
       status: 'queued',
       errorCode,
       errorMessage,
-      nextRunAt: new Date(Date.now() + Math.pow(2, job.attempts) * 1000),
+      nextRunAt: new Date(Date.now() + retryDelayMs),
       finishedAt: null,
       updatedAt: new Date(),
     }).where(eq(aiGenerationJobs.id, job.id));
+    // worker 循环看到 next_run_at 在未来就退出了；必须挂一个定时器按时唤醒，
+    // 否则该任务会在没有任何触发源的情况下永久挂起。
+    scheduleAiGenerationRetryWake(retryDelayMs);
     return;
   }
   await db.update(aiGenerationJobs).set({
@@ -420,6 +424,51 @@ export async function runAiGenerationWorkers(): Promise<void> {
     } catch (error) {
       await failAiGenerationJob(job, error);
     }
+  }
+}
+
+let retryWakeTimer: NodeJS.Timeout | null = null;
+let retryWakeAt = 0;
+let retrySweepTimer: NodeJS.Timeout | null = null;
+
+function wakeAiGenerationWorkers() {
+  void runAiGenerationWorkers().catch((error) =>
+    console.error('AI generation worker failed:', error instanceof Error ? error.message : error),
+  );
+}
+
+/** 瞬态失败退避后主动唤醒 worker，避免 next_run_at 在未来时无人轮询。 */
+export function scheduleAiGenerationRetryWake(delayMs: number) {
+  if (!Number.isFinite(delayMs) || delayMs <= 0) return;
+  const at = Date.now() + delayMs;
+  // 已有更早的唤醒计划时无需重置，避免高频失败不断推迟唤醒。
+  if (retryWakeTimer && retryWakeAt <= at) return;
+  if (retryWakeTimer) clearTimeout(retryWakeTimer);
+  retryWakeAt = at;
+  retryWakeTimer = setTimeout(() => {
+    retryWakeTimer = null;
+    retryWakeAt = 0;
+    wakeAiGenerationWorkers();
+  }, delayMs);
+  retryWakeTimer.unref();
+}
+
+/** 极轻量兜底巡检：即使某个唤醒定时器丢失，也能在 30s 内重新推进队列。 */
+export function startAiGenerationRetrySweeper() {
+  if (retrySweepTimer) return;
+  retrySweepTimer = setInterval(wakeAiGenerationWorkers, 30_000);
+  retrySweepTimer.unref();
+}
+
+export function stopAiGenerationRetrySweeper() {
+  if (retrySweepTimer) {
+    clearInterval(retrySweepTimer);
+    retrySweepTimer = null;
+  }
+  if (retryWakeTimer) {
+    clearTimeout(retryWakeTimer);
+    retryWakeTimer = null;
+    retryWakeAt = 0;
   }
 }
 

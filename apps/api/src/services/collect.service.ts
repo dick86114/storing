@@ -217,12 +217,13 @@ async function updateCollectJob(id: number, values: Partial<typeof collectJobs.$
 
 function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string) {
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) return promise;
-  return Promise.race<T>([
-    promise,
-    new Promise<T>((_, reject) => {
-      setTimeout(() => reject(new Error(`${label} 超时（${timeoutMs}ms）`)), timeoutMs);
-    }),
-  ]);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<T>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${label} 超时（${timeoutMs}ms）`)), timeoutMs);
+  });
+  return Promise.race<T>([promise, timeout]).finally(() => {
+    if (timer) clearTimeout(timer);
+  });
 }
 
 async function finishArticleSideEffects(jobId: number, articleId: number, options: { saveToInbox: boolean; userId?: number | null; coverProcessed?: boolean }) {
@@ -277,7 +278,7 @@ async function processWechatJob(jobId: number, normalizedUrl: string, options: {
 
   if (!options.saveToInbox) {
     await updateCollectJob(jobId, { stage: 'summarizing', articleId });
-    await finishArticleSideEffects(jobId, articleId, { saveToInbox: false });
+    await finishArticleSideEffects(jobId, articleId, { saveToInbox: false, userId: options.userId });
     await updateCollectJob(jobId, {
       status: 'completed',
       stage: 'completed',
@@ -602,7 +603,7 @@ async function processSingleFileJob(jobId: number, normalizedUrl: string, option
       title: primaryPrepared.title,
       captureStrategy: capture.strategy,
     });
-    await finishArticleSideEffects(jobId, articleId, { saveToInbox: false });
+    await finishArticleSideEffects(jobId, articleId, { saveToInbox: false, userId: options.userId });
     await updateCollectJob(jobId, {
       status: 'completed',
       stage: 'completed',
@@ -753,20 +754,83 @@ export async function createCollectJob(rawUrl: string, options: CreateCollectJob
   return job;
 }
 
-async function runNextWebCollectJob() {
-  const [job] = await db
-    .select()
-    .from(collectJobs)
-    .where(and(
-      inArray(collectJobs.requestSource, ['web', 'android', 'android_share', 'browser_extension', 'macos']),
-      eq(collectJobs.status, 'pending'),
-      eq(collectJobs.ownerDeleted, false),
-    ))
-    .orderBy(asc(collectJobs.createdAt), asc(collectJobs.id))
-    .limit(1);
+type ClaimedCollectJob = typeof collectJobs.$inferSelect;
 
+function mapClaimedCollectJobRow(row: Record<string, unknown>): ClaimedCollectJob {
+  return {
+    id: Number(row.id),
+    url: String(row.url),
+    normalizedUrl: String(row.normalized_url),
+    userId: row.user_id == null ? null : Number(row.user_id),
+    clientId: row.client_id == null ? null : Number(row.client_id),
+    requestSource: String(row.request_source),
+    saveToInbox: Boolean(row.save_to_inbox),
+    ownerDeleted: Boolean(row.owner_deleted),
+    status: String(row.status),
+    stage: String(row.stage),
+    method: String(row.method),
+    captureStrategy: row.capture_strategy == null ? null : String(row.capture_strategy),
+    articleId: row.article_id == null ? null : Number(row.article_id),
+    title: row.title == null ? null : String(row.title),
+    resultJson: row.result_json ?? null,
+    error: row.error == null ? null : String(row.error),
+    createdAt: row.created_at == null ? null : new Date(row.created_at as string),
+    updatedAt: row.updated_at == null ? null : new Date(row.updated_at as string),
+    startedAt: row.started_at == null ? null : new Date(row.started_at as string),
+    finishedAt: row.finished_at == null ? null : new Date(row.finished_at as string),
+  };
+}
+
+/**
+ * 原子认领：单条 UPDATE ... FOR UPDATE SKIP LOCKED，多个 worker 并发时
+ * 不会抢到同一行，也不会因为先 SELECT 后 UPDATE 产生空转重试。
+ */
+async function claimNextCollectJob(sources: CollectRequestSource[]): Promise<ClaimedCollectJob | null> {
+  const sourceList = sql.join(sources.map((source) => sql`${source}`), sql`, `);
+  const result = await db.execute(sql`
+    UPDATE collect_jobs
+    SET status = 'running', stage = 'starting', started_at = NOW(), updated_at = NOW(), error = NULL
+    WHERE id = (
+      SELECT id
+      FROM collect_jobs
+      WHERE status = 'pending'
+        AND owner_deleted = FALSE
+        AND request_source IN (${sourceList})
+      ORDER BY created_at ASC, id ASC
+      FOR UPDATE SKIP LOCKED
+      LIMIT 1
+    )
+    RETURNING *
+  `);
+  const rows = (result as unknown as { rows?: Record<string, unknown>[] }).rows ?? [];
+  return rows[0] ? mapClaimedCollectJobRow(rows[0]) : null;
+}
+
+async function processClaimedCollectJob(job: ClaimedCollectJob) {
+  try {
+    if (job.method === 'reader') {
+      await processWechatJob(job.id, job.normalizedUrl, { saveToInbox: job.saveToInbox, userId: job.userId, clientId: job.clientId, sourceType: job.requestSource });
+    } else {
+      await processSingleFileJob(job.id, job.normalizedUrl, { saveToInbox: job.saveToInbox, userId: job.userId, clientId: job.clientId, sourceType: job.requestSource });
+    }
+  } catch (e) {
+    const message = e instanceof Error ? e.message : '采集失败';
+    await updateCollectJob(job.id, {
+      status: 'failed',
+      stage: 'failed',
+      error: message,
+      finishedAt: new Date(),
+    });
+  }
+
+  const [updated] = await db.select().from(collectJobs).where(eq(collectJobs.id, job.id)).limit(1);
+  return updated;
+}
+
+async function runNextWebCollectJob() {
+  const job = await claimNextCollectJob(['web', 'android', 'android_share', 'browser_extension', 'macos']);
   if (!job) return false;
-  await processCollectJob(job.id);
+  await processClaimedCollectJob(job);
   return true;
 }
 
@@ -783,15 +847,9 @@ export function scheduleWebCollectJobs() {
 }
 
 async function runNextMcpCollectJob() {
-  const [job] = await db
-    .select()
-    .from(collectJobs)
-    .where(and(eq(collectJobs.requestSource, 'mcp'), eq(collectJobs.status, 'pending'), eq(collectJobs.ownerDeleted, false)))
-    .orderBy(asc(collectJobs.createdAt), asc(collectJobs.id))
-    .limit(1);
-
+  const job = await claimNextCollectJob(['mcp']);
   if (!job) return false;
-  await processCollectJob(job.id);
+  await processClaimedCollectJob(job);
   return true;
 }
 
@@ -832,12 +890,10 @@ export async function retryCollectJob(jobId: number) {
     .where(and(eq(collectJobs.id, jobId), eq(collectJobs.ownerDeleted, false)))
     .returning();
 
-  if (job?.requestSource !== 'mcp') {
-    scheduleWebCollectJobs();
-  } else if (job?.requestSource === 'mcp') {
+  if (job?.requestSource === 'mcp') {
     scheduleMcpCollectJobs();
   } else if (job) {
-    void processCollectJob(job.id).catch((error) => console.error(`Collect job ${job.id} failed:`, error instanceof Error ? error.message : error));
+    scheduleWebCollectJobs();
   }
 }
 
@@ -855,24 +911,7 @@ export async function processCollectJob(jobId: number) {
     return existing;
   }
 
-  try {
-    if (job.method === 'reader') {
-      await processWechatJob(jobId, job.normalizedUrl, { saveToInbox: job.saveToInbox, userId: job.userId, clientId: job.clientId, sourceType: job.requestSource });
-    } else {
-      await processSingleFileJob(jobId, job.normalizedUrl, { saveToInbox: job.saveToInbox, userId: job.userId, clientId: job.clientId, sourceType: job.requestSource });
-    }
-  } catch (e) {
-    const message = e instanceof Error ? e.message : '采集失败';
-    await updateCollectJob(jobId, {
-      status: 'failed',
-      stage: 'failed',
-      error: message,
-      finishedAt: new Date(),
-    });
-  }
-
-  const [updated] = await db.select().from(collectJobs).where(eq(collectJobs.id, jobId)).limit(1);
-  return updated;
+  return processClaimedCollectJob(job);
 }
 
 function normalizeCollectJobStrategy<

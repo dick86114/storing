@@ -28,8 +28,10 @@ export async function initAdminAuditSchema() {
   await db.execute(sql.raw(`CREATE INDEX IF NOT EXISTS admin_audit_logs_article_idx ON admin_audit_logs(article_id, created_at DESC)`));
 }
 
-export async function writeAdminAudit(input: AdminAuditInput) {
-  const [entry] = await db.insert(adminAuditLogs).values({
+type AuditDatabase = Pick<typeof db, 'insert'>;
+
+export async function writeAdminAudit(input: AdminAuditInput, database: AuditDatabase = db) {
+  const [entry] = await database.insert(adminAuditLogs).values({
     actorUserId: input.actorUserId,
     targetUserId: input.targetUserId ?? null,
     articleId: input.articleId ?? null,

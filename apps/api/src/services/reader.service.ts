@@ -4,6 +4,7 @@ import { getAdminUserId } from './metadata-scope.service.js';
 import { and, eq, sql } from 'drizzle-orm';
 import { JSDOM } from 'jsdom';
 import { assertSafeOutboundUrl } from './outbound-url-policy.service.js';
+import { BoundedLruMap } from './lru-cache.js';
 import { buildWeChatContentFromSnapshot } from './wechat-transcript.js';
 import { describeCaptureError, type CaptureTrace } from './collect-capture-diagnostics.js';
 import {
@@ -25,9 +26,9 @@ const IMG_HOST = process.env.IMG_HOST || 'https://img.ali.idickies.cc';
 const IMG_API_KEY = process.env.IMG_API_KEY || '';
 /** 失败的展示元数据修复先冷却，避免每次翻页都重放同一批网络错误。 */
 const DISPLAY_META_RETRY_DELAY_MS = 15 * 60 * 1000;
-const displayMetaRetryAt = new Map<number, number>();
+const displayMetaRetryAt = new BoundedLruMap<number, number>(10_000);
 const COVER_IMAGE_RETRY_DELAY_MS = 15 * 60 * 1000;
-const coverImageRetryAt = new Map<string, number>();
+const coverImageRetryAt = new BoundedLruMap<string, number>(10_000);
 
 let ensureMobileHtmlColumnPromise: Promise<void> | null = null;
 let ensureCoverVersionColumnPromise: Promise<void> | null = null;
@@ -66,6 +67,78 @@ export async function ensureArticleMetadataContentHtmlMobileColumn() {
   }
 
   await ensureMobileHtmlColumnPromise;
+}
+
+/** 元信息页最大读取 5MB，防止恶意超大响应撑爆内存。 */
+const DISPLAY_META_MAX_BYTES = 5 * 1024 * 1024;
+/** 单张正文图片最大下载 20MB。 */
+const IMAGE_DOWNLOAD_MAX_BYTES = 20 * 1024 * 1024;
+/** 微信内嵌页 HTML 安全上限。 */
+const WECHAT_EMBEDDED_MAX_BYTES = 5 * 1024 * 1024;
+
+/**
+ * 流式读取响应体并在超过上限时立即中断。Content-Length 可能缺失或被伪造，
+ * 因此必须按真实字节数累加判断。
+ */
+async function readBodyWithLimit(res: Response, maxBytes: number): Promise<Uint8Array> {
+  const declared = Number(res.headers.get('content-length') || '');
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    await res.body?.cancel().catch(() => undefined);
+    throw new Error(`响应体超过 ${Math.round(maxBytes / 1024 / 1024)}MB 限制`);
+  }
+  if (!res.body) return new Uint8Array(await res.arrayBuffer());
+
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel().catch(() => undefined);
+      throw new Error(`响应体超过 ${Math.round(maxBytes / 1024 / 1024)}MB 限制`);
+    }
+    chunks.push(value);
+  }
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return merged;
+}
+
+async function readTextWithLimit(res: Response, maxBytes: number): Promise<string> {
+  return new TextDecoder().decode(await readBodyWithLimit(res, maxBytes));
+}
+
+/**
+ * 抓取 HTML 元信息：每一跳都经过 SSRF 校验，禁止自动跟随重定向。
+ */
+async function fetchHtmlWithSafeRedirects(originalUrl: string, timeoutMs: number): Promise<{ html: string; finalUrl: string }> {
+  let currentUrl = await assertSafeOutboundUrl(originalUrl);
+  for (let redirects = 0; redirects <= 5; redirects += 1) {
+    await assertSafeOutboundUrl(currentUrl);
+    const res = await fetch(currentUrl, {
+      redirect: 'manual',
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+      },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    const location = res.headers.get('location');
+    if (res.status >= 300 && res.status < 400) {
+      await res.body?.cancel().catch(() => undefined);
+      if (!location || redirects === 5) throw new Error('Display meta redirect invalid');
+      currentUrl = new URL(location, currentUrl).toString();
+      continue;
+    }
+    if (!res.ok) throw new Error(`Display meta fetch failed: ${res.status}`);
+    return { html: await readTextWithLimit(res, DISPLAY_META_MAX_BYTES), finalUrl: currentUrl };
+  }
+  throw new Error('Display meta redirect too many');
 }
 
 /** 清洗 markdown：去掉 CSS 块、封面图、重复标题、微信导航文字等噪音 */
@@ -481,7 +554,7 @@ async function fetchWechatEmbeddedData(url: string, onStatus?: (status: number) 
   });
   onStatus?.(res.status);
   if (!res.ok) throw new Error(`Wechat public page error: ${res.status}`);
-  const html = await res.text();
+  const html = await readTextWithLimit(res, WECHAT_EMBEDDED_MAX_BYTES);
   return extractWechatEmbeddedDataFromHtml(html);
 }
 
@@ -667,21 +740,13 @@ async function fetchArticleDisplayMeta(originalUrl: string): Promise<{
   author: string | null;
   publishTime: Date | null;
 }> {
-  const res = await fetch(originalUrl, {
-    headers: {
-      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-    },
-    signal: AbortSignal.timeout(15000),
-  });
-  if (!res.ok) throw new Error(`Display meta fetch failed: ${res.status}`);
-
-  const html = await res.text();
+  const { html, finalUrl } = await fetchHtmlWithSafeRedirects(originalUrl, 15000);
   const dom = new JSDOM(html);
   const doc = dom.window.document;
 
   return {
     title: extractTitleFromDocument(doc),
-    source: extractSourceFromDocument(doc, originalUrl),
+    source: extractSourceFromDocument(doc, finalUrl),
     author: extractAuthorFromDocument(doc),
     publishTime:
       extractPublishTimeFromDocument(doc)
@@ -1026,9 +1091,9 @@ export async function uploadImage(imageUrl: string): Promise<string | null> {
       });
       if (!imgRes.ok) return null;
 
-      const buffer = await imgRes.arrayBuffer();
+      const buffer = await readBodyWithLimit(imgRes, IMAGE_DOWNLOAD_MAX_BYTES);
       const type = imgRes.headers.get('content-type') || undefined;
-      blob = new Blob([buffer], type ? { type } : undefined);
+      blob = new Blob([buffer as unknown as BlobPart], type ? { type } : undefined);
       const urlExt = imageUrl.split('?')[0]?.match(/\.(png|jpe?g|webp|gif|avif)$/i)?.[1];
       if (urlExt) filename = `image.${urlExt.toLowerCase().replace('jpeg', 'jpg')}`;
     }
