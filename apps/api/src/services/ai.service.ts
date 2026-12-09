@@ -96,7 +96,10 @@ export async function generateCombinedArticleAi(
   if (!article) throw new Error('AI_ARTICLE_NOT_FOUND');
 
   const cachedMarkdown = await getArticleContent(articleId, 'markdown', 'desktop', userId).catch(() => null);
-  const cachedHtml = await getArticleContent(articleId, 'html', 'desktop', userId).catch(() => null);
+  // 已有有效 Markdown 正文时不再额外拉取多 MB HTML，避免重复 TOAST 读取。
+  const cachedHtml = cachedMarkdown || article.contentMarkdown
+    ? null
+    : await getArticleContent(articleId, 'html', 'desktop', userId).catch(() => null);
   const categories = (await listCategories(userId))
     .filter((category) => !category.isSystem)
     .map((category) => ({

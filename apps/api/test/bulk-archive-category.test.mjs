@@ -12,7 +12,7 @@ test('批量归档支持提交手工分类，未提交时交给 AI 判断', () =
   assert.match(routes, /parsed\.categoryId/);
   assert.match(service, /options\.categoryId/);
   assert.match(service, /categorySource: options\.categoryId \? 'user' : 'rule'/);
-  assert.match(service, /userSelectedCategory: Boolean\(options\.categoryId\)/);
+  assert.match(service, /includeCategory: !options\.categoryId/);
 });
 
 test('用户明确选择由 AI 判断时可以覆盖已确认分类并重新排队', () => {

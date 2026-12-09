@@ -125,10 +125,7 @@ export async function ensureUserAiSettingsSchema(): Promise<void> {
       updated_at TIMESTAMP NOT NULL DEFAULT NOW()
     )
   `));
-  await db.execute(sql.raw(`
-    CREATE UNIQUE INDEX IF NOT EXISTS user_ai_settings_user_id_idx
-      ON user_ai_settings(user_id)
-  `));
+  // user_id 已经是主键，额外的唯一索引纯属冗余，不再创建。
 }
 
 function asSummary(row: typeof userAiSettings.$inferSelect): UserAiSettingsSummary {

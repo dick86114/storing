@@ -38,7 +38,6 @@ export async function createDeepAnalysisNotification(input: {
   articleTitle: string | null;
   reportVersion: number;
 }): Promise<void> {
-  await ensureUserNotificationSchema();
   const title = input.articleTitle?.trim() || '未命名文章';
   await db.execute(sql`
     INSERT INTO user_notifications (user_id, article_id, type, title, body, report_version)
@@ -50,7 +49,6 @@ export async function listUserNotifications(
   userId: number,
   limit = 50,
 ): Promise<{ notifications: UserNotification[]; unreadCount: number }> {
-  await ensureUserNotificationSchema();
   const safeLimit = Math.max(1, Math.min(100, Math.floor(limit) || 50));
   const notifications = await db.execute(sql`
     SELECT id, article_id, type, title, body, report_version, read_at, created_at
@@ -81,7 +79,6 @@ export async function listUserNotifications(
 }
 
 export async function markUserNotificationRead(userId: number, notificationId: number): Promise<void> {
-  await ensureUserNotificationSchema();
   const result = await db.execute(sql`
     UPDATE user_notifications
     SET read_at = NOW()

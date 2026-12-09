@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { db } from '../db/index.js';
 import { articleDeepAnalyses } from '../db/schema.js';
 import { requireAuth, getCurrentUser } from '../middleware/auth.js';

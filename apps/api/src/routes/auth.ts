@@ -12,7 +12,7 @@ import { clearAdminTrash, clearAdminTrashOrphans } from '../services/admin-trash
 import { generateSummaryAndTags } from '../services/ai.service.js';
 import { checkLoginRateLimit, clearLoginFailures, getLoginRateLimitKey, recordLoginFailure } from '../services/login-rate-limit.service.js';
 import { createMobileSession, listMobileSessions, migrateLegacyMacSession, revokeMobileSession, revokeMobileSessionByRefreshToken, revokeMobileSessionsForUser, rotateMobileSession, validateMobileDevice } from '../services/mobile-session.service.js';
-import { createWebSession, formatWebSessionCookie, revokeWebSessionByCookie, upgradeLegacyWebJwt, verifyWebSessionCookie } from '../services/web-session.service.js';
+import { createWebSession, formatWebSessionCookie, revokeWebSessionByCookie, upgradeLegacyWebJwt } from '../services/web-session.service.js';
 
 export const authRoutes = new Hono();
 
@@ -586,27 +586,19 @@ authRoutes.post('/login', async (c) => {
  * GET /auth/verify
  */
 authRoutes.get('/verify', requireAuth, async (c) => {
-  const authenticated = await verifyWebSessionCookie(getCookie(c, 'storing_session'));
-  if (authenticated) {
-    if (authenticated.rotatedCookieSecret) {
-      writeWebSessionCookie(c, authenticated.session.id, authenticated.rotatedCookieSecret);
+  // requireAuth 已经完成一次会话校验（含轮转 Cookie 写回），这里不再重复
+  // 调用 verifyWebSessionCookie，避免每次校验多打一次数据库。
+  const currentUser = getCurrentUser(c);
+  if (!getCookie(c, 'storing_session')) {
+    const legacyToken = getCookie(c, 'storing_token');
+    const upgraded = legacyToken ? await upgradeLegacyWebJwt(legacyToken) : null;
+    if (upgraded) {
+      writeWebSessionCookie(c, upgraded.session.id, upgraded.cookieSecret);
+      clearLegacyWebCookie(c);
+      return c.json({ valid: true, user: currentUser });
     }
-    return c.json({ valid: true, user: authenticated.user });
   }
-
-  const legacyToken = getCookie(c, 'storing_token');
-  const upgraded = legacyToken ? await upgradeLegacyWebJwt(legacyToken) : null;
-  if (!upgraded) {
-    return c.json({ error: { code: 'UNAUTHORIZED', message: '请先登录' } }, 401);
-  }
-
-  const [user] = await db
-    .select({ id: users.id, username: users.username, role: users.role, status: users.status })
-    .from(users)
-    .where(eq(users.id, upgraded.session.userId));
-  writeWebSessionCookie(c, upgraded.session.id, upgraded.cookieSecret);
-  clearLegacyWebCookie(c);
-  return c.json({ valid: true, user });
+  return c.json({ valid: true, user: currentUser });
 });
 
 /**

@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events';
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '../db/index.js';
 import { articleMetadata, articles, collectJobs } from '../db/schema.js';
@@ -211,8 +212,17 @@ async function upsertArticleFromCapture(
   return db.transaction((tx) => upsertArticleFromCaptureInTransaction(tx, input, options));
 }
 
+// 进程内完成通知：单实例下 waitForCollectJob 毫秒级唤醒，无需 1s 轮询；
+// 多实例时保留 1s 兜底轮询仍可工作。
+const collectJobEvents = new EventEmitter();
+collectJobEvents.setMaxListeners(0);
+const collectJobEventName = (id: number) => `collect-job:${id}`;
+
 async function updateCollectJob(id: number, values: Partial<typeof collectJobs.$inferInsert>) {
   await db.update(collectJobs).set({ ...values, updatedAt: new Date() }).where(eq(collectJobs.id, id));
+  if (values.status === 'completed' || values.status === 'failed') {
+    collectJobEvents.emit(collectJobEventName(id));
+  }
 }
 
 function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string) {
@@ -571,6 +581,36 @@ async function captureBestSingleFile(jobId: number, normalizedUrl: string): Prom
   throw new Error(strategyFailures.join('；') || 'SingleFile 抓取结果无有效正文');
 }
 
+/** 限制并发数的任务泵，避免一次采集同时向图床轰炸几十个请求触发 429。 */
+function createConcurrencyLimiter<T>(concurrency: number) {
+  let active = 0;
+  const queue: Array<() => void> = [];
+  return (task: () => Promise<T>): Promise<T> => new Promise<T>((resolve, reject) => {
+    const start = () => {
+      active += 1;
+      task().then(resolve, reject).finally(() => {
+        active -= 1;
+        const next = queue.shift();
+        if (next) next();
+      });
+    };
+    if (active < concurrency) start();
+    else queue.push(start);
+  });
+}
+
+/** 图床上传带 1 次重试；失败返回 null，由调用方保留原图地址兜底。 */
+function createCaptureUploadPool(concurrency = Number(process.env.CAPTURE_IMAGE_UPLOAD_CONCURRENCY || 6)) {
+  const limit = createConcurrencyLimiter<string | null>(Math.max(1, concurrency));
+  return (url: string) => limit(async () => {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const uploaded = await uploadImage(url).catch(() => null);
+      if (uploaded) return uploaded;
+    }
+    return null;
+  });
+}
+
 async function processSingleFileJob(jobId: number, normalizedUrl: string, options: { saveToInbox: boolean; userId?: number | null; clientId?: number | null; sourceType?: string }) {
   await updateCollectJob(jobId, { stage: 'capturing', captureStrategy: getInitialSingleFileStrategy() });
 
@@ -619,13 +659,24 @@ async function processSingleFileJob(jobId: number, normalizedUrl: string, option
   const capture = await captureBestSingleFile(jobId, normalizedUrl);
   await updateCollectJob(jobId, { stage: 'uploading_images', captureStrategy: capture.strategy });
 
+  // 桌面、移动与封面共用同一张去重上传表 + 限并发 4~6 的上传池：
+  // 一张图不会重复上传 2~3 次，也不会瞬间把图床打到限流。
+  const sharedUploads = new Map<string, Promise<string | null>>();
+  const uploadPool = createCaptureUploadPool();
+  const uploadOnce = (url: string) => {
+    const existing = sharedUploads.get(url);
+    if (existing) return existing;
+    const pending = uploadPool(url);
+    sharedUploads.set(url, pending);
+    return pending;
+  };
   const desktopUploadPromise = capture.desktopPrepared
-    ? uploadImagesInCapturedDocument(capture.desktopPrepared.html, capture.desktopCaptureUrl || capture.captureUrl, uploadImage)
+    ? uploadImagesInCapturedDocument(capture.desktopPrepared.html, capture.desktopCaptureUrl || capture.captureUrl, uploadOnce, sharedUploads)
     : Promise.resolve(null);
   const mobileUploadPromise = capture.mobilePrepared
-    ? uploadImagesInCapturedDocument(capture.mobilePrepared.html, capture.mobileCaptureUrl || capture.captureUrl, uploadImage)
+    ? uploadImagesInCapturedDocument(capture.mobilePrepared.html, capture.mobileCaptureUrl || capture.captureUrl, uploadOnce, sharedUploads)
     : Promise.resolve(null);
-  const coverUploadPromise = capture.primaryPrepared.coverImage ? uploadImage(capture.primaryPrepared.coverImage) : Promise.resolve(null);
+  const coverUploadPromise = capture.primaryPrepared.coverImage ? uploadOnce(capture.primaryPrepared.coverImage) : Promise.resolve(null);
   const [desktopHtml, mobileHtml, uploadedCoverImage] = await Promise.all([
     desktopUploadPromise,
     mobileUploadPromise,
@@ -930,7 +981,22 @@ export async function getCollectJob(jobId: number, filter: CollectJobAccessFilte
   return normalizeCollectJobStrategy(job);
 }
 
-const collectJobWait = (milliseconds: number) => new Promise<void>((resolve) => setTimeout(resolve, milliseconds));
+function waitForCollectJobEvent(jobId: number, milliseconds: number) {
+  const event = collectJobEventName(jobId);
+  return new Promise<void>((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      collectJobEvents.removeListener(event, onEvent);
+      resolve();
+    };
+    const onEvent = () => finish();
+    const timer = setTimeout(finish, milliseconds);
+    collectJobEvents.once(event, onEvent);
+  });
+}
 
 /**
  * Wait for a collect job at the API boundary without making an MCP client poll repeatedly.
@@ -941,7 +1007,8 @@ export async function waitForCollectJob(jobId: number, filter: CollectJobAccessF
   let job = await getCollectJob(jobId, filter);
 
   while (job && (job.status === 'pending' || job.status === 'running') && Date.now() < deadline) {
-    await collectJobWait(Math.min(1000, Math.max(1, deadline - Date.now())));
+    // 单实例毫秒级唤醒；跨实例最多 1s 兜底重新查库。
+    await waitForCollectJobEvent(jobId, Math.min(1000, Math.max(1, deadline - Date.now())));
     job = await getCollectJob(jobId, filter);
   }
 

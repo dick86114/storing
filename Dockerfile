@@ -27,6 +27,8 @@ COPY . .
 
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV NEXT_OUTPUT_STANDALONE=true
+RUN cd apps/api && pnpm run build
+RUN cd apps/mcp && pnpm run build
 RUN cd apps/web && pnpm run build
 
 FROM node:24-alpine AS runner
@@ -39,24 +41,27 @@ ENV NEXT_TELEMETRY_DISABLED=1
 RUN addgroup --system --gid 1001 nodejs && \
     adduser --system --uid 1001 storing
 
-RUN apk add --no-cache \
-      ca-certificates \
-      chromium \
-      freetype \
-      harfbuzz \
-      nss \
-      ttf-freefont && \
-    npm install -g single-file-cli@latest && \
-    npm cache clean --force
+# 双保险：默认保留容器内 Chromium + 锁定精确版本的 single-file CLI 作为本地兜底。
+# 纯 sidecar 部署可显式 --build-arg INCLUDE_LOCAL_SINGLEFILE=false 构建瘦身镜像。
+ARG INCLUDE_LOCAL_SINGLEFILE=true
+ARG SINGLEFILE_CLI_VERSION=2.32.0
+RUN apk add --no-cache ca-certificates tini && \
+    if [ "$INCLUDE_LOCAL_SINGLEFILE" = "true" ]; then \
+      apk add --no-cache chromium freetype harfbuzz nss ttf-freefont && \
+      npm install -g single-file-cli@${SINGLEFILE_CLI_VERSION} && \
+      npm cache clean --force; \
+    fi
 
 COPY --from=builder --chown=storing:nodejs /app/packages/shared/src ./packages/shared/src
 COPY --from=builder --chown=storing:nodejs /app/packages/shared/package.json ./packages/shared/
 
 COPY --from=builder --chown=storing:nodejs /app/apps/api/src ./apps/api/src
+COPY --from=builder --chown=storing:nodejs /app/apps/api/dist ./apps/api/dist
 COPY --from=builder --chown=storing:nodejs /app/apps/api/package.json ./apps/api/
 COPY --from=builder --chown=storing:nodejs /app/apps/api/node_modules ./apps/api/node_modules
 
 COPY --from=builder --chown=storing:nodejs /app/apps/mcp/src ./apps/mcp/src
+COPY --from=builder --chown=storing:nodejs /app/apps/mcp/dist ./apps/mcp/dist
 COPY --from=builder --chown=storing:nodejs /app/apps/mcp/package.json ./apps/mcp/
 COPY --from=builder --chown=storing:nodejs /app/apps/mcp/node_modules ./apps/mcp/node_modules
 
@@ -79,9 +84,13 @@ RUN printf '%s\n' \
     '' \
     'trap stop_children INT TERM' \
     '' \
-    '(cd /app/apps/api && node --import tsx src/index.ts) &' \
+    'API_ENTRY="src/index.ts"' \
+    '[ -f /app/apps/api/dist/index.js ] && API_ENTRY="dist/index.js"' \
+    'MCP_ENTRY="src/http.ts"' \
+    '[ -f /app/apps/mcp/dist/http.js ] && MCP_ENTRY="dist/http.js"' \
+    '(cd /app/apps/api && exec node $API_ENTRY) &' \
     'api_pid=$!' \
-    '(cd /app/apps/mcp && node --import tsx src/http.ts) &' \
+    '(cd /app/apps/mcp && exec node $MCP_ENTRY) &' \
     'mcp_pid=$!' \
     '(cd /app/apps/web/.next/standalone/apps/web && node server.js) &' \
     'web_pid=$!' \
@@ -124,4 +133,5 @@ ENV PORT=1050
 ENV API_PORT=1052
 ENV MCP_HTTP_PORT=1053
 
+ENTRYPOINT ["/sbin/tini", "--"]
 CMD ["/app/start.sh"]

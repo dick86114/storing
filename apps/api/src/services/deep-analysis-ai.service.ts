@@ -47,14 +47,6 @@ function truncateAnchor(value: unknown): string | null {
   return anchor || null;
 }
 
-function truncateList(value: unknown, maxLength: number, maxItems: number): string[] {
-  if (!Array.isArray(value)) return [];
-  return value
-    .map((item) => truncateText(item, maxLength))
-    .filter(Boolean)
-    .slice(0, maxItems);
-}
-
 function requireArray(value: unknown, label: string): unknown[] {
   if (!Array.isArray(value)) {
     throw new Error(`AI_OUTPUT_INVALID: ${label}必须为数组`);

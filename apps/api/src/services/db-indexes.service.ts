@@ -7,10 +7,6 @@ import { db } from '../db/index.js';
  */
 const INDEXES: ReadonlyArray<{ name: string; create: string }> = [
   {
-    name: 'idx_article_metadata_user_article',
-    create: 'CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_article_metadata_user_article ON article_metadata (user_id, article_id)',
-  },
-  {
     name: 'idx_article_metadata_user_archived_favorited',
     create: 'CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_article_metadata_user_archived_favorited ON article_metadata (user_id, is_archived, is_favorited)',
   },
@@ -35,8 +31,46 @@ const INDEXES: ReadonlyArray<{ name: string; create: string }> = [
     create: 'CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_article_metadata_user_category_archived ON article_metadata (user_id, category_id, is_archived)',
   },
   {
-    name: 'idx_mcp_request_logs_client_created',
-    create: 'CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_mcp_request_logs_client_created ON mcp_request_logs (client_id, created_at DESC)',
+    // 单表局部覆盖索引：让首页/归档/收藏/分类/公开流排序全部走索引而非 Seq Scan。
+    name: 'idx_article_metadata_inbox_cover',
+    create: 'CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_article_metadata_inbox_cover ON article_metadata (user_id, created_at DESC, article_id DESC) WHERE is_deleted = false AND is_archived = false AND is_favorited = false',
+  },
+  {
+    name: 'idx_article_metadata_archive_cover',
+    create: 'CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_article_metadata_archive_cover ON article_metadata (user_id, archived_at DESC, article_id DESC) WHERE is_deleted = false AND is_archived = true',
+  },
+  {
+    name: 'idx_article_metadata_category_archive_cover',
+    create: 'CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_article_metadata_category_archive_cover ON article_metadata (user_id, category_id, archived_at DESC, article_id DESC) WHERE is_deleted = false AND is_archived = true',
+  },
+  {
+    name: 'idx_article_metadata_favorites_cover',
+    create: 'CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_article_metadata_favorites_cover ON article_metadata (user_id, favorited_at DESC, article_id DESC) WHERE is_deleted = false AND is_favorited = true',
+  },
+  {
+    name: 'idx_article_metadata_published_cover',
+    create: 'CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_article_metadata_published_cover ON article_metadata (published_at DESC, article_id DESC) WHERE is_deleted = false AND is_published = true AND public_id IS NOT NULL',
+  },
+  {
+    // 采集 upsert 按 original_url 查重（高频）。
+    name: 'idx_articles_original_url',
+    create: 'CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_articles_original_url ON articles (original_url)',
+  },
+  {
+    name: 'idx_mcp_request_logs_user_created',
+    create: 'CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_mcp_request_logs_user_created ON mcp_request_logs (user_id, created_at DESC)',
+  },
+  {
+    name: 'idx_collect_jobs_pending',
+    create: "CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_collect_jobs_pending ON collect_jobs (request_source, created_at, id) WHERE status = 'pending' AND owner_deleted = false",
+  },
+  {
+    name: 'idx_article_metadata_deleted_updated',
+    create: 'CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_article_metadata_deleted_updated ON article_metadata (updated_at DESC) WHERE is_deleted = true',
+  },
+  {
+    name: 'idx_article_deep_analyses_user_article_created',
+    create: 'CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_article_deep_analyses_user_article_created ON article_deep_analyses (user_id, article_id, created_at DESC)',
   },
   {
     name: 'idx_collect_jobs_client_status',
@@ -129,6 +163,20 @@ export async function ensureDatabaseIndexes(): Promise<void> {
       await db.execute(sql.raw(create));
     } catch (error) {
       console.error(`[db-indexes] 创建索引 ${name} 失败:`, (error as Error).message);
+    }
+  }
+
+  // 清理 100% 冗余索引（与唯一索引/主键重复），消除 2× 写入与 vacuum 开销。
+  const redundantIndexes = [
+    'idx_article_metadata_user_article', // 与 article_metadata_user_article_unique 重复
+    'idx_mcp_request_logs_client_created', // 与 mcp_request_logs_client_created_idx 重复
+    'user_ai_settings_user_id_idx', // 与 user_ai_settings 主键重复
+  ];
+  for (const name of redundantIndexes) {
+    try {
+      await db.execute(sql.raw(`DROP INDEX CONCURRENTLY IF EXISTS ${name}`));
+    } catch (error) {
+      console.error(`[db-indexes] 清理冗余索引 ${name} 失败:`, (error as Error).message);
     }
   }
 }

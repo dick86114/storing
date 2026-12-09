@@ -15,7 +15,7 @@ import { releasesRoutes } from './routes/releases.js';
 import { categoriesRoutes } from './routes/categories.js';
 import { initCollectSchema, resumePendingCollectJobs } from './services/collect.service.js';
 import { ensureWeChatImportQueueSchema, resumeWeChatImportJobs } from './services/wechat-import-queue.service.js';
-import { ensureArticleMetadataCoverVersionColumn } from './services/reader.service.js';
+import { ensureArticleMetadataCoverVersionColumn, ensureWechatRenderVersionColumn } from './services/reader.service.js';
 import { initMcpSchema, startMcpLogCleanupScheduler } from './services/mcp-auth.service.js';
 import { ensureArchiveCategorySchema, ensurePrivateLibraryPublicationSchema, initArticleMetadataUserScope, repairCollectedArticleMetadataOwnership, repairMissingMcpSavedArticleMetadata } from './services/metadata-scope.service.js';
 import { ensureConfiguredAdmin, initUserManagementSchema } from './services/admin-bootstrap.service.js';
@@ -42,6 +42,7 @@ import { deepAnalysisRoutes } from './routes/deep-analysis.js';
 import { requireCsrfProtection } from './middleware/auth.js';
 import { createAllowedCorsOrigins, resolveAllowedCorsOrigin } from './services/browser-extension-origin.service.js';
 import { closeDbPools } from './db/index.js';
+import { runVersionedMigrations } from './services/schema-migrations.service.js';
 
 const app = new Hono();
 
@@ -84,28 +85,34 @@ let shuttingDown = false;
 
 // 启动服务
 async function startServer() {
-  await initMcpSchema().catch((err) => console.error('初始化 MCP 表失败:', err));
-  await initUserManagementSchema().catch((err) => console.error('初始化用户管理字段失败:', err));
-  await initAdminAuditSchema().catch((err) => console.error('初始化管理员审计表失败:', err));
-  await initMobileSessionSchema().catch((err) => console.error('初始化客户端会话表失败:', err));
-  await ensureUserAiSettingsSchema().catch((err) => console.error('初始化账号级 AI 配置表失败:', err));
-  await ensureAiGenerationSchema().catch((err) => console.error('初始化 AI 任务表失败:', err));
-  await ensureDeepAnalysisSchema().catch((err) => console.error('初始化深度报告表失败:', err));
-  await ensureUserNotificationSchema().catch((err) => console.error('初始化用户通知表失败:', err));
-  await ensureBulkExportSchema().catch((err) => console.error('初始化批量导出任务表失败:', err));
+  // 所有结构迁移只执行一次；稳态启动仅读取版本表（~2ms），不再逐项跑 DDL。
+  await runVersionedMigrations([
+    { key: 'mcp-schema-v1', run: initMcpSchema },
+    { key: 'user-management-v1', run: initUserManagementSchema },
+    { key: 'admin-audit-v1', run: initAdminAuditSchema },
+    { key: 'mobile-session-v1', run: initMobileSessionSchema },
+    { key: 'user-ai-settings-v1', run: ensureUserAiSettingsSchema },
+    { key: 'ai-generation-v1', run: ensureAiGenerationSchema },
+    { key: 'deep-analysis-v1', run: ensureDeepAnalysisSchema },
+    { key: 'user-notification-v1', run: ensureUserNotificationSchema },
+    { key: 'bulk-export-v1', run: ensureBulkExportSchema },
+  ]);
   const admin = await ensureConfiguredAdmin();
   console.log(admin.created ? `管理员账号已创建: ${admin.user.username}` : `管理员账号已就绪: ${admin.user.username}`);
-  await initArticleMetadataUserScope().catch((err) => console.error('初始化用户级文章元数据失败:', err));
-  await ensurePrivateLibraryPublicationSchema().catch((err) => console.error('初始化文章发布字段失败:', err));
-  await ensureArchiveCategorySchema().catch((err) => console.error('初始化归档分类字段失败:', err));
-  await initCollectSchema().catch((err) => console.error('初始化采集表失败:', err));
-  await ensureWeChatImportQueueSchema().catch((err) => console.error('初始化微信导入队列表失败:', err));
-  await ensureArticleMetadataCoverVersionColumn().catch((err) => console.error('初始化封面版本字段失败:', err));
-  await repairCollectedArticleMetadataOwnership().catch((err) => console.error('修复采集文章归属失败:', err));
-  await repairMissingMcpSavedArticleMetadata().catch((err) => console.error('修复 MCP 入库元数据失败:', err));
+  await runVersionedMigrations([
+    { key: 'article-metadata-user-scope-v1', run: initArticleMetadataUserScope },
+    { key: 'private-library-publication-v1', run: ensurePrivateLibraryPublicationSchema },
+    { key: 'archive-category-v1', run: ensureArchiveCategorySchema },
+    { key: 'collect-schema-v1', run: initCollectSchema },
+    { key: 'wechat-import-queue-v1', run: ensureWeChatImportQueueSchema },
+    { key: 'article-metadata-cover-version-v1', run: ensureArticleMetadataCoverVersionColumn },
+    { key: 'article-metadata-wechat-render-version-v1', run: ensureWechatRenderVersionColumn },
+    { key: 'repair-collected-ownership-v1', run: repairCollectedArticleMetadataOwnership },
+    { key: 'repair-mcp-saved-metadata-v1', run: repairMissingMcpSavedArticleMetadata },
+    { key: 'database-indexes-v1', run: ensureDatabaseIndexes },
+  ]);
   await resumePendingCollectJobs().catch((err) => console.error('恢复采集队列失败:', err));
   await resumeWeChatImportJobs().catch((err) => console.error('恢复微信导入队列失败:', err));
-  await ensureDatabaseIndexes().catch((err) => console.error('初始化数据库索引失败:', err));
   await recoverInterruptedBulkExportJobs().catch((err) => console.error('恢复中断的批量导出任务失败:', err));
   await cleanupExpiredBulkExportJobs().catch((err) => console.error('清理过期批量导出任务失败:', err));
   mcpLogCleanupTimer = startMcpLogCleanupScheduler();

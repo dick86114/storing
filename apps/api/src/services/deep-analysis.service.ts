@@ -127,17 +127,41 @@ export async function attachDeepAnalysisSummaries(
   const summaries = new Map<number, DeepAnalysisSummary>();
   if (uniqueIds.length === 0) return summaries;
 
+  // 列表页只投影摘要所需字段：绝不能把历次版本几百 KB 的 report_json /
+  // report_markdown 全量 JSONB 拉出来。
   const rows = await db
-    .select()
+    .select({
+      articleId: articleDeepAnalyses.articleId,
+      status: articleDeepAnalyses.status,
+      version: articleDeepAnalyses.version,
+      finishedAt: articleDeepAnalyses.finishedAt,
+      isCurrent: articleDeepAnalyses.isCurrent,
+      errorCode: articleDeepAnalyses.errorCode,
+      errorMessage: articleDeepAnalyses.errorMessage,
+    })
     .from(articleDeepAnalyses)
     .where(and(
       eq(articleDeepAnalyses.userId, userId),
       inArray(articleDeepAnalyses.articleId, uniqueIds),
     ))
     .orderBy(desc(articleDeepAnalyses.createdAt));
+  const latestByArticle = new Map<number, (typeof rows)[number]>();
+  for (const row of rows) {
+    if (!latestByArticle.has(row.articleId)) latestByArticle.set(row.articleId, row);
+  }
   for (const articleId of uniqueIds) {
-    const row = rows.find((item) => item.articleId === articleId);
-    summaries.set(articleId, row ? normalizeSummary(row) : notGeneratedSummary);
+    const row = latestByArticle.get(articleId);
+    summaries.set(articleId, row
+      ? {
+        hasDeepAnalysis: row.status === 'succeeded',
+        status: row.status as DeepAnalysisStatus,
+        version: row.version,
+        generatedAt: row.finishedAt,
+        stale: row.status === 'succeeded' && !row.isCurrent,
+        errorCode: row.errorCode,
+        errorMessage: row.errorMessage,
+      }
+      : notGeneratedSummary);
   }
   return summaries;
 }
@@ -167,7 +191,7 @@ export async function enqueueDeepAnalysis(
       console.error('深度报告任务执行失败:', errorText(error)),
     );
   };
-  await ensureDeepAnalysisSchema();
+  // 结构由启动期版本化迁移保证；请求热路径绝不执行 DDL。
   const runtimeConfig = await resolveUserAiRuntimeConfig(userId);
   if (!runtimeConfig) {
     throw new Error('AI_NOT_CONFIGURED');
@@ -199,7 +223,10 @@ export async function enqueueDeepAnalysis(
   if (!article) throw new Error('DEEP_ANALYSIS_ARTICLE_NOT_FOUND');
 
   const cachedMarkdown = await getArticleContent(articleId, 'markdown', 'desktop', userId).catch(() => null);
-  const cachedHtml = await getArticleContent(articleId, 'html', 'desktop', userId).catch(() => null);
+  // 已有 Markdown 时不再读取多 MB HTML。
+  const cachedHtml = cachedMarkdown || article.contentMarkdown
+    ? null
+    : await getArticleContent(articleId, 'html', 'desktop', userId).catch(() => null);
   const content = cachedMarkdown || article.contentMarkdown || cachedHtml || article.contentHtml || article.summary || '';
   if (!content) throw new Error('DEEP_ANALYSIS_BODY_NOT_FOUND');
   const contentHash = createHash('sha256').update(content).digest('hex');
@@ -276,7 +303,9 @@ async function buildArticleDeepInput(userId: number, articleId: number) {
     .limit(1);
   if (!article) throw new Error('DEEP_ANALYSIS_ARTICLE_NOT_FOUND');
   const cachedMarkdown = await getArticleContent(articleId, 'markdown', 'desktop', userId).catch(() => null);
-  const cachedHtml = await getArticleContent(articleId, 'html', 'desktop', userId).catch(() => null);
+  const cachedHtml = cachedMarkdown || article.contentMarkdown
+    ? null
+    : await getArticleContent(articleId, 'html', 'desktop', userId).catch(() => null);
   const content = cachedMarkdown || article.contentMarkdown || cachedHtml || article.contentHtml || article.summary || '';
   if (!content) throw new Error('DEEP_ANALYSIS_BODY_NOT_FOUND');
   return {

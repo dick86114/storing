@@ -4,7 +4,6 @@ import { getCurrentUser, requireAuth } from '../middleware/auth.js';
 import {
   createCategory,
   deleteCategory,
-  deactivateCategory,
   getArchiveCategoryCounts,
   listCategories,
   mergeCategories,

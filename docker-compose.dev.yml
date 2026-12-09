@@ -15,16 +15,12 @@ services:
       # 数据库连接
       - DATABASE_URL=${DATABASE_URL}
 
-      # AI 配置
-      - AI_PROVIDER=${AI_PROVIDER:-deepseek}
-      - AI_MODEL=${AI_MODEL:-}
-      - DEEPSEEK_API_KEY=${DEEPSEEK_API_KEY}
-      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
-      - ZHIPU_API_KEY=${ZHIPU_API_KEY}
-      - OPENROUTER_API_KEY=${OPENROUTER_API_KEY}
-      - CUSTOM_AI_BASE_URL=${CUSTOM_AI_BASE_URL}
-      - CUSTOM_AI_API_KEY=${CUSTOM_AI_API_KEY}
-      - CUSTOM_AI_MODEL=${CUSTOM_AI_MODEL}
+      # 认证与账号（生产环境必须显式设置强随机值）
+      - JWT_SECRET=${JWT_SECRET:-dev-only-change-me-at-least-32-characters}
+      - ADMIN_USERNAME=${ADMIN_USERNAME:-admin}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD:-dev-only-change-me-12chars}
+      - USER_AI_ENCRYPTION_KEY=${USER_AI_ENCRYPTION_KEY:-ZGV2LW9ubHktY2hhbmdlLW1lLTMyLWJ5dGUta2V5ISE=}
+      - APP_ORIGIN=${APP_ORIGIN:-http://localhost:1051}
 
       # 文章抓取服务
       - READER_API_BASE=${READER_API_BASE}
@@ -39,9 +35,8 @@ services:
       # 运行时配置
       - NODE_ENV=development
     volumes:
-      # 开发模式：挂载源码，支持实时更新
+      # 开发模式：挂载 API 源码，支持实时更新（Next standalone 镜像不读取 web/src）
       - ./apps/api/src:/app/apps/api/src
-      - ./apps/web/src:/app/apps/web/src
       - ./packages/shared/src:/app/packages/shared/src
       # 持久化日志
       - ./logs:/app/logs

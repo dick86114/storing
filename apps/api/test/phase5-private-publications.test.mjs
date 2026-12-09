@@ -15,7 +15,7 @@ test('publication schema is stored on user article metadata and migrated at star
   assert.match(migration, /ADD COLUMN IF NOT EXISTS published_at TIMESTAMP/);
   assert.match(migration, /ADD COLUMN IF NOT EXISTS public_id TEXT/);
   assert.match(migration, /CREATE UNIQUE INDEX IF NOT EXISTS article_metadata_public_id_unique/);
-  assert.match(index, /ensurePrivateLibraryPublicationSchema\(\)/);
+  assert.match(index, /run: ensurePrivateLibraryPublicationSchema/);
 });
 
 test('public reads use a token-addressed publication instead of an article id bypass', () => {
@@ -32,7 +32,7 @@ test('authenticated publication management remains scoped to the current user', 
 
   assert.match(routes, /view === 'published'[\s\S]*scope === 'mine'/);
   assert.match(routes, /metadataJoinCondition\(userId\)/);
-  assert.match(routes, /WHERE m\.user_id = \$\{userId\}[\s\S]*m\.is_published = true/);
+  assert.match(routes, /is_published = true[\s\S]*WHERE user_id = \$\{userId\}/);
 });
 
 test('publish prepares a private archive before it exposes a public token', () => {

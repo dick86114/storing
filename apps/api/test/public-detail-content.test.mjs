@@ -6,5 +6,5 @@ const routes = readFileSync(new URL('../src/routes/articles.ts', import.meta.url
 
 test('public detail includes sanitized article content unless a caller explicitly requests list mode', () => {
   assert.match(routes, /if \(options\.includeContent === false\) return serialized;/);
-  assert.match(routes, /serializePublicPublication\(publication\)/);
+  assert.match(routes, /serializePublicPublication\(publication, \{ cacheKey/);
 });

@@ -17,7 +17,7 @@ test('mobile authentication uses a separately revocable session table and additi
   assert.match(service, /CREATE TABLE IF NOT EXISTS mobile_sessions/);
   assert.match(service, /refresh_token_hash/);
   assert.match(service, /CREATE INDEX IF NOT EXISTS mobile_sessions_user_active_idx/);
-  assert.match(index, /initMobileSessionSchema\(\)/);
+  assert.match(index, /run: initMobileSessionSchema/);
 });
 
 test('mobile auth endpoints issue short access tokens and rotate refresh tokens while Web login uses a database session', () => {

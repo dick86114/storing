@@ -10,7 +10,7 @@ test('captured HTML is sanitized before it can be returned by an article endpoin
   const articles = read('src/routes/articles.ts');
 
   assert.match(singleFile, /export function sanitizeCapturedHtml\(/);
-  assert.match(articles, /sanitizeCapturedHtml\(article\.contentHtml \|\| ''\)/);
+  assert.match(articles, /sanitizeCapturedHtml\(article\.contentHtml \|\| '', options\.cacheKey\)/);
 });
 
 test('personal article actions cannot create ownership metadata for arbitrary global article ids', () => {

@@ -98,5 +98,5 @@ test('只有 provider、model 和可解密 Key 均有效时返回运行配置', 
 
 test('API 启动时初始化用户 AI 配置表', () => {
   assert.match(index, /ensureUserAiSettingsSchema/);
-  assert.match(index, /await ensureUserAiSettingsSchema\(\)/);
+  assert.match(index, /run: ensureUserAiSettingsSchema/);
 });

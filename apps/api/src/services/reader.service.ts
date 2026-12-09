@@ -36,6 +36,13 @@ let ensureCoverVersionColumnPromise: Promise<void> | null = null;
 /** Bump this when the server learns a higher-quality cover selection strategy. */
 export const COVER_IMAGE_PROCESSING_VERSION = 3;
 
+/** 微信转发导入正文渲染器版本；仅当落库版本低于此值时才重建正文。 */
+export const WECHAT_RENDER_VERSION = 2;
+
+export async function ensureWechatRenderVersionColumn() {
+  await db.execute(sql.raw(`ALTER TABLE article_metadata ADD COLUMN IF NOT EXISTS wechat_render_version INTEGER NOT NULL DEFAULT 0`));
+}
+
 /** 内部导入不是网页，永远不能交给 HTTP 抓取或展示元数据修复。 */
 export function isInternalWeChatImportUrl(url: string | null | undefined): boolean {
   return typeof url === 'string' && url.startsWith('qiankunjie://wechat-import/');
@@ -1544,7 +1551,6 @@ async function saveArticleContentCache(
   htmlVariant: HtmlVariant = 'desktop',
   userId?: number
 ): Promise<void> {
-  await ensureArticleMetadataContentHtmlMobileColumn();
   const scopedUserId = userId ?? await getAdminUserId();
   const metadataScope = and(eq(articleMetadata.articleId, articleId), eq(articleMetadata.userId, scopedUserId));
   const [existing] = await db
@@ -1567,6 +1573,14 @@ async function saveArticleContentCache(
     await db.insert(articleMetadata)
       .values({ articleId, userId: scopedUserId, sourceType: 'system', ...updateField });
   }
+}
+
+async function markWechatRenderVersion(articleId: number, userId?: number): Promise<void> {
+  const scopedUserId = userId ?? await getAdminUserId();
+  await db
+    .update(articleMetadata)
+    .set({ wechatRenderVersion: WECHAT_RENDER_VERSION })
+    .where(and(eq(articleMetadata.articleId, articleId), eq(articleMetadata.userId, scopedUserId)));
 }
 
 async function refreshArticleContentCache(
@@ -1593,16 +1607,22 @@ export async function getArticleContent(
   htmlVariant: HtmlVariant = 'desktop',
   userId?: number
 ): Promise<string | null> {
-  await ensureArticleMetadataContentHtmlMobileColumn();
   const scopedUserId = userId ?? await getAdminUserId();
   const metadataScope = and(eq(articleMetadata.articleId, articleId), eq(articleMetadata.userId, scopedUserId));
   // 先查缓存
+  // 单列 TOAST 投影：按请求格式只读取真正需要的那一列，避免把另外两列
+  // 几 MB 的大字段也从磁盘/网络拖出来。
   const [meta] = await db
     .select({
       originalUrl: articles.originalUrl,
-      contentMd: articleMetadata.contentMd,
-      contentHtml: articleMetadata.contentHtml,
-      contentHtmlMobile: articleMetadata.contentHtmlMobile,
+      contentMd: format === 'markdown' ? articleMetadata.contentMd : sql<string | null>`NULL`,
+      contentHtml: format === 'html' && htmlVariant === 'desktop'
+        ? articleMetadata.contentHtml
+        : sql<string | null>`NULL`,
+      contentHtmlMobile: format === 'html' && htmlVariant === 'mobile'
+        ? articleMetadata.contentHtmlMobile
+        : sql<string | null>`NULL`,
+      wechatRenderVersion: articleMetadata.wechatRenderVersion,
     })
     .from(articleMetadata)
     .innerJoin(articles, eq(articles.id, articleMetadata.articleId))
@@ -1613,12 +1633,19 @@ export async function getArticleContent(
     const cachedHtml = htmlVariant === 'mobile' ? meta?.contentHtmlMobile : meta?.contentHtml;
 
     // 内部导入按当前渲染器重建，旧版本缓存的纯文本正文也能升级为消息列表排版。
+    // 版本一致且缓存可用时直接返回，避免每次读文都全量重建与字符串 diff。
     if (trustStoredContent) {
+      if ((meta?.wechatRenderVersion ?? 0) >= WECHAT_RENDER_VERSION
+        && cachedHtml
+        && hasUsefulContent(cachedHtml, format)) {
+        return cachedHtml;
+      }
       const importedContent = await buildWeChatContentFromCache(articleId);
       if (importedContent?.html) {
         if (importedContent.html !== cachedHtml) {
           await saveArticleContentCache(articleId, 'html', importedContent.html, htmlVariant, userId);
         }
+        await markWechatRenderVersion(articleId, userId);
         return importedContent.html;
       }
     }
@@ -1649,11 +1676,18 @@ export async function getArticleContent(
       return content;
     }
 
-    if (htmlVariant === 'mobile' && meta?.contentHtml && hasUsefulContent(meta.contentHtml, format)) {
-      refreshArticleContentCache(articleId, format, htmlVariant, userId).catch((e) =>
-        console.error(`Background mobile HTML cache refresh failed for article ${articleId}:`, (e as Error).message)
-      );
-      return meta.contentHtml;
+    if (htmlVariant === 'mobile') {
+      // 移动端缓存为空时才额外轻查一次桌面正文作为兜底。
+      const [desktopFallback] = await db
+        .select({ contentHtml: articleMetadata.contentHtml })
+        .from(articleMetadata)
+        .where(metadataScope);
+      if (desktopFallback?.contentHtml && hasUsefulContent(desktopFallback.contentHtml, format)) {
+        refreshArticleContentCache(articleId, format, htmlVariant, userId).catch((e) =>
+          console.error(`Background mobile HTML cache refresh failed for article ${articleId}:`, (e as Error).message)
+        );
+        return desktopFallback.contentHtml;
+      }
     }
 
     // 微信导入的聊天记录保存在本地，没有可抓取的外部源；
@@ -1666,11 +1700,17 @@ export async function getArticleContent(
   } else {
     // Markdown 也从原始快照重建，避免历史脏缓存把阅读器 CSS 输出到导出文件。
     if (trustStoredContent) {
+      if ((meta?.wechatRenderVersion ?? 0) >= WECHAT_RENDER_VERSION
+        && meta?.contentMd
+        && hasUsefulContent(meta.contentMd, format)) {
+        return meta.contentMd;
+      }
       const importedContent = await buildWeChatContentFromCache(articleId);
       if (importedContent?.markdown) {
         if (importedContent.markdown !== meta?.contentMd) {
           await saveArticleContentCache(articleId, 'markdown', importedContent.markdown, htmlVariant, userId);
         }
+        await markWechatRenderVersion(articleId, userId);
         return importedContent.markdown;
       }
     }
@@ -1737,7 +1777,11 @@ function extractFirstImageUrl(md: string): string | null {
 
 /** 从缓存正文 HTML 中选择首个普通正文图片，用于没有显式封面元素的旧文章。 */
 export function extractFirstContentImageUrl(html: string, baseUrl?: string | null): string | null {
-  const doc = new JSDOM(html).window.document;
+  return extractFirstContentImageUrlFromDocument(new JSDOM(html).window.document, baseUrl);
+}
+
+/** 复用已有 Document 的只读扫描版本，避免为封面选择重复解析同一份 HTML。 */
+export function extractFirstContentImageUrlFromDocument(doc: Document, baseUrl?: string | null): string | null {
   const images = doc.querySelectorAll<HTMLImageElement>('#js_content img, article img, main img, figure img, img');
   for (const image of Array.from(images)) {
     const raw = getImgOriginalUrl(image);
@@ -1822,11 +1866,13 @@ export async function processCoverImage(articleId: number, userId?: number): Pro
     html = await getArticleContent(articleId, 'html', 'desktop', userId);
     if (html) contentResolved = true;
   }
-  const explicitCover = html && article.originalUrl
-    ? extractPreferredCoverImage(new JSDOM(html).window.document, article.originalUrl)
+  // 同一份 HTML 只解析一次：显式封面与正文首图共用只读 Document。
+  const coverDoc = !wechatCover && html ? new JSDOM(html).window.document : null;
+  const explicitCover = coverDoc && article.originalUrl
+    ? extractPreferredCoverImage(coverDoc, article.originalUrl)
     : null;
-  const bodyImageCover = !wechatCover && !explicitCover && html
-    ? extractFirstContentImageUrl(html, article.originalUrl)
+  const bodyImageCover = !wechatCover && !explicitCover && coverDoc
+    ? extractFirstContentImageUrlFromDocument(coverDoc, article.originalUrl)
     : null;
 
   if (wechatCover) {

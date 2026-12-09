@@ -130,7 +130,6 @@ export async function createBulkExportJob(
     throw new Error('BULK_EXPORT_INVALID_INPUT: 批量导出参数无效');
   }
 
-  await ensureBulkExportSchema();
   const expiresAt = new Date(Date.now() + BULK_EXPORT_TTL_HOURS * 60 * 60 * 1000);
   const [job] = await db.insert(bulkExportJobs).values({
     userId,

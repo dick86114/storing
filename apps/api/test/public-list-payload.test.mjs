@@ -17,5 +17,5 @@ test('public article list does not select or return full article bodies for card
 
 test('public detail keeps its independently selected and sanitized body content', () => {
   assert.match(routes, /contentHtml:\s*articleMetadata\.contentHtml/);
-  assert.match(routes, /sanitizeCapturedHtml\(article\.contentHtml \|\| ''\)/);
+  assert.match(routes, /sanitizeCapturedHtml\(article\.contentHtml \|\| '', options\.cacheKey\)/);
 });

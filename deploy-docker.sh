@@ -51,7 +51,7 @@ stop_all_services() {
 
   echo "停止 Docker 容器..."
   cd "$SCRIPT_DIR"
-  docker-compose down 2>/dev/null || true
+  docker compose down 2>/dev/null || true
 
   echo ""
   echo "停止本地服务..."
@@ -86,8 +86,8 @@ check_env_file() {
     echo "⚠️  .env 文件不存在"
     echo "请确保已配置必要的环境变量："
     echo "  - DATABASE_URL"
-    echo "  - AI_PROVIDER"
-    echo "  - 对应的 API_KEY"
+    echo "  - JWT_SECRET / ADMIN_USERNAME / ADMIN_PASSWORD"
+    echo "  - USER_AI_ENCRYPTION_KEY（模型 Key 在用户设置页录入）"
     exit 1
   fi
   echo "✓ .env 文件存在"
@@ -139,7 +139,7 @@ echo ""
 
 echo "=== 从当前源码构建最新镜像 ==="
 cd "$SCRIPT_DIR"
-docker-compose build --pull storing singlefile
+docker compose build --pull storing singlefile
 if [ $? -ne 0 ]; then
   echo "❌ Docker 镜像构建失败"
   exit 1
@@ -148,7 +148,7 @@ echo "✓ Docker 镜像构建完成"
 echo ""
 
 echo "=== 启动 Docker 容器 ==="
-docker-compose up -d --force-recreate --remove-orphans
+docker compose up -d --force-recreate --remove-orphans
 if [ $? -ne 0 ]; then
   echo "❌ Docker 容器启动失败"
   exit 1
@@ -171,7 +171,7 @@ while [ $WAIT_COUNT -lt $MAX_WAIT ]; do
 done
 
 if [ $WAIT_COUNT -ge $MAX_WAIT ]; then
-  echo "⚠️  后端服务启动超时，请检查日志: docker-compose logs"
+  echo "⚠️  后端服务启动超时，请检查日志: docker compose logs"
 fi
 
 sleep 3
@@ -192,5 +192,5 @@ fi
 
 echo ""
 echo "=== 部署完成 ==="
-echo "查看日志: docker-compose logs -f"
-echo "停止服务: docker-compose down 或 bash stop.sh"
+echo "查看日志: docker compose logs -f"
+echo "停止服务: docker compose down 或 bash stop.sh"

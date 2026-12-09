@@ -46,3 +46,51 @@ export class BoundedLruMap<K, V> {
     return this.map.entries();
   }
 }
+
+type ByteEntry<V> = { value: V; bytes: number };
+
+/**
+ * 按字节预算淘汰的 LRU：用于缓存经过安全过滤的 HTML，
+ * 避免几 MB 的正文缓存把进程内存无限撑大。
+ */
+export class ByteBoundedLruCache<K> {
+  private readonly map = new Map<K, ByteEntry<string>>();
+  private totalBytes = 0;
+
+  constructor(private readonly maxBytes: number) {}
+
+  get(key: K): string | undefined {
+    const entry = this.map.get(key);
+    if (!entry) return undefined;
+    this.map.delete(key);
+    this.map.set(key, entry);
+    return entry.value;
+  }
+
+  set(key: K, value: string): void {
+    const bytes = value.length * 2;
+    const existing = this.map.get(key);
+    if (existing) {
+      this.totalBytes -= existing.bytes;
+      this.map.delete(key);
+    }
+    this.map.set(key, { value, bytes });
+    this.totalBytes += bytes;
+    while (this.totalBytes > this.maxBytes && this.map.size > 1) {
+      const oldest = this.map.keys().next().value;
+      if (oldest === undefined) break;
+      const entry = this.map.get(oldest);
+      if (entry) this.totalBytes -= entry.bytes;
+      this.map.delete(oldest);
+    }
+  }
+
+  clear(): void {
+    this.map.clear();
+    this.totalBytes = 0;
+  }
+
+  get size(): number {
+    return this.map.size;
+  }
+}

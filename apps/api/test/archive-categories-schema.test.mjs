@@ -30,7 +30,7 @@ test('分类初始化迁移可重复执行并为每个用户创建待整理分�
   assert.match(migration, /INSERT INTO categories[\s\S]*待整理/);
   assert.match(migration, /pg_advisory_xact_lock\(734291108\)/);
   assert.match(migration, /UPDATE article_metadata[\s\S]*is_archived[\s\S]*category_id/);
-  assert.match(index, /ensureArchiveCategorySchema\(\)/);
+  assert.match(index, /run: ensureArchiveCategorySchema/);
 });
 
 test('分类查询索引使用幂等并发创建', () => {
