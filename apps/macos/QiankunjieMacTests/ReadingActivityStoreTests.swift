@@ -68,6 +68,8 @@ struct ReadingActivityStoreTests {
             coverURL: "https://example.com/cover.jpg",
             progress: 0.42
         )
+        // 进度写入为 1.5s 防抖，验证前显式落盘（失焦/关闭阅读器时也会调用）。
+        first.flushLastRead()
 
         let restored = ReadingActivityStore(defaults: defaults, now: { clock.now })
         restored.prepareUser(7)

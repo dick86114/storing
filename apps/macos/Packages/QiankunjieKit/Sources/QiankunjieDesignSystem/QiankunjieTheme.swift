@@ -41,8 +41,7 @@ public enum AppThemeStyle: String, CaseIterable, Codable, Identifiable, Sendable
 /// 一套已按 `(AppThemeStyle, ColorScheme)` 解析完成的语义色板。
 ///
 /// 所有视图都应通过 `@Environment(\.qiankunjiePalette)` 读取，不要在页面内
-/// 手写十六进制色值。旧静态 API `QiankunjieColors` 仍会桥接到当前活动主题，
-/// 以便 Phase 1 在不大规模重写页面的前提下完成双主题底座。
+/// 手写十六进制色值。
 public struct ResolvedThemePalette: Equatable, Sendable {
     public let canvasBackground: Color
     public let listBackground: Color
@@ -219,126 +218,6 @@ public enum QiankunjieRadius {
     public static let thumbnail: CGFloat = 9
     /// 窗口容器、命令面板与快速采集浮窗。
     public static let sheet: CGFloat = 15
-}
-
-/// 旧的静态色板入口。
-///
-/// Phase 1 起，函数式入口（`accent(for:)` 等）会读取当前活动主题并桥接到
-/// `ResolvedThemePalette`，保证尚未逐页迁移的视图也能跟随双主题切换。
-/// 新增代码请直接使用 `@Environment(\.qiankunjiePalette)`。
-public enum QiankunjieColors {
-    private static let classicLight = ResolvedThemePalette.resolve(
-        style: .classicJade,
-        colorScheme: .light
-    )
-    private static let classicDark = ResolvedThemePalette.resolve(
-        style: .classicJade,
-        colorScheme: .dark
-    )
-
-    private static let themeStyleLock = NSLock()
-    nonisolated(unsafe) private static var storedThemeStyle = AppThemeStyle.classicJade
-
-    /// 当前活动主题。由 `SettingsModel` 与 `QiankunjieTheme` 在根级同步。
-    public static var activeThemeStyle: AppThemeStyle {
-        get {
-            themeStyleLock.lock()
-            defer { themeStyleLock.unlock() }
-            return storedThemeStyle
-        }
-        set {
-            themeStyleLock.lock()
-            storedThemeStyle = newValue
-            themeStyleLock.unlock()
-        }
-    }
-
-    public static func palette(for colorScheme: ColorScheme) -> ResolvedThemePalette {
-        ResolvedThemePalette.resolve(style: activeThemeStyle, colorScheme: colorScheme)
-    }
-
-    public static let lightAccent = classicLight.accentGold
-    public static let lightOnAccent = classicLight.onAccentGold
-    public static let lightAccentContainer = classicLight.accentSoftPill
-    public static let lightOnAccentContainer = classicLight.inkPrimary
-    public static let lightInk = classicLight.inkPrimary
-    public static let lightOnInk = classicLight.canvasBackground
-    public static let lightInkContainer = classicLight.elevatedSurface
-    public static let lightOnInkContainer = classicLight.inkPrimary
-    public static let lightSecondary = classicLight.inkSecondary
-    public static let lightSecondaryContainer = classicLight.subtleFill
-    public static let lightOnSecondaryContainer = classicLight.inkPrimary
-    public static let lightError = classicLight.semanticError
-    public static let lightOnError = Color(hex: 0xFFFFFF)
-    public static let lightErrorContainer = Color(hex: 0xFEE2E2)
-    public static let lightOnErrorContainer = Color(hex: 0x450A0A)
-    public static let lightBackground = classicLight.canvasBackground
-    public static let lightOnBackground = classicLight.inkPrimary
-    public static let lightSurface = classicLight.elevatedSurface
-    public static let lightOnSurface = classicLight.inkPrimary
-    public static let lightSurfaceVariant = classicLight.listBackground
-    public static let lightOnSurfaceVariant = classicLight.inkSecondary
-    public static let lightOutline = classicLight.hairlineStrong
-    public static let lightOutlineVariant = classicLight.hairline
-    public static let lightGlassBackdropStart = classicLight.canvasBackground
-    public static let lightGlassBackdropMiddle = classicLight.listBackground
-    public static let lightGlassBackdropEnd = classicLight.sidebarTint
-
-    public static let darkAccent = classicDark.accentGold
-    public static let darkOnAccent = classicDark.onAccentGold
-    public static let darkAccentContainer = classicDark.accentSoftPill
-    public static let darkOnAccentContainer = classicDark.inkPrimary
-    public static let darkInk = classicDark.inkPrimary
-    public static let darkOnInk = classicDark.canvasBackground
-    public static let darkInkContainer = classicDark.elevatedSurface
-    public static let darkOnInkContainer = classicDark.inkPrimary
-    public static let darkSecondary = classicDark.inkSecondary
-    public static let darkSecondaryContainer = classicDark.subtleFill
-    public static let darkOnSecondaryContainer = classicDark.inkPrimary
-    public static let darkError = classicDark.semanticError
-    public static let darkOnError = Color(hex: 0x171206)
-    public static let darkErrorContainer = Color(hex: 0x3B1D22)
-    public static let darkOnErrorContainer = Color(hex: 0xFFE4E6)
-    public static let darkBackground = classicDark.canvasBackground
-    public static let darkOnBackground = classicDark.inkPrimary
-    public static let darkSurface = classicDark.elevatedSurface
-    public static let darkOnSurface = classicDark.inkPrimary
-    public static let darkSurfaceVariant = classicDark.listBackground
-    public static let darkOnSurfaceVariant = classicDark.inkSecondary
-    public static let darkOutline = classicDark.hairlineStrong
-    public static let darkOutlineVariant = classicDark.hairline
-
-    public static func accent(for colorScheme: ColorScheme) -> Color {
-        palette(for: colorScheme).accentGold
-    }
-
-    public static func background(for colorScheme: ColorScheme) -> Color {
-        palette(for: colorScheme).canvasBackground
-    }
-
-    public static func surface(for colorScheme: ColorScheme) -> Color {
-        palette(for: colorScheme).elevatedSurface
-    }
-
-    public static func surfaceVariant(for colorScheme: ColorScheme) -> Color {
-        palette(for: colorScheme).listBackground
-    }
-
-    public static func onBackground(for colorScheme: ColorScheme) -> Color {
-        palette(for: colorScheme).inkPrimary
-    }
-
-    public static func onSurface(for colorScheme: ColorScheme) -> Color {
-        palette(for: colorScheme).inkPrimary
-    }
-
-    public static func onSurfaceVariant(for colorScheme: ColorScheme) -> Color {
-        palette(for: colorScheme).inkSecondary
-    }
-
-    public static func outline(for colorScheme: ColorScheme) -> Color {
-        palette(for: colorScheme).hairlineStrong
-    }
 }
 
 public enum QiankunjieFontRole {
@@ -568,10 +447,6 @@ public struct QiankunjieTheme<Content: View>: View {
     }
 
     public var body: some View {
-        // 旧静态色板函数（600+ 调用点）通过活动主题桥接到同一套色板。
-        // Phase 2/3 逐页迁移完成后可移除这个全局 shim。
-        let _ = QiankunjieColors.activeThemeStyle = style
-
         content
             .fontDesign(.default)
             .environment(\.qiankunjiePalette, palette)

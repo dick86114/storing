@@ -241,21 +241,18 @@ struct RootWindow: View {
     /// 两栏外壳的详情区，再拆分出资料库列表和阅读栏。
     /// 列表使用显式宽度，阅读器内容变化时不能反过来重新分配分栏比例。
     private var libraryWorkspace: some View {
-        Group {
-            if model.isFocusMode {
-                workspaceDetail
-            } else {
-                LibraryWorkspaceView(
-                    overrideWidth: contentColumnWidthOverride,
-                    onCommitWidth: { width in
-                        contentColumnWidthOverride = width
-                    }
-                ) {
-                    listColumn
-                } reader: {
-                    workspaceDetail
-                }
-            }
+        // 专注模式只折叠文章列，不再切换视图结构：
+        // 否则每次进入/退出专注都会销毁并重建阅读器里的 WKWebView。
+        LibraryWorkspaceView(
+            overrideWidth: contentColumnWidthOverride,
+            onCommitWidth: { width in
+                contentColumnWidthOverride = width
+            },
+            isArticleListVisible: !model.isFocusMode
+        ) {
+            listColumn
+        } reader: {
+            workspaceDetail
         }
     }
 
@@ -364,10 +361,8 @@ struct RootWindow: View {
                     title: model.destination.title,
                     filter: .all
                 )
-                .id(libraryView)
             } else if model.destination == .deepAnalysis {
                 libraryList(title: "深度解析", filter: .deepAnalysis)
-                    .id(AppDestination.deepAnalysis)
             } else if model.destination == .collectHistory {
                 CollectHistoryView(
                     model: model.collectModel,
@@ -687,6 +682,7 @@ struct RootWindow: View {
         guard
             !model.isCommandPalettePresented,
             !model.isLoginPresented,
+            !isQuickCollectPresented,
             event.modifierFlags.intersection([.command, .control, .option]).isEmpty
         else { return event }
 

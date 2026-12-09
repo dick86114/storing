@@ -30,7 +30,8 @@ enum AppearanceApplier {
             \.effectiveAppearance,
             options: [.new]
         ) { _, _ in
-            MainActor.assumeIsolated {
+            // KVO 不保证投递线程；显式切回 MainActor，避免 Swift 6 隔离断言崩溃。
+            Task { @MainActor in
                 guard currentPreference == .system else { return }
                 applyImmediately(.system)
             }

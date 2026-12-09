@@ -14,9 +14,9 @@ final class ReaderWebCache {
         self.identifier = identifier
     }
 
-    var websiteDataStore: WKWebsiteDataStore {
-        WKWebsiteDataStore(forIdentifier: identifier)
-    }
+    /// 只创建一次：`WKWebsiteDataStore(forIdentifier:)` 的 getter 每次都会落盘序列化，
+    /// 阅读页高频渲染时不能反复调用。
+    lazy var websiteDataStore: WKWebsiteDataStore = WKWebsiteDataStore(forIdentifier: identifier)
 
     /// 只清理阅读器自己的 WebKit 缓存，不触碰应用内其他网页数据。
     func clear() async {

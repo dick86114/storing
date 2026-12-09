@@ -194,69 +194,6 @@ struct RadiusAndGlassTests {
     }
 }
 
-@MainActor
-@Suite("旧色板桥接", .serialized)
-struct LegacyColorBridgeTests {
-    @Test func 旧静态色板函数跟随活动主题() {
-        let original = QiankunjieColors.activeThemeStyle
-        defer { QiankunjieColors.activeThemeStyle = original }
-
-        QiankunjieColors.activeThemeStyle = .classicJade
-        断言同色(
-            QiankunjieColors.accent(for: .light),
-            ResolvedThemePalette.resolve(style: .classicJade, colorScheme: .light).accentGold
-        )
-        断言同色(
-            QiankunjieColors.background(for: .dark),
-            ResolvedThemePalette.resolve(style: .classicJade, colorScheme: .dark).canvasBackground
-        )
-
-        QiankunjieColors.activeThemeStyle = .obsidianGold
-        断言同色(
-            QiankunjieColors.accent(for: .dark),
-            ResolvedThemePalette.resolve(style: .obsidianGold, colorScheme: .dark).accentGold
-        )
-        断言同色(
-            QiankunjieColors.surface(for: .light),
-            ResolvedThemePalette.resolve(style: .obsidianGold, colorScheme: .light).elevatedSurface
-        )
-    }
-
-    private func 断言同色(_ lhs: Color, _ rhs: Color) {
-        let left = rgba(lhs)
-        let right = rgba(rhs)
-
-        #expect(abs(left.red - right.red) < 0.002)
-        #expect(abs(left.green - right.green) < 0.002)
-        #expect(abs(left.blue - right.blue) < 0.002)
-        #expect(abs(left.alpha - right.alpha) < 0.002)
-    }
-
-    private func rgba(_ color: Color) -> (
-        red: CGFloat,
-        green: CGFloat,
-        blue: CGFloat,
-        alpha: CGFloat
-    ) {
-        guard let resolved = NSColor(color).usingColorSpace(.sRGB) else {
-            return (0, 0, 0, 0)
-        }
-        return (
-            resolved.redComponent,
-            resolved.greenComponent,
-            resolved.blueComponent,
-            resolved.alphaComponent
-        )
-    }
-}
-
-@Test func 文章封面回退色保持Android四组配色并稳定循环() {
-    #expect(ArticleCoverFallback.forArticle(0) == ArticleCoverFallback(startHex: 0xB64A3C, endHex: 0xF3B16D))
-    #expect(ArticleCoverFallback.forArticle(1) == ArticleCoverFallback(startHex: 0x3E6674, endHex: 0x8EC0B8))
-    #expect(ArticleCoverFallback.forArticle(2) == ArticleCoverFallback(startHex: 0x6A536E, endHex: 0xC6A6C8))
-    #expect(ArticleCoverFallback.forArticle(-1) == ArticleCoverFallback(startHex: 0x78623A, endHex: 0xE2C783))
-}
-
 @Test func 品牌资源名称与Android迁移文件一一对应() {
     #expect(BrandAssetName.allCases.map(\.rawValue) == [
         "BrandLogo",

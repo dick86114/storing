@@ -18,10 +18,15 @@ public final class WeChatInboxWatcher {
     }
 
     deinit {
-        source?.cancel()
+        MainActor.assumeIsolated {
+            // deinit 兜底：取消目录源与防抖任务，并移除两个通知中心的观察者。
+            stop()
+        }
     }
 
     public func start() {
+        // 重复 start 会泄漏 O_EVTONLY 文件描述符和观察者，先完整停一次。
+        stop()
         try? inbox.prepareDirectories()
         inbox.pruneStaging()
 

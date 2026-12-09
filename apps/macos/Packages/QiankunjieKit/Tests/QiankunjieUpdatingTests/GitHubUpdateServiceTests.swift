@@ -512,3 +512,46 @@ extension AppRelease {
     #expect(requests[1].url?.host == "ghfast.top")
     #expect(requests[1].url?.absoluteString.hasSuffix(".dmg") == true)
 }
+
+@Test func releaseDownloadURLEscapesUntrustedTagAndAsset() throws {
+    let url = try #require(
+        GitHubUpdateService.releaseDownloadURL(
+            tag: "macos-v1.3.0 候选[中文]",
+            assetName: "乾坤戒 1.3.0 (arm64).dmg"
+        )
+    )
+
+    #expect(url.host == "github.com")
+    #expect(!url.absoluteString.contains(" "))
+    #expect(!url.absoluteString.contains("["))
+    #expect(url.absoluteString.contains("%20"))
+    #expect(url.absoluteString.contains("%E4%B8%AD"))
+}
+
+@Test func releaseDownloadURLRejectsEmptyComponents() {
+    #expect(GitHubUpdateService.releaseDownloadURL(tag: "", assetName: "a.dmg") == nil)
+    #expect(GitHubUpdateService.releaseDownloadURL(tag: "macos-v1.0.0", assetName: "") == nil)
+}
+
+@Test func atomReleaseWithHostileTagDoesNotCrash() async throws {
+    let atom = """
+    <feed xmlns="http://www.w3.org/2005/Atom">
+      <entry>
+        <id>tag:github.com,2008:Repository/1/macos-v1.9.0</id>
+        <updated>2026-12-01T00:00:00Z</updated>
+        <title>1.9.0</title>
+        <content type="html">&lt;a href="x"&gt;Qiankunjie-1.9.0-arm64.dmg&lt;/a&gt;</content>
+      </entry>
+    </feed>
+    """
+    let network = MockUpdateNetwork([
+        .data(statusCode: 500, body: Data()),
+        .data(statusCode: 200, body: Data(atom.utf8)),
+    ])
+    let service = GitHubUpdateService.fixture(currentVersion: "1.0.0", network: network)
+
+    let release = try await service.checkForUpdate()
+
+    #expect(release?.version == "1.9.0")
+    #expect(release?.downloadURL.host == "github.com")
+}

@@ -69,13 +69,8 @@ enum AppDestination: String, CaseIterable, Hashable, Sendable {
         [.inbox, .favorites, .archive, .deepAnalysis, .published]
     }
 
-    /// 侧栏底部实用入口：采集历史与设置。
-    static var utilitySidebarDestinations: [AppDestination] {
-        [.collectHistory, .settings]
-    }
-
     static func visibleUtilitySidebarDestinations(isAdmin: Bool) -> [AppDestination] {
-        utilitySidebarDestinations
+        [.collectHistory, .settings]
     }
 
     /// 未选中用空心符号、选中用实心符号；两者成对，保证切换时图标一定变化。
@@ -213,8 +208,8 @@ final class AppModel {
         return collectModel.jobs.first { $0.id == selectedFailedCollectJobID && $0.status == "failed" }
     }
     var isLoginPresented = false
-    var isSearchPresented = false
     var isCommandPalettePresented = false
+    private var hasStarted = false
     private(set) var isFocusMode = false
     private(set) var updateCheckRequestID = 0
     private(set) var knownDeepAnalysisCount: Int?
@@ -377,6 +372,9 @@ final class AppModel {
     }
 
     func start() async {
+        // 主窗口关闭后可再次打开，start() 必须幂等：重复执行不能重置浏览位置或重跑启动流程。
+        guard !hasStarted else { return }
+        hasStarted = true
         if weChatImportCoordinator == nil {
             weChatImportCoordinator = WeChatImportCoordinator(
                 repository: WeChatImportRepository(apiClient: collectAPIClient),
@@ -389,7 +387,9 @@ final class AppModel {
         weChatImportCoordinator?.start()
         await authModel.restore()
         await synchronizeWithAuthentication()
-        UpdateCompletionNoticeWindowController.shared.presentPendingUpdateCompletionNoticeIfNeeded()
+        UpdateCompletionNoticeWindowController.shared.presentPendingUpdateCompletionNoticeIfNeeded(
+            themeStyle: settingsModel.themeStyle
+        )
     }
 
     func didAuthenticate() {
@@ -420,11 +420,13 @@ final class AppModel {
     }
 
     func presentCurrentVersionDetails() {
-        UpdateCompletionNoticeWindowController.shared.presentCurrentVersion()
+        UpdateCompletionNoticeWindowController.shared.presentCurrentVersion(
+            themeStyle: settingsModel.themeStyle
+        )
     }
 
     func toggleSearch() {
-        if isSearchPresented {
+        if isCommandPalettePresented {
             closeSearch()
         } else {
             openSearch()
@@ -433,18 +435,15 @@ final class AppModel {
 
     /// ⌘K 是叠加在现有工作区上的 Spotlight 浮窗，不销毁当前阅读上下文。
     func openSearch() {
-        isSearchPresented = true
         isCommandPalettePresented = true
     }
 
     func closeSearch() {
-        isSearchPresented = false
         isCommandPalettePresented = false
     }
 
     /// 选择搜索结果后只关闭浮窗，保留刚选中的阅读器。
     func dismissCommandPalette() {
-        isSearchPresented = false
         isCommandPalettePresented = false
     }
 
@@ -718,7 +717,7 @@ final class AppModel {
         knownDeepAnalysisArticleIDs = []
         knownDeepAnalysisCount = nil
         selectArticle(nil)
-        isSearchPresented = false
+        isCommandPalettePresented = false
         searchModel.prepareUser(
             userID: user?.id,
             view: .inbox

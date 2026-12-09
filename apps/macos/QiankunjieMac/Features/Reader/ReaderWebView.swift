@@ -47,14 +47,6 @@ struct ReaderWebView: NSViewRepresentable {
             ReaderPositionMessageHandler(delegate: context.coordinator),
             name: "readerPosition"
         )
-        configuration.userContentController.addUserScript(
-            WKUserScript(
-                source: ReaderContentStyle.imageSelectionScript,
-                injectionTime: .atDocumentEnd,
-                forMainFrameOnly: true,
-                in: .page
-            )
-        )
 
         let webView = ReaderWKWebView(
             frame: .zero,
@@ -70,6 +62,7 @@ struct ReaderWebView: NSViewRepresentable {
             context.coordinator.handleReadingState(state, token: token)
         }
         context.coordinator.webView = webView
+
         let container = ReaderWebViewContainer()
         container.wantsLayer = true
         container.layer?.backgroundColor = NSColor(displayStyle.canvasBackgroundColor).cgColor
@@ -101,12 +94,22 @@ struct ReaderWebView: NSViewRepresentable {
             return
         }
 
+        // WKWebView 会被复用，Coordinator 上的回调闭包必须同步到本次 SwiftUI 更新，
+        // 否则切文后进度 / 深度解析 / 图片选择仍会回调旧文章的捕获值。
+        context.coordinator.updateCallbacks(
+            onReadingStateChange: onReadingStateChange,
+            onImageSelected: onImageSelected,
+            onProgressChange: onProgressChange,
+            onDeepAnalysisRequest: onDeepAnalysisRequest,
+            onContentReady: onContentReady
+        )
+
         let appearance = Self.appearance(for: displayStyle.colorScheme)
         if webView.appearance?.name != appearance?.name {
             webView.appearance = appearance
         }
 
-        if webView.loadedToken != contentToken || webView.loadedHeaderHTML != headerHTML {
+        if webView.loadedToken != contentToken {
             webView.loadServerHTML(
                 html,
                 baseURL: baseURL,
@@ -116,6 +119,22 @@ struct ReaderWebView: NSViewRepresentable {
                 headerHTML: headerHTML
             )
             return
+        } else if webView.loadedHeaderHTML != headerHTML {
+            // 深度解析状态等只影响头部时，原位替换 .storing-reader-header，
+            // 不再整篇 loadHTMLString 重载正文。
+            if !webView.updateHeaderHTML(headerHTML) {
+                webView.loadServerHTML(
+                    html,
+                    baseURL: baseURL,
+                    token: contentToken,
+                    savedState: savedReadingState,
+                    displayStyle: displayStyle,
+                    headerHTML: headerHTML
+                )
+                return
+            }
+            // 头部与字号 / 宽度可能在同一次更新里变化，补一次样式应用。
+            webView.apply(displayStyle)
         } else {
             webView.apply(displayStyle)
         }
@@ -129,6 +148,24 @@ struct ReaderWebView: NSViewRepresentable {
             onDeepAnalysisRequest: onDeepAnalysisRequest,
             onContentReady: onContentReady
         )
+    }
+
+    static func dismantleNSView(
+        _ container: ReaderWebViewContainer,
+        coordinator: ReaderWebViewCoordinator
+    ) {
+        guard let webView = container.subviews.compactMap({ $0 as? ReaderWKWebView }).first else {
+            return
+        }
+        webView.stopLoading()
+        webView.cancelPendingReadingPositionRestore()
+        webView.navigationDelegate = nil
+        webView.onReadingStateChange = nil
+        let controller = webView.configuration.userContentController
+        for name in ["readerImage", "readerProgress", "readerPosition"] {
+            controller.removeScriptMessageHandler(forName: name)
+        }
+        webView.removeFromSuperview()
     }
 
     /// 让正文 WebView 的外观与应用内“外观”设置保持一致，
@@ -644,38 +681,82 @@ struct ReaderContentStyle {
         entries.clear();
       }
 
+      /// 这些标签即使没有内联样式也可能承载浅色底 / 深色字，必须纳入主题换算。
+      /// 代码块相关的字体、缩进、空白保留与 innerHTML 永不改动；只按对比度
+      /// 需要调整文字色 / 背景色 / 边框色。
+      var THEME_TAGS = {
+        BODY: 1, MAIN: 1, ARTICLE: 1, SECTION: 1, DIV: 1, HEADER: 1, FOOTER: 1,
+        ASIDE: 1, NAV: 1, TABLE: 1, THEAD: 1, TBODY: 1, TFOOT: 1, TR: 1, TD: 1,
+        TH: 1, BLOCKQUOTE: 1, FIGURE: 1, FIGCAPTION: 1, UL: 1, OL: 1, LI: 1,
+        DL: 1, DT: 1, DD: 1, P: 1, SPAN: 1, H1: 1, H2: 1, H3: 1, H4: 1, H5: 1,
+        H6: 1, PRE: 1, CODE: 1, KBD: 1, SAMP: 1, A: 1, STRONG: 1, EM: 1, B: 1,
+        I: 1, U: 1, S: 1, MARK: 1, SMALL: 1, SUB: 1, SUP: 1, HR: 1, FONT: 1,
+        CENTER: 1, DETAILS: 1, SUMMARY: 1
+      };
+      var SKIP_TAGS = { SCRIPT: 1, STYLE: 1, NOSCRIPT: 1, HEAD: 1, META: 1, LINK: 1, TITLE: 1 };
+      var writing = false;
+
+      function isThemeCandidate(element) {
+        var tag = element.tagName;
+        if (SKIP_TAGS[tag]) return false;
+        if (element.hasAttribute('style')
+            || element.hasAttribute('bgcolor')
+            || element.hasAttribute('color')) {
+          return true;
+        }
+        return THEME_TAGS[tag] === 1;
+      }
+
       function paint() {
         if (currentMode !== 'dark' || !document.body) return;
         var elements = document.body.querySelectorAll('*');
+
+        // 第一遍：只读。一次性收集所有需要换算的元素及其计算样式，
+        // 避免 getComputedStyle 读与 style 写交错触发 O(N) 同步重排。
+        var reads = [];
         for (var index = 0; index < elements.length; index += 1) {
           var element = elements[index];
           if (element.closest(MEDIA_SELECTOR)) continue;
+          if (!isThemeCandidate(element)) continue;
           var computed = window.getComputedStyle(element);
-          // computed 是实时对象，必须先把原始值全部取出，
-          // 否则写入文字颜色会污染后续读取到的 currentColor 边框。
-          var background = computed.backgroundColor;
-          var text = computed.color;
-          var borders = BORDER_SPECS.map(function (spec) {
-            if (computed.getPropertyValue(spec.width) === '0px') {
-              return null;
-            }
-            return computed.getPropertyValue(spec.color);
+          var borders = [];
+          for (var spec = 0; spec < BORDER_SPECS.length; spec += 1) {
+            borders.push(
+              computed.getPropertyValue(BORDER_SPECS[spec].width) === '0px'
+                ? null
+                : computed.getPropertyValue(BORDER_SPECS[spec].color)
+            );
+          }
+          reads.push({
+            element: element,
+            background: computed.backgroundColor,
+            text: computed.color,
+            borders: borders
           });
+        }
+        if (reads.length === 0) return;
 
-          apply(element, 'background-color', surfaceValue(parseColor(background)));
-          apply(element, 'color', textValue(parseColor(text)));
+        // 第二遍：只写。此时不再读取任何布局信息，浏览器只在末尾统一重排一次。
+        writing = true;
+        for (var readIndex = 0; readIndex < reads.length; readIndex += 1) {
+          var item = reads[readIndex];
+          apply(item.element, 'background-color', surfaceValue(parseColor(item.background)));
+          apply(item.element, 'color', textValue(parseColor(item.text)));
           for (var border = 0; border < BORDER_SPECS.length; border += 1) {
             apply(
-              element,
+              item.element,
               BORDER_SPECS[border].color,
-              borderValue(parseColor(borders[border]))
+              borderValue(parseColor(item.borders[border]))
             );
           }
         }
+        writing = false;
       }
 
       function schedule() {
-        if (refreshScheduled) return;
+        // 主题脚本自身写 style 不属于 childList 变更；若仍有观察回调在写入期间到达，
+        // 直接丢弃，避免自我触发形成刷新循环。
+        if (refreshScheduled || writing) return;
         refreshScheduled = true;
         window.requestAnimationFrame(function () {
           refreshScheduled = false;
@@ -946,9 +1027,11 @@ struct ReaderContentStyle {
         )
         if
             candidateStart < html.endIndex,
-            html[candidateStart...]
-                .lowercased()
-                .hasPrefix("<figure class=\"storing-cover\""),
+            html.range(
+                of: "<figure class=\"storing-cover\"",
+                options: [.caseInsensitive, .anchored],
+                range: candidateStart..<html.endIndex
+            ) != nil,
             let figureEnd = html.range(
                 of: "</figure>",
                 options: .caseInsensitive,
@@ -971,11 +1054,11 @@ struct ReaderContentStyle {
 
 @MainActor
 final class ReaderWebViewCoordinator: NSObject, WKNavigationDelegate {
-    private let onReadingStateChange: @MainActor (Data, String) -> Void
-    private let onImageSelected: @MainActor (URL) -> Void
-    private let onProgressChange: @MainActor (Double) -> Void
-    private let onDeepAnalysisRequest: @MainActor () -> Void
-    private let onContentReady: @MainActor () -> Void
+    private var onReadingStateChange: @MainActor (Data, String) -> Void
+    private var onImageSelected: @MainActor (URL) -> Void
+    private var onProgressChange: @MainActor (Double) -> Void
+    private var onDeepAnalysisRequest: @MainActor () -> Void
+    private var onContentReady: @MainActor () -> Void
     weak var webView: ReaderWKWebView?
 
     init(
@@ -984,6 +1067,20 @@ final class ReaderWebViewCoordinator: NSObject, WKNavigationDelegate {
         onProgressChange: @escaping @MainActor (Double) -> Void = { _ in },
         onDeepAnalysisRequest: @escaping @MainActor () -> Void = {},
         onContentReady: @escaping @MainActor () -> Void = {}
+    ) {
+        self.onReadingStateChange = onReadingStateChange
+        self.onImageSelected = onImageSelected
+        self.onProgressChange = onProgressChange
+        self.onDeepAnalysisRequest = onDeepAnalysisRequest
+        self.onContentReady = onContentReady
+    }
+
+    func updateCallbacks(
+        onReadingStateChange: @escaping @MainActor (Data, String) -> Void,
+        onImageSelected: @escaping @MainActor (URL) -> Void,
+        onProgressChange: @escaping @MainActor (Double) -> Void,
+        onDeepAnalysisRequest: @escaping @MainActor () -> Void,
+        onContentReady: @escaping @MainActor () -> Void
     ) {
         self.onReadingStateChange = onReadingStateChange
         self.onImageSelected = onImageSelected
@@ -1225,6 +1322,7 @@ final class ReaderWKWebView: WKWebView {
     private var pendingDisplayStyle: ReaderContentStyle?
     private var appliedStyleToken = ""
     var onReadingStateChange: ((Data, String) -> Void)?
+    private var readingPositionRestoreTask: Task<Void, Never>?
 
     override var intrinsicContentSize: NSSize {
         NSSize(width: NSView.noIntrinsicMetric, height: NSView.noIntrinsicMetric)
@@ -1262,6 +1360,7 @@ final class ReaderWKWebView: WKWebView {
         loadedHeaderHTML = headerHTML
         pendingReadingState = savedState
         pendingDisplayStyle = displayStyle
+        cancelPendingReadingPositionRestore()
         isAwaitingServerDocumentLoad = true
         activeServerNavigation = loadHTMLString(
             displayStyle.applying(to: html, headerHTML: headerHTML),
@@ -1277,6 +1376,40 @@ final class ReaderWKWebView: WKWebView {
 
         appliedStyleToken = displayStyle.token
         evaluateJavaScript(displayStyle.dynamicJavaScript)
+    }
+
+    /// 仅为头部变化做原位 DOM 替换，避免整篇正文重新加载。
+    /// 初次注入时头部为空或 DOM 中不存在锚点，返回 false 由调用方回退为整页加载。
+    @discardableResult
+    func updateHeaderHTML(_ headerHTML: String) -> Bool {
+        guard !loadedHeaderHTML.isEmpty, !headerHTML.isEmpty else { return false }
+        let literal = Self.javaScriptStringLiteral(headerHTML)
+        evaluateJavaScript(
+            """
+            (function () {
+              var node = document.querySelector('.storing-reader-header');
+              if (!node) return false;
+              var template = document.createElement('template');
+              template.innerHTML = \(literal);
+              var next = template.content.firstElementChild;
+              if (!next) return false;
+              node.replaceWith(next);
+              return true;
+            })();
+            """
+        )
+        loadedHeaderHTML = headerHTML
+        return true
+    }
+
+    private static func javaScriptStringLiteral(_ value: String) -> String {
+        guard
+            let data = try? JSONEncoder().encode(value),
+            let literal = String(data: data, encoding: .utf8)
+        else {
+            return "''"
+        }
+        return literal
     }
 
     func applyPendingDisplayStyle() {
@@ -1314,6 +1447,7 @@ final class ReaderWKWebView: WKWebView {
         // 旧版本缓存的是 interactionState 二进制，读不懂就直接忽略。
         guard let position = ReaderScrollPosition.decode(from: data) else { return }
 
+        let expectedToken = loadedToken
         let payload = """
         {scrollY: \(position.scrollY), scrollRatio: \(position.scrollRatio)}
         """
@@ -1321,13 +1455,22 @@ final class ReaderWKWebView: WKWebView {
             "window.__storingReaderPosition && window.__storingReaderPosition.restore(\(payload))"
         )
         // 图片往往在 didFinish 之后才撑开高度；再补一次恢复，仅在用户尚未滚动时生效。
-        Task { @MainActor [weak self] in
+        // 切文或重新加载时必须取消旧任务，且醒来后校验 token，避免把旧位置写进新文章。
+        cancelPendingReadingPositionRestore()
+        readingPositionRestoreTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .milliseconds(350))
-            guard let self else { return }
+            guard let self, !Task.isCancelled, self.loadedToken == expectedToken else {
+                return
+            }
             _ = try? await self.evaluateJavaScript(
                 "window.__storingReaderPosition && window.__storingReaderPosition.restore(\(payload))"
             )
         }
+    }
+
+    func cancelPendingReadingPositionRestore() {
+        readingPositionRestoreTask?.cancel()
+        readingPositionRestoreTask = nil
     }
 }
 

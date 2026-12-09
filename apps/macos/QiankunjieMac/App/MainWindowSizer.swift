@@ -141,7 +141,7 @@ final class MainWindowTrafficLightController {
         ]
 
         windowObservers = names.map { name in
-            center.addObserver(forName: name, object: window, queue: nil) { [weak self] _ in
+            center.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
                     if name == NSWindow.didExitFullScreenNotification {
                         self?.needsTrackingAreaRefresh = true
@@ -152,7 +152,8 @@ final class MainWindowTrafficLightController {
         }
 
         appearanceObservation = window.observe(\.effectiveAppearance, options: [.new]) { [weak self] _, _ in
-            MainActor.assumeIsolated {
+            // KVO 回调跟随属性变更线程，不能假设在主线程；显式切回 MainActor。
+            Task { @MainActor [weak self] in
                 self?.alignAndSchedule()
             }
         }
@@ -183,7 +184,7 @@ final class MainWindowTrafficLightController {
             let observer = center.addObserver(
                 forName: NSView.frameDidChangeNotification,
                 object: view,
-                queue: nil
+                queue: .main
             ) { [weak self] _ in
                 MainActor.assumeIsolated {
                     self?.alignAndSchedule()

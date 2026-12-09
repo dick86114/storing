@@ -85,9 +85,12 @@ public struct URLSessionUpdateNetworkClient: UpdateNetworkClient {
         return UpdateDataResponse(
             data: data,
             statusCode: httpResponse.statusCode,
-            headers: Dictionary(uniqueKeysWithValues: httpResponse.allHeaderFields.map {
-                (String(describing: $0.key), String(describing: $0.value))
-            })
+            headers: Dictionary(
+                httpResponse.allHeaderFields.map {
+                    (String(describing: $0.key), String(describing: $0.value))
+                },
+                uniquingKeysWith: { _, new in new }
+            )
         )
     }
 
@@ -97,9 +100,12 @@ public struct URLSessionUpdateNetworkClient: UpdateNetworkClient {
         return UpdateStreamResponse(
             bytes: Self.makeByteStream(from: byteStream),
             statusCode: httpResponse.statusCode,
-            headers: Dictionary(uniqueKeysWithValues: httpResponse.allHeaderFields.map {
-                (String(describing: $0.key), String(describing: $0.value))
-            })
+            headers: Dictionary(
+                httpResponse.allHeaderFields.map {
+                    (String(describing: $0.key), String(describing: $0.value))
+                },
+                uniquingKeysWith: { _, new in new }
+            )
         )
     }
 

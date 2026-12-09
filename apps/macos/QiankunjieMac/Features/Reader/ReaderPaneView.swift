@@ -7,6 +7,41 @@ import QiankunjieReader
 import UniformTypeIdentifiers
 import SwiftUI
 
+/// 滚动进度单独放进可观察盒子，只让 2pt 进度条订阅；
+/// 阅读正文、工具栏和 HTML 头部不再因每一帧滚动而重算。
+@MainActor
+@Observable
+final class ReaderProgressState {
+    var progress: Double = 0
+    @ObservationIgnored var lastPersistedProgress: Double = -1
+}
+
+/// 顶部文档 HTML 的记忆缓存：同一组标题 / AI / 深度解析输入只组装一次，
+/// 避免滚动或无关状态变化时反复跑正文正则计算阅读时长。
+@MainActor
+final class ReaderHeaderHTMLCache {
+    private var key: String?
+    private var html = ""
+
+    func header(for key: String, build: () -> String) -> String {
+        if self.key == key {
+            return html
+        }
+        let value = build()
+        self.key = key
+        self.html = value
+        return value
+    }
+}
+
+private struct ReaderProgressTrackObserver: View {
+    let state: ReaderProgressState
+
+    var body: some View {
+        ReadingProgressTrack(progress: state.progress)
+    }
+}
+
 struct ReaderPaneView: View {
     let selection: ReaderSelection?
     let userID: Int?
@@ -48,8 +83,8 @@ struct ReaderPaneView: View {
     @State private var isDeleteDeepAnalysisConfirming = false
     @State private var isWebContentReady = false
     @State private var webReadyFallbackTask: Task<Void, Never>?
-    @State private var readingProgress: Double = 0
-    @State private var lastPersistedProgress: Double = -1
+    @State private var readingProgress = ReaderProgressState()
+    @State private var headerCache = ReaderHeaderHTMLCache()
     @State private var deepAnalysisObsidianDraft: ObsidianExportDraft?
     @State private var exportErrorMessage: String?
     @State private var articleExportAlert: ArticleExportAlert?
@@ -134,12 +169,24 @@ struct ReaderPaneView: View {
     var body: some View {
         Group {
             if let selection {
-                if let article = model.article, article.id == selection.articleID {
+                if model.article?.id != selection.articleID,
+                   let errorMessage = model.errorMessage {
+                    errorView(errorMessage)
+                } else if let article = model.article {
+                    // 始终保留同一个阅读器视图槽位：切文时用鱼骨遮住上一篇，
+                    // DOM/标题就绪后原位更新同一个 WKWebView，不销毁内容进程。
+                    let isCurrentArticle = article.id == selection.articleID
                     reader(article)
+                        .allowsHitTesting(isCurrentArticle)
+                        .overlay {
+                            if !isCurrentArticle {
+                                ReaderArticleSkeletonView()
+                                    .background(palette.canvasBackground)
+                            }
+                        }
                 } else if let errorMessage = model.errorMessage {
                     errorView(errorMessage)
                 } else {
-                    // 切换文章时立即展示鱼骨动画，绝不再回退显示上一篇旧文。
                     loadingReader
                 }
             } else {
@@ -185,8 +232,8 @@ struct ReaderPaneView: View {
         }
         .onChange(of: selection) { _, _ in
             isDeepAnalysisPresented = false
-            readingProgress = 0
-            lastPersistedProgress = -1
+            readingProgress.progress = 0
+            readingProgress.lastPersistedProgress = -1
             markWebContentLoading()
         }
         .onChange(of: model.contentToken) { _, _ in
@@ -194,6 +241,7 @@ struct ReaderPaneView: View {
         }
         .onDisappear {
             webReadyFallbackTask?.cancel()
+            readingActivity?.flushLastRead()
         }
         .overlay {
             if let selectedImageURL {
@@ -207,9 +255,11 @@ struct ReaderPaneView: View {
         .task(id: selection) {
             categorySheetMode = nil
             if let selection {
-                await model.open(selection)
+                await model.open(
+                    selection,
+                    loadingDeepAnalysisConcurrently: !selection.isGuest
+                )
                 if !selection.isGuest {
-                    await model.loadDeepAnalysisForCurrentArticle()
                     readingActivity?.markRead(articleID: selection.articleID)
                     if let article = model.article {
                         readingActivity?.recordLastRead(
@@ -349,7 +399,7 @@ struct ReaderPaneView: View {
             }
 
             if showReadingProgressBar, !isDeepAnalysisPresented {
-                ReadingProgressTrack(progress: readingProgress)
+                ReaderProgressTrackObserver(state: readingProgress)
             }
 
             ZStack {
@@ -588,6 +638,32 @@ struct ReaderPaneView: View {
     }
 
     private func documentHeader(_ article: ReaderArticle) -> String {
+        headerCache.header(for: documentHeaderKey(article)) {
+            buildDocumentHeader(article)
+        }
+    }
+
+    /// 只把真正影响头部 HTML 的字段编进 key；同一 key 下滚动或选中变化不会重跑正则。
+    private func documentHeaderKey(_ article: ReaderArticle) -> String {
+        let summary = article.aiSummary?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return [
+            displayTitle(for: article),
+            article.source ?? "",
+            article.author ?? "",
+            "\(article.publishTime?.timeIntervalSince1970 ?? -1)",
+            "\(article.createdAt?.timeIntervalSince1970 ?? -1)",
+            article.category?.name ?? article.aiCategory ?? "",
+            article.detail.aiStatus ?? "",
+            summary,
+            article.aiTags.joined(separator: ","),
+            model.deepAnalysis?.summary?.status ?? "",
+            model.deepAnalysis?.report != nil ? "1" : "0",
+            model.deepAnalysis?.summary?.hasDeepAnalysis == true ? "1" : "0",
+            selection?.isGuest == true ? "guest" : "member",
+        ].joined(separator: "\u{1F}")
+    }
+
+    private func buildDocumentHeader(_ article: ReaderArticle) -> String {
         let title = displayTitle(for: article)
         let summary = article.aiSummary?.trimmingCharacters(in: .whitespacesAndNewlines)
         let summaryStatus = model.deepAnalysis?.summary?.status
@@ -626,15 +702,15 @@ struct ReaderPaneView: View {
     }
 
     private func handleReadingProgress(_ progress: Double, article: ReaderArticle) {
-        readingProgress = progress
+        readingProgress.progress = progress
         guard selection?.isGuest != true,
               let selection,
-              abs(progress - lastPersistedProgress) >= 0.02
+              abs(progress - readingProgress.lastPersistedProgress) >= 0.02
                 || progress == 0
                 || progress == 1
         else { return }
 
-        lastPersistedProgress = progress
+        readingProgress.lastPersistedProgress = progress
         readingActivity?.recordLastRead(
             articleID: selection.articleID,
             title: displayTitle(for: article),
@@ -1191,62 +1267,6 @@ private struct ReaderCategoryPickerContainer: View {
         return outcome
     }
 }
-
-struct ReaderAISummaryStatusPresentation: Equatable {
-    enum Tone: Equatable {
-        case pending
-        case running
-        case failed
-        case muted
-    }
-
-    let label: String
-    let tone: Tone
-    let systemImage: String?
-    let isRunning: Bool
-    let message: String?
-
-    init?(status: String?) {
-        switch status {
-        case "queued":
-            self = .init(label: "排队中", tone: .pending, systemImage: "clock", isRunning: false, message: nil)
-        case "running":
-            self = .init(label: "生成中", tone: .running, systemImage: nil, isRunning: true, message: nil)
-        case "failed":
-            self = .init(label: "生成失败", tone: .failed, systemImage: "exclamationmark.circle", isRunning: false, message: nil)
-        case "not_configured":
-            self = .init(label: "未配置模型", tone: .muted, systemImage: "info.circle", isRunning: false, message: "还没有配置模型，生成已跳过")
-        case "disabled":
-            self = .init(label: "自动生成已关闭", tone: .muted, systemImage: "pause.circle", isRunning: false, message: "自动生成已关闭")
-        default:
-            return nil
-        }
-    }
-
-    private init(label: String, tone: Tone, systemImage: String?, isRunning: Bool, message: String?) {
-        self.label = label
-        self.tone = tone
-        self.systemImage = systemImage
-        self.isRunning = isRunning
-        self.message = message
-    }
-}
-
-@MainActor
-enum ReaderAISummaryClipboard {
-    static func copy(_ summary: String?, to pasteboard: NSPasteboard = .general) -> Bool {
-        guard
-            let text = summary?.trimmingCharacters(in: .whitespacesAndNewlines),
-            !text.isEmpty
-        else {
-            return false
-        }
-
-        pasteboard.clearContents()
-        return pasteboard.setString(text, forType: .string)
-    }
-}
-
 private struct ImageZoomOverlay: View {
     let url: URL
     let onClose: () -> Void
@@ -1257,9 +1277,7 @@ private struct ImageZoomOverlay: View {
     @State private var gestureStartOffset: CGSize = .zero
     @State private var isDownloading = false
     @State private var downloadErrorMessage: String?
-    @State private var overlayFrame: CGRect = .zero
     @State private var scrollWheelMonitor: Any?
-
     private let minimumScale: CGFloat = 1
     private let maximumScale: CGFloat = 6
 
@@ -1331,11 +1349,6 @@ private struct ImageZoomOverlay: View {
                 offset = .zero
                 gestureStartOffset = .zero
             }
-        }
-        .onGeometryChange(for: CGRect.self) { proxy in
-            proxy.frame(in: .global)
-        } action: { frame in
-            overlayFrame = frame
         }
         .onAppear {
             installScrollWheelMonitor()
@@ -1456,10 +1469,11 @@ private struct ImageZoomOverlay: View {
 
         scrollWheelMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { event in
             let deltaY = event.scrollingDeltaY
-            let mouseLocation = NSEvent.mouseLocation
-
+            // 缩放浮层覆盖整个阅读器窗口；用事件所属窗口自身在屏幕坐标中的 frame
+            // 判断命中，避免把 NSEvent.mouseLocation 与 SwiftUI .global 坐标系直接比较。
             let shouldZoom = MainActor.assumeIsolated {
-                overlayFrame.contains(mouseLocation)
+                guard let window = event.window, window.isVisible else { return false }
+                return window.frame.contains(NSEvent.mouseLocation)
             }
 
             guard shouldZoom else { return event }

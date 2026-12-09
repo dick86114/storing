@@ -60,6 +60,10 @@ public final class LibraryModel {
     private var requestGeneration = 0
     @ObservationIgnored private var bulkOperationID = 0
     private var aiPollTask: Task<Void, Never>?
+    /// 轮询句柄的版本号：旧轮询退出时只能清理自己创建的句柄，不能误清新轮询。
+    private var aiPollToken = 0
+    private var memoryPages: [LibraryCacheScope: ArticleListPage] = [:]
+    private var memoryPageOrder: [LibraryCacheScope] = []
     public var bulkExportHandler: (@MainActor (ArticleBulkExportJob) async throws -> URL)?
     public var bulkObsidianHandler: (@MainActor ([Int], URL) async throws -> NativeBulkResult)?
 
@@ -225,9 +229,13 @@ public final class LibraryModel {
 
         let query = currentQuery(page: reset ? page : 1)
         let scope = LibraryCache.scope(for: query, userId: userID)
-        let cachedPage = await loadCachedPage(scope: scope)
+        let cachedPage = await loadCachedPage(scope: scope, preferMemory: reset)
         guard requestGeneration == generation else {
             return
+        }
+        if reset, let cachedPage {
+            // 真 SWR：先瞬时展示内存 / 磁盘缓存，再在后台拉取最新一页。
+            apply(cachedPage, fromCache: true)
         }
 
         do {
@@ -236,14 +244,10 @@ public final class LibraryModel {
                 return
             }
 
-            if userID != nil {
-                try? await cache.save(freshPage, scope: scope)
-            }
-            guard requestGeneration == generation else {
-                return
-            }
             refreshErrorMessage = nil
             apply(freshPage, fromCache: false)
+            storeMemoryPage(freshPage, scope: scope)
+            savePageToDisk(freshPage, scope: scope)
             await loadAuxiliaryData(generation: generation)
         } catch {
             guard requestGeneration == generation else {
@@ -948,14 +952,52 @@ public final class LibraryModel {
         scheduleAIPollingIfPending()
     }
 
-    private func loadCachedPage(scope: LibraryCacheScope) async -> ArticleListPage? {
+    private func loadCachedPage(
+        scope: LibraryCacheScope,
+        preferMemory: Bool
+    ) async -> ArticleListPage? {
         guard userID != nil else {
             return nil
         }
-        return try? await cache.load(scope: scope)
+        if preferMemory, let memoryPage = memoryPages[scope] {
+            touchMemoryPage(scope)
+            return memoryPage
+        }
+        guard let page = try? await cache.load(scope: scope) else {
+            return nil
+        }
+        storeMemoryPage(page, scope: scope)
+        return page
+    }
+
+    // MARK: - 内存 LRU（最近 24 个栏位 / 页）
+
+    private func storeMemoryPage(_ page: ArticleListPage, scope: LibraryCacheScope) {
+        memoryPages[scope] = page
+        touchMemoryPage(scope)
+        while memoryPageOrder.count > 24 {
+            let evicted = memoryPageOrder.removeFirst()
+            memoryPages.removeValue(forKey: evicted)
+        }
+    }
+
+    private func touchMemoryPage(_ scope: LibraryCacheScope) {
+        memoryPageOrder.removeAll { $0 == scope }
+        memoryPageOrder.append(scope)
+    }
+
+    /// 先刷新 UI，再后台持久化；写盘不阻塞切栏。
+    private func savePageToDisk(_ page: ArticleListPage, scope: LibraryCacheScope) {
+        guard userID != nil else { return }
+        let cache = self.cache
+        Task {
+            try? await cache.save(page, scope: scope)
+        }
     }
 
     private func loadAuxiliaryData(generation: Int) async {
+        // 搜索浮窗不展示分类数 / 来源筛选，跳过 /counts，减少一次整页请求。
+        guard appliedSearchText.isEmpty else { return }
         do {
             async let loadedCounts = repository.loadCounts(userID: userID)
 
@@ -998,11 +1040,18 @@ public final class LibraryModel {
 
     private func startAIPolling() {
         guard aiPollTask == nil else { return }
+        aiPollToken += 1
+        let token = aiPollToken
         aiPollTask = Task { [weak self] in
-            defer { await MainActor.run { self?.aiPollTask = nil } }
+            defer {
+                Task { @MainActor [weak self] in
+                    guard let self, self.aiPollToken == token else { return }
+                    self.aiPollTask = nil
+                }
+            }
             let startedAt = ContinuousClock.now
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(1))
+                try? await Task.sleep(for: .seconds(2))
                 guard let self, await self.refreshAIStatusesOnce() else { break }
                 if startedAt.duration(to: .now) > .seconds(90) { break }
             }
@@ -1010,6 +1059,7 @@ public final class LibraryModel {
     }
 
     private func stopAIPolling() {
+        aiPollToken += 1
         aiPollTask?.cancel()
         aiPollTask = nil
     }
@@ -1022,13 +1072,17 @@ public final class LibraryModel {
             return false
         }
 
+        let generation = requestGeneration
+        let expectedUserID = userID
+        let expectedView = view
         let pendingIDsBeforeRefresh = Set(
             articles
                 .filter { $0.aiStatus == "queued" || $0.aiStatus == "running" }
                 .map(\.id)
         )
         let categoryIDsBeforeRefresh = Dictionary(
-            uniqueKeysWithValues: articles.map { ($0.id, $0.category?.id) }
+            articles.map { ($0.id, $0.category?.id) },
+            uniquingKeysWith: { _, new in new }
         )
         var refreshedArticles: [ArticleCard] = []
         var refreshedPage = page
@@ -1038,10 +1092,25 @@ public final class LibraryModel {
             let pagesToRefresh = Array(1...max(1, page))
             for pageNumber in pagesToRefresh {
                 let pageResult = try await repository.load(currentQuery(page: pageNumber))
+                // 跨 await 后若已切换栏目 / 账号 / 重新加载，旧响应必须丢弃，避免串页覆盖。
+                guard
+                    requestGeneration == generation,
+                    userID == expectedUserID,
+                    view == expectedView
+                else {
+                    return true
+                }
                 refreshedArticles.append(contentsOf: pageResult.articles)
                 refreshedPage = pageResult.page
                 refreshedTotal = pageResult.total
                 refreshedTotalPages = pageResult.totalPages
+            }
+            guard
+                requestGeneration == generation,
+                userID == expectedUserID,
+                view == expectedView
+            else {
+                return true
             }
             articles = Self.deduplicated(refreshedArticles)
             page = refreshedPage

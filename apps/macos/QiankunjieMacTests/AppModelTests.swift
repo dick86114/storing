@@ -177,7 +177,6 @@ struct AppModelTests {
             AppDestination.sidebarDestinations
                 == [.inbox, .favorites, .archive, .deepAnalysis, .published]
         )
-        #expect(AppDestination.utilitySidebarDestinations == [.collectHistory, .settings])
         #expect(AppDestination.visibleUtilitySidebarDestinations(isAdmin: false) == [.collectHistory, .settings])
         #expect(
             AppDestination.visibleUtilitySidebarDestinations(isAdmin: true)
@@ -313,14 +312,12 @@ struct AppModelTests {
 
         model.openSearch()
 
-        #expect(model.isSearchPresented)
         #expect(model.isCommandPalettePresented)
         #expect(model.destination == .archive)
         #expect(model.selectedArticleID == 42)
 
         model.closeSearch()
 
-        #expect(!model.isSearchPresented)
         #expect(!model.isCommandPalettePresented)
         #expect(model.destination == .archive)
         #expect(model.selectedArticleID == 42)

@@ -613,6 +613,7 @@ private struct UpdatePromptView: View {
 
 struct UpdateSettingsView: View {
     @State private var model: UpdateSettingsModel
+    @Environment(\.qiankunjieThemeStyle) private var themeStyle
     let currentVersion: String
     let updateCheckRequestID: Int
 
@@ -650,7 +651,8 @@ struct UpdateSettingsView: View {
 
                 Button {
                     UpdateCompletionNoticeWindowController.shared.presentCurrentVersion(
-                        version: currentVersion
+                        version: currentVersion,
+                        themeStyle: themeStyle
                     )
                 } label: {
                     Label("查看更新日志", systemImage: "doc.text")

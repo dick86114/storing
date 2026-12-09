@@ -175,22 +175,12 @@ struct ReaderWelcomeView: View {
     }
 
     private func resumeCover(url: URL) -> some View {
-        AsyncImage(url: url) { phase in
-            switch phase {
-            case .success(let image):
-                image
-                    .resizable()
-                    .scaledToFill()
-            case .empty:
-                palette.subtleFill
-            case .failure:
-                Color.clear
-                    .onAppear {
-                        failedResumeCoverURL = url
-                    }
-            @unknown default:
-                Color.clear
-            }
+        ArticleCoverImageView(
+            url: url,
+            maxPixelSize: ArticleCoverImageCache.detailPixelSize,
+            onFail: { failedResumeCoverURL = url }
+        ) {
+            palette.subtleFill
         }
         .frame(width: 48, height: 48)
         .clipShape(RoundedRectangle(cornerRadius: QiankunjieRadius.thumbnail, style: .continuous))

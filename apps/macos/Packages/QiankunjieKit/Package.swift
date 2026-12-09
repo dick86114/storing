@@ -70,7 +70,13 @@ let package = Package(
             path: "Sources/QiankunjieReader"
         ),
         .target(name: "QiankunjieDesignSystem", path: "Sources/QiankunjieDesignSystem"),
-        .target(name: "QiankunjieUpdating", path: "Sources/QiankunjieUpdating"),
+        .target(
+            name: "QiankunjieUpdating",
+            dependencies: [
+                "QiankunjieCore",
+            ],
+            path: "Sources/QiankunjieUpdating"
+        ),
         .target(
             name: "QiankunjieWeChat",
             dependencies: [

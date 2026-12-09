@@ -540,6 +540,7 @@ public final class CollectModel {
     }
 
     private func poll(jobID: Int, generation: Int) async {
+        var attempt = 0
         while pollGeneration == generation {
             do {
                 guard let job = try await repository.job(id: jobID) else {
@@ -561,8 +562,11 @@ public final class CollectModel {
                 return
             }
 
-            if pollInterval > .zero {
-                try? await Task.sleep(for: pollInterval)
+            attempt += 1
+            // 退避：2s → 4s → 8s，长时间排队不再每秒请求。
+            let delay: Duration = attempt <= 1 ? pollInterval : (attempt <= 3 ? .seconds(4) : .seconds(8))
+            if delay > .zero {
+                try? await Task.sleep(for: delay)
             }
         }
     }

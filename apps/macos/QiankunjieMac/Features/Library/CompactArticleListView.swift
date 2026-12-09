@@ -110,10 +110,7 @@ enum ArticleListDatePresentation {
         if abs(now.timeIntervalSince(date)) < 60 {
             return "刚刚"
         }
-        let formatter = RelativeDateTimeFormatter()
-        formatter.locale = locale
-        formatter.unitsStyle = .full
-        return formatter.localizedString(for: date, relativeTo: now)
+        return SharedFormatters.relativeText(for: date, relativeTo: now, locale: locale)
     }
 
     static func fullText(for date: Date, locale: Locale) -> String {
@@ -792,6 +789,7 @@ struct CompactArticleListView: View {
         if let url = coverURL(for: article) {
             ArticleCoverImageView(
                 url: url,
+                maxPixelSize: ArticleCoverImageCache.listPixelSize,
                 onFail: {
                     failedCoverArticleIDs.insert(article.id)
                 }
@@ -945,83 +943,171 @@ struct CompactArticleListView: View {
 final class ArticleCoverImageCache {
     static let shared = ArticleCoverImageCache()
 
-    private let cache = NSCache<NSURL, NSImage>()
-    private var loadingTasks: [URL: Task<NSImage?, Never>] = [:]
-    private var failedURLs: Set<URL> = []
+    /// 列表小图 160px、欢迎页/详情 640px，统一走 ImageIO 后台降采样解码。
+    static let listPixelSize = 160
+    static let detailPixelSize = 640
+    private static let failedTTL: TimeInterval = 5 * 60
+
+    private let cache = NSCache<NSString, NSImage>()
+    private var loadingTasks: [String: Task<NSImage?, Never>] = [:]
+    private var failedURLs: [URL: Date] = [:]
+    private let session: URLSession
 
     private init() {
         cache.countLimit = 400
+        // 按解码后的真实像素字节计费，封顶 40MB，杜绝整页大图常驻。
+        cache.totalCostLimit = 40 * 1024 * 1024
+        let configuration = URLSessionConfiguration.default
+        configuration.urlCache = URLCache(
+            memoryCapacity: 8 * 1024 * 1024,
+            diskCapacity: 150 * 1024 * 1024
+        )
+        session = URLSession(configuration: configuration)
     }
 
-    func storedImage(for url: URL) -> NSImage? {
-        cache.object(forKey: url as NSURL)
+    func storedImage(for url: URL, maxPixelSize: Int = detailPixelSize) -> NSImage? {
+        cache.object(forKey: Self.cacheKey(url, maxPixelSize: maxPixelSize) as NSString)
     }
 
     func hasFailed(for url: URL) -> Bool {
-        failedURLs.contains(url)
+        guard let failedAt = failedURLs[url] else { return false }
+        if Date().timeIntervalSince(failedAt) > Self.failedTTL {
+            failedURLs.removeValue(forKey: url)
+            return false
+        }
+        return true
     }
 
-    func prefetch(_ urls: [URL]) {
-        for url in urls where storedImage(for: url) == nil && !hasFailed(for: url) {
-            Task {
-                await image(for: url)
+    func prefetch(_ urls: [URL], maxPixelSize: Int = listPixelSize) {
+        let pending = urls.filter {
+            storedImage(for: $0, maxPixelSize: maxPixelSize) == nil && !hasFailed(for: $0)
+        }
+        guard !pending.isEmpty else { return }
+        Task {
+            // 限并发 4，避免一次追加几十行时同时解压几十张封面。
+            await withTaskGroup(of: Void.self) { group in
+                var iterator = pending.makeIterator()
+                for _ in 0..<4 {
+                    guard let url = iterator.next() else { break }
+                    group.addTask { [weak self] in
+                        _ = await self?.image(for: url, maxPixelSize: maxPixelSize)
+                    }
+                }
+                while await group.next() != nil {
+                    guard let url = iterator.next() else { continue }
+                    group.addTask { [weak self] in
+                        _ = await self?.image(for: url, maxPixelSize: maxPixelSize)
+                    }
+                }
             }
         }
     }
 
-    func image(for url: URL) async -> NSImage? {
-        if let cachedImage = storedImage(for: url) {
+    func image(for url: URL, maxPixelSize: Int = detailPixelSize) async -> NSImage? {
+        let key = Self.cacheKey(url, maxPixelSize: maxPixelSize)
+        if let cachedImage = cache.object(forKey: key as NSString) {
             return cachedImage
         }
         if hasFailed(for: url) {
             return nil
         }
-
-        if let loadingTask = loadingTasks[url] {
+        if let loadingTask = loadingTasks[key] {
             return await loadingTask.value
         }
 
         let loadingTask = Task {
-            let image = await load(url)
-            loadingTasks.removeValue(forKey: url)
+            let image = await load(url, maxPixelSize: maxPixelSize)
+            loadingTasks.removeValue(forKey: key)
             return image
         }
-        loadingTasks[url] = loadingTask
+        loadingTasks[key] = loadingTask
 
         return await loadingTask.value
     }
 
-    private func load(_ url: URL) async -> NSImage? {
-        if let cachedImage = storedImage(for: url) {
+    private func load(_ url: URL, maxPixelSize: Int) async -> NSImage? {
+        if let cachedImage = storedImage(for: url, maxPixelSize: maxPixelSize) {
             return cachedImage
         }
 
         do {
-            let (data, response) = try await URLSession.shared.data(from: url)
-            guard
-                let httpResponse = response as? HTTPURLResponse,
-                200..<300 ~= httpResponse.statusCode,
-                let image = NSImage(data: data)
-            else {
-                failedURLs.insert(url)
+            // 下载与解码都在 nonisolated 的 cooperative 线程执行，主线程不再直接解大图。
+            let image = await Self.fetchAndDownsample(
+                url,
+                session: session,
+                maxPixelSize: maxPixelSize
+            )
+
+            guard let image else {
+                failedURLs[url] = Date()
                 return nil
             }
-
-            failedURLs.remove(url)
-            cache.setObject(image, forKey: url as NSURL)
+            failedURLs.removeValue(forKey: url)
+            let cost = Self.pixelCost(of: image)
+            cache.setObject(image, forKey: Self.cacheKey(url, maxPixelSize: maxPixelSize) as NSString, cost: cost)
             return image
         } catch {
             if !Task.isCancelled {
-                failedURLs.insert(url)
+                failedURLs[url] = Date()
                 print("Article cover load failed:", error.localizedDescription)
             }
             return nil
         }
     }
+
+    private static func cacheKey(_ url: URL, maxPixelSize: Int) -> String {
+        "\(url.absoluteString)#\(maxPixelSize)"
+    }
+
+    private static func pixelCost(of image: NSImage) -> Int {
+        guard let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
+            return 1
+        }
+        return max(1, cgImage.width * cgImage.height * 4)
+    }
+
+    nonisolated private static func fetchAndDownsample(
+        _ url: URL,
+        session: URLSession,
+        maxPixelSize: Int
+    ) async -> NSImage? {
+        guard
+            let (data, response) = try? await session.data(from: url),
+            let httpResponse = response as? HTTPURLResponse,
+            200..<300 ~= httpResponse.statusCode
+        else {
+            return nil
+        }
+        return downsample(data, maxPixelSize: maxPixelSize)
+    }
+
+    nonisolated private static func downsample(_ data: Data, maxPixelSize: Int) -> NSImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else {
+            return nil
+        }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
+        ]
+        guard let cgImage = CGImageSourceCreateThumbnailAtIndex(
+            source,
+            0,
+            options as CFDictionary
+        ) else {
+            return nil
+        }
+        return NSImage(
+            cgImage: cgImage,
+            size: NSSize(width: cgImage.width, height: cgImage.height)
+        )
+    }
 }
 
-private struct ArticleCoverImageView<Fallback: View>: View {
+struct ArticleCoverImageView<Fallback: View>: View {
     let url: URL
+    var maxPixelSize: Int = ArticleCoverImageCache.detailPixelSize
     var onFail: (() -> Void)? = nil
     @ViewBuilder let fallback: () -> Fallback
 
@@ -1030,7 +1116,10 @@ private struct ArticleCoverImageView<Fallback: View>: View {
 
     var body: some View {
         Group {
-            if let cachedImage = ArticleCoverImageCache.shared.storedImage(for: url) {
+            if let cachedImage = ArticleCoverImageCache.shared.storedImage(
+                for: url,
+                maxPixelSize: maxPixelSize
+            ) {
                 imageView(cachedImage)
             } else if let image {
                 imageView(image)
@@ -1039,7 +1128,10 @@ private struct ArticleCoverImageView<Fallback: View>: View {
             }
         }
         .task(id: url) {
-            if ArticleCoverImageCache.shared.storedImage(for: url) != nil {
+            if ArticleCoverImageCache.shared.storedImage(
+                for: url,
+                maxPixelSize: maxPixelSize
+            ) != nil {
                 return
             }
             if ArticleCoverImageCache.shared.hasFailed(for: url) {
@@ -1048,7 +1140,10 @@ private struct ArticleCoverImageView<Fallback: View>: View {
                 return
             }
 
-            let loadedImage = await ArticleCoverImageCache.shared.image(for: url)
+            let loadedImage = await ArticleCoverImageCache.shared.image(
+                for: url,
+                maxPixelSize: maxPixelSize
+            )
             if !Task.isCancelled, let loadedImage {
                 image = loadedImage
             } else if !Task.isCancelled {

@@ -1,4 +1,5 @@
 import AppKit
+import QiankunjieCore
 import QiankunjieDesignSystem
 import QiankunjieReader
 import SwiftUI
@@ -254,9 +255,7 @@ final class ArticleExportCoordinator {
 
     private func formatDate(_ date: Date?) -> String? {
         guard let date else { return nil }
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime]
-        return formatter.string(from: date)
+        return SharedFormatters.iso8601.string(from: date)
     }
 }
 

@@ -79,7 +79,7 @@ struct Phase2VisualFoundationTests {
         let toolbar = try 源码("Features/Reader/ReaderToolbar.swift")
 
         #expect(reader.contains("ReaderToolbar("))
-        #expect(reader.contains("ReadingProgressTrack(progress: readingProgress)"))
+        #expect(reader.contains("ReaderProgressTrackObserver(state: readingProgress)"))
         #expect(reader.contains("headerHTML: documentHeader(article)"))
         #expect(reader.contains("ReaderDocumentComposer.deepAnalysisLink"))
         #expect(!reader.contains("ArticleActionBar("))
@@ -169,6 +169,31 @@ struct Phase2VisualFoundationTests {
         #expect(AppDestination.deepAnalysis.title == "深度解析")
         #expect(AppDestination.deepAnalysis.libraryView == nil)
         #expect(AppDestination.sidebarDestinations.contains(.deepAnalysis))
+    }
+
+    @Test func 滚动进度与头部计算不再触发整棵阅读器重绘() throws {
+        let reader = try 源码("Features/Reader/ReaderPaneView.swift")
+        let root = try 源码("App/RootWindow.swift")
+
+        // 进度放入独立可观察盒子，仅进度条订阅。
+        #expect(reader.contains("@State private var readingProgress = ReaderProgressState()"))
+        #expect(reader.contains("ReaderProgressTrackObserver(state: readingProgress)"))
+        // 头部 HTML 按输入 key 记忆化，滚动时不再重跑阅读时长正则。
+        #expect(reader.contains("headerCache.header(for: documentHeaderKey(article))"))
+        #expect(reader.contains("private func documentHeaderKey"))
+        // 专注模式只折叠文章列，不切换视图结构，WKWebView 不被销毁。
+        #expect(root.contains("isArticleListVisible: !model.isFocusMode"))
+        #expect(!root.contains("if model.isFocusMode {\n                workspaceDetail"))
+        // 快速采集展开时单键快捷键不穿透。
+        #expect(root.contains("!isQuickCollectPresented"))
+    }
+
+    @Test func 采集通知改为事件驱动以避免常驻一秒轮询() throws {
+        let service = try 源码("App/CollectNotificationService.swift")
+
+        #expect(service.contains("withObservationTracking"))
+        #expect(!service.contains("Task.sleep"))
+        #expect(service.contains("waitForModelChange"))
     }
 
     private func 源码(_ relativePath: String) throws -> String {

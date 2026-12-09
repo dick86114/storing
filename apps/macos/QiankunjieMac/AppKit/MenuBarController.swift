@@ -71,6 +71,7 @@ public final class MenuBarController: NSObject {
     private var observerToken: NSObjectProtocol?
     private var terminationObserverToken: NSObjectProtocol?
     private var isStarted = false
+    private var lastActivationRefresh: Date?
     private(set) var state: MenuBarState = .guest
     private(set) var hotKeyRegistrationMessage: String?
 
@@ -331,10 +332,16 @@ public final class MenuBarController: NSObject {
 
     func handleAppDidBecomeActive() {
         refreshState()
-        if model.userID != nil {
-            Task {
-                await model.refreshJobs()
-            }
+        guard model.userID != nil else { return }
+        // Cmd-Tab 频繁切回不应每次都重拉任务列表：20 秒冷却窗口内直接复用现有状态。
+        let now = Date()
+        if let lastActivationRefresh,
+           now.timeIntervalSince(lastActivationRefresh) < 20 {
+            return
+        }
+        lastActivationRefresh = now
+        Task {
+            await model.refreshJobs()
         }
     }
 
