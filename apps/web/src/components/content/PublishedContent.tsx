@@ -122,7 +122,7 @@ export function PublishedContent() {
         highlightId={highlightId}
         selectable={bulkMode}
         selectedArticleIds={selection.selectedIds}
-        onSelectionChange={(id) => selection.toggle(id)}
+        onSelectionChange={selection.toggle}
       />
     </section>
   );

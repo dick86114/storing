@@ -87,6 +87,12 @@ export function PullToRefresh({ children, onRefresh, disabled = false, className
       await onRefresh();
       setState('done');
       reset(520);
+    } catch {
+      // 刷新失败也必须复位，避免永久停在“刷新中”
+      setDistance(0);
+      setState('idle');
+      trackingRef.current = false;
+      startYRef.current = null;
     } finally {
       refreshingRef.current = false;
     }

@@ -877,7 +877,7 @@ export function CollectContent() {
 
   useEffect(() => {
     if (!isLoading && !isAuthenticated) {
-      router.replace('/archive');
+      router.replace('/published');
     }
   }, [isAuthenticated, isLoading, router]);
 

@@ -13,6 +13,7 @@ import { useAuth } from '@/components/providers/AuthContext';
 import { DateText } from '@/lib/formatDate';
 import { api, type ArticleHtmlVariant } from '@/lib/api';
 import { assignmentFailure, type CategoryAssignmentOutcome } from '@/lib/category-picker';
+import { stripExecutableContent, sanitizeArticleHtml } from '@/lib/articleHtml';
 import { useBookmark } from '@/hooks/useBookmark';
 import { BookmarkButton } from '@/components/ui/BookmarkButton';
 import { useTheme, type ColorScheme } from '@/components/providers/ThemeProvider';
@@ -243,39 +244,13 @@ function scopeCapturedCss(css: string) {
     });
 }
 
-/** 只剥离可执行载体（script / on* / javascript:），绝不改动任何正文结构与样式。 */
-function stripExecutableContent(root: ParentNode) {
-  root.querySelectorAll('script').forEach((node) => node.remove());
-  root.querySelectorAll('*').forEach((element) => {
-    for (const attribute of Array.from(element.attributes)) {
-      const name = attribute.name.toLowerCase();
-      if (name.startsWith('on')) {
-        element.removeAttribute(attribute.name);
-        continue;
-      }
-      if ((name === 'href' || name === 'src' || name === 'xlink:href' || name === 'formaction')
-        && /^\s*javascript:/i.test(attribute.value)) {
-        element.removeAttribute(attribute.name);
-      }
-    }
-  });
-}
-
-/** 仅当存在明显可执行内容时才重排序列化，避免无谓改动静态正文。 */
-function hasExecutableContent(html: string) {
-  return /<script\b|\son\w+\s*=|javascript:/i.test(html);
-}
-
 function getReadableArticleHtml(html: string) {
   if (typeof document === 'undefined' || !html.trim()) return html;
 
   // 微信聊天记录是服务端定制排版，样式内嵌在 <style> 中：
   // 通用清洗会剥掉样式标签，必须原样保留。仅剔除可执行脚本/事件，不动排版。
   if (html.includes('class="wechat-chat"') || html.includes("class='wechat-chat'")) {
-    if (!hasExecutableContent(html)) return html;
-    const parsed = new DOMParser().parseFromString(html, 'text/html');
-    stripExecutableContent(parsed);
-    return parsed.body.innerHTML || html;
+    return sanitizeArticleHtml(html);
   }
 
   if (html.includes('data-storing-capture="singlefile"') || html.includes("data-storing-capture='singlefile'")) {

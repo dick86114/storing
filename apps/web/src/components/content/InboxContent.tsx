@@ -442,7 +442,7 @@ function InboxContentInner() {
               highlightId={highlightId}
               selectable={bulkMode}
               selectedArticleIds={selection.selectedIds}
-              onSelectionChange={(id, selected) => selection.toggle(id)}
+              onSelectionChange={selection.toggle}
             />
           </>
         )}

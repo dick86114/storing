@@ -42,7 +42,7 @@ function FavoritesContentInner() {
   const [bookmarkPrompt, setBookmarkPrompt] = useState<ReadingBookmark | null>(null);
 
   useEffect(() => {
-    if (!authLoading && !isAuthenticated) router.replace('/archive');
+    if (!authLoading && !isAuthenticated) router.replace('/published');
   }, [isAuthenticated, authLoading, router]);
 
   // 页面加载时检测书签（仅 favorites 视图的书签）
@@ -471,7 +471,7 @@ function FavoritesContentInner() {
               highlightId={highlightId}
               selectable={bulkMode}
               selectedArticleIds={selection.selectedIds}
-              onSelectionChange={(id) => selection.toggle(id)}
+              onSelectionChange={selection.toggle}
             />
           </>
         )}
