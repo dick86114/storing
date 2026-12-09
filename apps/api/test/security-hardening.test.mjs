@@ -20,6 +20,13 @@ test('personal article actions cannot create ownership metadata for arbitrary gl
   for (const action of ['favorite', 'archive', 'unarchive', 'refetch', 'regenerate-ai']) {
     const implementation = routes.match(new RegExp(`articlesRoutes\\.post\\('/articles/:id/${action}'[\\s\\S]*?(?=articlesRoutes\\.|$)`))?.[0];
     assert.ok(implementation, `${action} route should exist`);
+    if (action === 'archive') {
+      // archive 使用共享 handler 工厂，归属校验发生在 article-category-routes.ts。
+      assert.match(implementation, /getArticleRecord/);
+      const handler = read('src/routes/article-category-routes.ts');
+      assert.match(handler, /依赖\.getArticleRecord\(id, userID\)/, 'archive must verify current-user ownership');
+      continue;
+    }
     assert.match(implementation, /getArticleRecord\(id, userId\)/, `${action} must verify current-user ownership`);
   }
 });

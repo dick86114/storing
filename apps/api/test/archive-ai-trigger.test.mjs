@@ -4,6 +4,7 @@ import test from 'node:test';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const articles = read('../src/routes/articles.ts');
+const categoryRoutes = read('../src/routes/article-category-routes.ts');
 const aiService = read('../src/services/ai.service.ts');
 const aiGeneration = read('../src/services/ai-generation.service.ts');
 const mcp = read('../src/routes/mcp.ts');
@@ -11,12 +12,15 @@ const collect = read('../src/services/collect.service.ts');
 const wechatImport = read('../src/services/wechat-import.service.ts');
 
 test('归档接口按用户设置触发 AI，不在归档请求内等待生成', () => {
-  const archiveRoute = articles.match(/articlesRoutes\.post\('\/articles\/:id\/archive'[\s\S]*?\n}\);/)?.[0] ?? '';
-  assert.match(archiveRoute, /queueArchiveAiIfNeeded\(/);
-  assert.match(archiveRoute, /existingAiReady/);
-  assert.match(archiveRoute, /coverImageBackfillQueue\.enqueue\(/);
-  assert.doesNotMatch(archiveRoute, /generateSummaryAndTags\(/);
-  assert.doesNotMatch(archiveRoute, /classifyStoredArticleForArchive\(/);
+  // 归档路由已抽成共享 handler：articles.ts 注入依赖，实际逻辑在 article-category-routes.ts。
+  const archiveRoute = articles.match(/articlesRoutes\.post\('\/articles\/:id\/archive'[\s\S]*?\n\}\)\);/)?.[0] ?? '';
+  assert.match(archiveRoute, /createArchiveArticleHandler/);
+  const archiveHandler = categoryRoutes.match(/export function createArchiveArticleHandler[\s\S]*?\n\}\n/)?.[0] ?? '';
+  assert.match(archiveHandler, /queueArchiveAI\(/);
+  assert.match(archiveHandler, /existingAiReady/);
+  assert.match(archiveHandler, /enqueueCoverImage\(/);
+  assert.doesNotMatch(archiveHandler, /generateSummaryAndTags\(/);
+  assert.doesNotMatch(archiveHandler, /classifyStoredArticleForArchive\(/);
   assert.match(aiGeneration, /export async function queueArchiveAiIfNeeded/);
   assert.match(aiGeneration, /triggerType: 'archive'/);
   assert.match(aiGeneration, /includeCategory: !options\.userSelectedCategory/);
