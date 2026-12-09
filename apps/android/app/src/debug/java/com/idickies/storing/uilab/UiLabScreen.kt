@@ -307,8 +307,16 @@ internal fun UiLabScreen(
         )
         Box(modifier = Modifier.align(Alignment.BottomCenter)) { UiLabLibraryDock() }
       }
+      UiLabScenario.LibraryCard -> Box(modifier = Modifier.fillMaxSize()) {
+        UiLabLibrary(
+          ArticleListPresentationMode.Card,
+          onPresentationModeChange = {},
+          initialMenuExpanded = initialMenuExpanded,
+        )
+        Box(modifier = Modifier.align(Alignment.BottomCenter)) { UiLabLibraryDock() }
+      }
       UiLabScenario.Reader -> UiLabReader(initialMenuExpanded)
-      UiLabScenario.Archive -> UiLabArchive()
+      UiLabScenario.Archive -> UiLabArchive(initialMenuExpanded)
       UiLabScenario.Settings -> UiLabSettings()
       UiLabScenario.Collect -> UiLabCollect()
       UiLabScenario.Login -> LoginScreen(submitting = false, errorMessage = null, onLogin = {})
@@ -388,7 +396,8 @@ internal fun UiLabScreen(
       when (scenario) {
         UiLabScenario.Login -> LoginScreen(submitting = false, errorMessage = null, onLogin = {})
         UiLabScenario.Library -> UiLabLibrary(previewPresentationMode, onPresentationModeChange = { previewPresentationMode = it })
-        UiLabScenario.Archive -> UiLabArchive()
+        UiLabScenario.LibraryCard -> UiLabLibrary(ArticleListPresentationMode.Card, onPresentationModeChange = {})
+        UiLabScenario.Archive -> UiLabArchive(initialMenuExpanded)
         UiLabScenario.Search -> Unit
         UiLabScenario.Empty -> UiLabEmptyLibrary()
         UiLabScenario.Reader -> UiLabReader(initialMenuExpanded)
@@ -531,8 +540,10 @@ private fun UiLabLibrary(
 }
 
 @Composable
-private fun UiLabArchive() {
+private fun UiLabArchive(initialMenuExpanded: Boolean = false) {
   val palette = com.idickies.storing.ui.theme.QiankunjieTheme.palette
+  var selecting by remember { mutableStateOf(initialMenuExpanded) }
+  var bulkMenuExpanded by remember { mutableStateOf(initialMenuExpanded) }
   Scaffold(
     containerColor = palette.listBackground,
     topBar = {
@@ -603,17 +614,17 @@ private fun UiLabArchive() {
           ) {
             AndroidBulkActionBar(
               view = LibraryView.Archive,
-              isSelecting = false,
-              menuExpanded = false,
-              selectedIds = emptySet(),
-              selectedArticles = emptyList(),
+              isSelecting = selecting,
+              menuExpanded = bulkMenuExpanded,
+              selectedIds = if (selecting) setOf(UiLabFixtures.archive.first().id) else emptySet(),
+              selectedArticles = if (selecting) listOf(UiLabFixtures.archive.first()) else emptyList(),
               runningAction = null,
               result = null,
               exportJob = null,
               downloadingExport = false,
-              onEnter = {},
-              onExit = {},
-              onMenuExpandedChange = {},
+              onEnter = { selecting = true },
+              onExit = { selecting = false; bulkMenuExpanded = false },
+              onMenuExpandedChange = { bulkMenuExpanded = it },
               onToggle = {},
               onSelectAll = {},
               onInvert = {},
