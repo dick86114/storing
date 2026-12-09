@@ -21,7 +21,9 @@ class ArchiveLayoutAlignmentTest {
 
     assertTrue(screen.contains("start = libraryListHorizontalRail"))
     assertTrue(screen.contains("end = libraryListHorizontalRail"))
-    assertTrue(bottomBar.contains("padding(start = 14.dp, end = 14.dp, bottom = 14.dp)"))
+    // v3.6.2：左右留白仍为 14dp 参考线，底栏整体下移后底部留白收为 6dp。
+    assertTrue(bottomBar.contains("expandedHorizontalPadding: Dp = 14.dp"))
+    assertTrue(bottomBar.contains("bottomPadding: Dp = 6.dp"))
   }
 
   @Test
