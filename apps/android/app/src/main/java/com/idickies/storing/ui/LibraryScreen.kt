@@ -146,6 +146,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
+import com.idickies.storing.library.DeleteProgressState
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -167,6 +168,12 @@ import androidx.core.app.ActivityCompat
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.platform.LocalDensity
+import com.idickies.storing.ui.components.compactBottomBarMetrics
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
@@ -712,6 +719,11 @@ fun LibraryScreen(
   }
   val libraryListState = listStateFor(state.view)
   val tabContentStates = remember { mutableStateMapOf<LibraryView, LibraryUiState>() }
+  val batchStates = remember { mutableStateMapOf<LibraryView, LibraryBatchState>() }
+  LaunchedEffect(state.view) {
+    // 切走 Tab 时清空其它页的批量态，避免离屏页残余状态截获返回键。
+    batchStates.keys.filter { it != state.view }.forEach { batchStates.remove(it) }
+  }
   LaunchedEffect(state) {
     val cached = tabContentStates[state.view]
     val shouldKeepCachedContent = state.loading && state.articles.isEmpty() && !cached?.articles.isNullOrEmpty()
@@ -722,8 +734,28 @@ fun LibraryScreen(
   var archiveCategoryTarget by remember { mutableStateOf<ArchiveCategoryTarget?>(null) }
   val isScrolledDown by remember(libraryListState) { derivedStateOf { libraryListState.firstVisibleItemIndex > 0 || libraryListState.firstVisibleItemScrollOffset > 200 } }
   val scope = androidx.compose.runtime.rememberCoroutineScope()
+  val density = LocalDensity.current
+  val bottomBarCollapseController = remember(density) { com.idickies.storing.ui.components.BottomBarScrollCollapseController(density.density) }
+  var bottomBarCollapsed by remember { mutableStateOf(false) }
+  LaunchedEffect(state.view) {
+    bottomBarCollapseController.reset()
+    bottomBarCollapsed = false
+  }
   val snackbarHostState = remember { SnackbarHostState() }
+  LaunchedEffect(state.deleteProgress?.finished) {
+    if (state.deleteProgress?.finished == true) {
+      kotlinx.coroutines.delay(1100)
+      libraryViewModel.dismissDeleteProgress()
+    }
+  }
   val context = LocalContext.current
+  LaunchedEffect(state.favoriteMessage) {
+    // Toast 在列表与阅读器都可见，避免详情页缺少 Snackbar 宿主导致「点了没反应」。
+    state.favoriteMessage?.let { message ->
+      Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+      libraryViewModel.clearFavoriteMessage()
+    }
+  }
   val onCategoryAssigned: (String) -> Unit = { message ->
     Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
   }
@@ -871,6 +903,32 @@ fun LibraryScreen(
 
   val detail = state.detail
   val detailError = state.detailError
+  val activeBatchState = batchStates[state.view] ?: LibraryBatchState()
+  LaunchedEffect(activeBatchState.batchMode) {
+    if (activeBatchState.batchMode) {
+      bottomBarCollapseController.reset()
+      bottomBarCollapsed = false
+    }
+  }
+  BackHandler(
+    enabled = detail == null && activeBatchState.batchMode &&
+      !showSettings && !showCategoryManagement && !showReaderSettings && !showSharePoster &&
+      !showChangePassword && !showOfflineContent && !showMcp && !showAiSettings &&
+      !showAdmin && !showDeviceSessions && !showTasks && !showManualCollect,
+  ) {
+    when (LibraryBackPolicy.resolve(
+      batchMode = activeBatchState.batchMode,
+      bulkMenuExpanded = activeBatchState.bulkMenuExpanded,
+      categoryPickerOpen = activeBatchState.categoryPickerOpen,
+      archivePickerOpen = activeBatchState.archivePickerOpen,
+    )) {
+      LibraryBackAction.CloseBulkMenu -> batchStates[state.view] = activeBatchState.copy(bulkMenuExpanded = false)
+      LibraryBackAction.CloseCategoryPicker -> batchStates[state.view] = activeBatchState.copy(categoryPickerOpen = false)
+      LibraryBackAction.CloseArchivePicker -> batchStates[state.view] = activeBatchState.copy(archivePickerOpen = false)
+      LibraryBackAction.ExitBatchMode -> batchStates[state.view] = LibraryBatchState()
+      LibraryBackAction.ExitApplication -> Unit
+    }
+  }
   // 任何来源加载出的文章详情（含公开阅读 / 离线阅读）都计入今日阅历；记录按天去重。
   LaunchedEffect(detail?.id) {
     detail?.id?.let(readingJournalViewModel::recordOpen)
@@ -1016,7 +1074,10 @@ fun LibraryScreen(
       onBack = libraryViewModel::closeDetail,
     )
     detailError != null -> ErrorPage(detailError, libraryViewModel::closeDetail)
-    else -> Scaffold(
+    else -> {
+      // pagerState 提升到 Scaffold 外层，让底栏选中态与手势滑动共享同一状态。
+      val pagerState = rememberPagerState(initialPage = state.view.ordinal, pageCount = { LibraryView.entries.size })
+      Scaffold(
       containerColor = palette.listBackground,
       contentColor = MaterialTheme.colorScheme.onBackground,
       snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -1141,7 +1202,10 @@ fun LibraryScreen(
       },
       bottomBar = {
         if (isAuthenticated) {
+          // 滑动过半或松手瞬间 targetPage 已锁定目标页，选中态零延迟跟手。
+          val activeBarPage = if (pagerState.isScrollInProgress) pagerState.targetPage else pagerState.currentPage
           QiankunjieCompactBottomBar(
+            collapsed = bottomBarCollapsed,
             trailing = {
               AnimatedVisibility(
                 visible = shouldShowFloatingCollectButton(isAuthenticated, floatingCollectEnabled),
@@ -1179,16 +1243,24 @@ fun LibraryScreen(
                 icon = when (item) {
                   LibraryView.Published -> Icons.Outlined.Public
                   LibraryView.Inbox -> Icons.Outlined.Inbox
-                  LibraryView.Favorites -> if (state.view == item) Icons.Filled.Star else Icons.Outlined.StarBorder
+                  LibraryView.Favorites -> if (activeBarPage == item.ordinal) Icons.Filled.Star else Icons.Outlined.StarBorder
                   LibraryView.Archive -> Icons.Outlined.Inventory2
                 },
-                selected = state.view == item && state.searchQuery.isBlank(),
+                selected = activeBarPage == item.ordinal && state.searchQuery.isBlank(),
                 refreshing = state.refreshing && state.view == item,
                 badgeCount = count,
                 modifier = Modifier.weight(1f),
                 onClick = {
                   when (libraryTabInteraction(state.view, item, isDoubleTap = false)) {
-                    LibraryTabInteraction.Select -> libraryViewModel.select(item)
+                    LibraryTabInteraction.Select -> {
+                      libraryViewModel.select(item)
+                      scope.launch {
+                        pagerState.animateScrollToPage(
+                          item.ordinal,
+                          animationSpec = tween(durationMillis = 220, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+                        )
+                      }
+                    }
                     LibraryTabInteraction.ScrollToStart -> {
                       libraryViewModel.markViewSeen(item)
                       scope.launch { libraryListState.animateScrollToItem(0) }
@@ -1202,7 +1274,6 @@ fun LibraryScreen(
         }
       },
     ) { padding ->
-      val pagerState = rememberPagerState(initialPage = state.view.ordinal, pageCount = { LibraryView.entries.size })
       LaunchedEffect(state.view) {
         if (pagerState.currentPage != state.view.ordinal && !pagerState.isScrollInProgress) pagerState.scrollToPage(state.view.ordinal)
       }
@@ -1211,6 +1282,7 @@ fun LibraryScreen(
           LibraryView.entries.getOrNull(page)?.takeIf { it != state.view }?.let(libraryViewModel::select)
         }
       }
+      Box(modifier = Modifier.fillMaxSize()) {
       HorizontalPager(
         state = pagerState,
         modifier = Modifier.fillMaxSize(),
@@ -1247,10 +1319,32 @@ fun LibraryScreen(
           onRefresh = ::refreshListPreservingPosition, onLoadMore = libraryViewModel::loadMore, onOpen = { id -> lastOpenedArticleId = id; readingJournalViewModel.recordOpen(id); libraryViewModel.open(id) },
           activeArticleId = lastOpenedArticleId,
           onLongPress = { longPressedArticle = it }, onSelectCollectUrl = collectViewModel::select, onSubmitCollect = collectViewModel::submit,
+          batchState = batchStates[renderedView] ?: LibraryBatchState(),
+          onBatchStateChange = { next -> batchStates[renderedView] = next },
+          isActivePage = renderedView == state.view,
+          onScrollCollapse = { deltaDown, atTop, atEnd ->
+            if (renderedView == state.view) {
+              bottomBarCollapsed = bottomBarCollapseController.onScroll(
+                deltaDownPx = deltaDown,
+                scrollY = if (atTop) 0 else 100,
+                scrollPercentage = if (atEnd) 0.99f else 0f,
+              )
+            }
+          },
           listState = listStateFor(renderedView), modifier = Modifier.padding(top = padding.calculateTopPadding()),
         )
         }
       }
+        state.deleteProgress?.let { progress ->
+          DeleteProgressBar(
+            progress = progress,
+            modifier = Modifier
+              .align(Alignment.TopCenter)
+              .padding(top = 8.dp, start = 14.dp, end = 14.dp),
+          )
+        }
+      }
+    }
     }
   }
 
@@ -1792,6 +1886,15 @@ internal fun LibraryTopBarIcon(
   }
 }
 
+/** 批量选择状态按 Tab 独立保存，切换页面时自动清理，避免离屏页残余状态截获返回键。 */
+internal data class LibraryBatchState(
+  val batchMode: Boolean = false,
+  val bulkMenuExpanded: Boolean = false,
+  val selectedIds: Set<Int> = emptySet(),
+  val categoryPickerOpen: Boolean = false,
+  val archivePickerOpen: Boolean = false,
+)
+
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
 private fun LibraryList(
@@ -1831,18 +1934,51 @@ private fun LibraryList(
   onSelectCollectUrl: (String) -> Unit,
   onSubmitCollect: () -> Unit,
   activeArticleId: Int? = null,
+  batchState: LibraryBatchState = LibraryBatchState(),
+  onBatchStateChange: (LibraryBatchState) -> Unit = {},
+  isActivePage: Boolean = true,
+  onScrollCollapse: (deltaDownPx: Float, atTop: Boolean, atEnd: Boolean) -> Unit = { _, _, _ -> },
   listState: LazyStaggeredGridState,
   modifier: Modifier = Modifier,
 ) {
   val isDarkAppearance = isQiankunjieDarkTheme()
   val listPalette = com.idickies.storing.ui.theme.QiankunjieTheme.palette
-  var batchMode by remember { mutableStateOf(false) }
-  var bulkMenuExpanded by remember { mutableStateOf(false) }
-  var selectedArticleIds by remember { mutableStateOf<Set<Int>>(emptySet()) }
-  var batchCategoryPickerOpen by remember { mutableStateOf(false) }
-  var batchArchivePickerOpen by remember { mutableStateOf(false) }
+  val batchMode = batchState.batchMode
+  val bulkMenuExpanded = batchState.bulkMenuExpanded
+  val selectedArticleIds = batchState.selectedIds
+  val batchCategoryPickerOpen = batchState.categoryPickerOpen
+  val batchArchivePickerOpen = batchState.archivePickerOpen
+  fun updateBatch(transform: (LibraryBatchState) -> LibraryBatchState) {
+    onBatchStateChange(transform(batchState))
+  }
   LaunchedEffect(state.articles) {
-    selectedArticleIds = selectedArticleIds intersect state.articles.map { it.id }.toSet()
+    val available = state.articles.map { it.id }.toSet()
+    if (selectedArticleIds.any { it !in available }) {
+      updateBatch { it.copy(selectedIds = it.selectedIds intersect available) }
+    }
+  }
+  LaunchedEffect(isActivePage) {
+    if (!isActivePage && batchState != LibraryBatchState()) updateBatch { LibraryBatchState() }
+  }
+  val collapseCallback = rememberUpdatedState(onScrollCollapse)
+  val activePageState = rememberUpdatedState(isActivePage)
+  val collapseConnection = remember(listState) {
+    object : NestedScrollConnection {
+      override fun onPostScroll(
+        consumed: Offset,
+        available: Offset,
+        source: NestedScrollSource,
+      ): Offset {
+        if (source == NestedScrollSource.UserInput && consumed.y != 0f && activePageState.value) {
+          val info = listState.layoutInfo
+          val atTop = listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < 40
+          val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: -1
+          val atEnd = lastVisible >= 0 && lastVisible >= info.totalItemsCount - 1
+          collapseCallback.value(-consumed.y, atTop, atEnd)
+        }
+        return Offset.Zero
+      }
+    }
   }
   val lastVisibleItemIndex by remember { derivedStateOf { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 } }
   LaunchedEffect(lastVisibleItemIndex, state.articles.size, state.hasMore, state.loadingMore, state.fromCache) {
@@ -1850,10 +1986,9 @@ private fun LibraryList(
   }
   val handleArticleLongPress: (com.idickies.storing.library.ArticleCard) -> Unit = { article ->
     if (batchMode && selectedArticleIds.isNotEmpty()) {
-      bulkMenuExpanded = true
+      updateBatch { it.copy(bulkMenuExpanded = true) }
     } else {
-      batchMode = true
-      selectedArticleIds = setOf(article.id)
+      updateBatch { it.copy(batchMode = true, selectedIds = setOf(article.id)) }
     }
   }
   suspend fun assignSelectedToCategory(categoryId: Int, archiveIfNeeded: Boolean): CategoryAssignmentResult {
@@ -1861,18 +1996,64 @@ private fun LibraryList(
       ?: return CategoryAssignmentResult.Failure("分类已失效，请刷新后重试")
     val requestedIds = selectedArticleIds
     val result = onAssignCategory(requestedIds, category, archiveIfNeeded)
-    selectedArticleIds = remainingCategoryAssignmentIds(requestedIds, result)
-    if (result.closesSheet) {
-      batchMode = false
-      bulkMenuExpanded = false
+    val remaining = remainingCategoryAssignmentIds(requestedIds, result)
+    updateBatch {
+      if (result.closesSheet) LibraryBatchState()
+      else it.copy(selectedIds = remaining)
     }
     return result
   }
-  PullToRefreshBox(
-    isRefreshing = state.refreshing,
-    onRefresh = onRefresh,
-    modifier = modifier.fillMaxSize(),
-  ) {
+  val bulkBar: @Composable (Boolean) -> Unit = { selecting ->
+    AndroidBulkActionBar(
+      view = state.view,
+      isSelecting = selecting,
+      menuExpanded = bulkMenuExpanded,
+      selectedIds = selectedArticleIds,
+      selectedArticles = state.articles.filter { it.id in selectedArticleIds },
+      runningAction = state.bulkRunningAction,
+      result = state.bulkResult,
+      exportJob = state.bulkExportJob,
+      downloadingExport = state.bulkExportDownloading,
+      onEnter = { updateBatch { it.copy(batchMode = true) } },
+      onExit = { updateBatch { LibraryBatchState() } },
+      onMenuExpandedChange = { expanded -> updateBatch { it.copy(bulkMenuExpanded = expanded) } },
+      onToggle = { id -> updateBatch { it.copy(selectedIds = toggleArchiveBatchSelection(it.selectedIds, id)) } },
+      onSelectAll = { updateBatch { it.copy(selectedIds = state.articles.map { article -> article.id }.toSet()) } },
+      onInvert = { updateBatch { it.copy(selectedIds = state.articles.map { article -> article.id }.toSet() - it.selectedIds) } },
+      onAction = { action, ids ->
+        when (action) {
+          BulkToolbarAction.SetCategory -> {
+            updateBatch { it.copy(bulkMenuExpanded = false, categoryPickerOpen = true) }
+            onPrepareArchiveCategories()
+          }
+          BulkToolbarAction.Archive -> {
+            updateBatch { it.copy(bulkMenuExpanded = false, archivePickerOpen = true) }
+            onPrepareArchiveCategories()
+          }
+          else -> {
+            updateBatch { it.copy(bulkMenuExpanded = false) }
+            onBulkToolbarAction(action, ids)
+          }
+        }
+      },
+      onDismissResult = onClearBulkResult,
+      onDownloadExport = onDownloadBulkExport,
+      onDismissExportJob = onDismissBulkExport,
+    )
+  }
+  Column(modifier = modifier.fillMaxSize().nestedScroll(collapseConnection)) {
+    AnimatedVisibility(
+      visible = batchMode,
+      enter = androidx.compose.animation.expandVertically(expandFrom = Alignment.Top) + fadeIn(),
+      exit = androidx.compose.animation.shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
+    ) {
+      bulkBar(true)
+    }
+    PullToRefreshBox(
+      isRefreshing = state.refreshing,
+      onRefresh = onRefresh,
+      modifier = Modifier.weight(1f).fillMaxWidth(),
+    ) {
     LazyVerticalStaggeredGrid(
       columns = StaggeredGridCells.Fixed(if (usesMasonryGrid(presentationMode)) 2 else 1),
       modifier = Modifier.fillMaxSize().background(listPalette.listBackground),
@@ -1886,7 +2067,7 @@ private fun LibraryList(
       verticalItemSpacing = 8.dp,
       horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-    if (batchMode || state.view == LibraryView.Archive || state.searchQuery.isNotBlank()) {
+    if (state.view == LibraryView.Archive || state.searchQuery.isNotBlank()) {
     item(span = StaggeredGridItemSpan.FullLine) {
       var sortExpanded by remember { mutableStateOf(false) }
       var sortAnchorWidth by remember { mutableStateOf(96.dp) }
@@ -1944,44 +2125,8 @@ private fun LibraryList(
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically,
         ) {
-          AndroidBulkActionBar(
-            view = state.view,
-            isSelecting = batchMode,
-            menuExpanded = bulkMenuExpanded,
-            selectedIds = selectedArticleIds,
-            selectedArticles = state.articles.filter { it.id in selectedArticleIds },
-            runningAction = state.bulkRunningAction,
-            result = state.bulkResult,
-            exportJob = state.bulkExportJob,
-            downloadingExport = state.bulkExportDownloading,
-            onEnter = { batchMode = true },
-            onExit = {
-              batchMode = false
-              bulkMenuExpanded = false
-              selectedArticleIds = emptySet()
-            },
-            onMenuExpandedChange = { expanded -> bulkMenuExpanded = expanded },
-            onToggle = { id -> selectedArticleIds = toggleArchiveBatchSelection(selectedArticleIds, id) },
-            onSelectAll = { selectedArticleIds = state.articles.map { it.id }.toSet() },
-            onInvert = { selectedArticleIds = state.articles.map { it.id }.toSet() - selectedArticleIds },
-            onAction = { action, ids ->
-              if (action == BulkToolbarAction.SetCategory) {
-                bulkMenuExpanded = false
-                onPrepareArchiveCategories()
-                batchCategoryPickerOpen = true
-              } else if (action == BulkToolbarAction.Archive) {
-                bulkMenuExpanded = false
-                onPrepareArchiveCategories()
-                batchArchivePickerOpen = true
-              } else {
-                bulkMenuExpanded = false
-                onBulkToolbarAction(action, ids)
-              }
-            },
-            onDismissResult = onClearBulkResult,
-            onDownloadExport = onDownloadBulkExport,
-            onDismissExportJob = onDismissBulkExport,
-          )
+          // 批量激活时操作栏已吸顶到列表上方，这里不再重复渲染入口。
+          if (!batchMode) bulkBar(false)
           if (!batchMode) Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
           if (state.view != LibraryView.Published && state.searchQuery.isBlank()) {
             val density = androidx.compose.ui.platform.LocalDensity.current
@@ -2074,7 +2219,7 @@ private fun LibraryList(
           handleArticleLongPress,
           selectionEnabled = batchMode,
           selected = article.id in selectedArticleIds,
-          onSelectionChange = { id -> selectedArticleIds = toggleArchiveBatchSelection(selectedArticleIds, id) },
+          onSelectionChange = { id -> updateBatch { it.copy(selectedIds = toggleArchiveBatchSelection(it.selectedIds, id)) } },
           modifier = Modifier.fillMaxWidth(),
         )
       }
@@ -2089,7 +2234,7 @@ private fun LibraryList(
               selectionEnabled = batchMode,
               selected = article.id in selectedArticleIds,
               highlighted = activeArticleId == article.id,
-              onSelectionChange = { id -> selectedArticleIds = toggleArchiveBatchSelection(selectedArticleIds, id) },
+              onSelectionChange = { id -> updateBatch { it.copy(selectedIds = toggleArchiveBatchSelection(it.selectedIds, id)) } },
             )
             ArticleListPresentationMode.CompactList -> QiankunjieCompactArticleRow(
               article,
@@ -2098,7 +2243,7 @@ private fun LibraryList(
               selectionEnabled = batchMode,
               selected = article.id in selectedArticleIds,
               highlighted = activeArticleId == article.id,
-              onSelectionChange = { id -> selectedArticleIds = toggleArchiveBatchSelection(selectedArticleIds, id) },
+              onSelectionChange = { id -> updateBatch { it.copy(selectedIds = toggleArchiveBatchSelection(it.selectedIds, id)) } },
             )
             ArticleListPresentationMode.Grid -> Unit
           }
@@ -2117,6 +2262,7 @@ private fun LibraryList(
       }
     }
   }
+  }
   if (batchCategoryPickerOpen) CategoryAssignmentSheet(
     title = "批量修改分类",
     subtitle = "搜索或创建分类后应用到所选文章；也可以让 AI 判断。",
@@ -2127,9 +2273,9 @@ private fun LibraryList(
     loading = state.archiveCategoriesLoading,
     loadError = state.archiveCategoriesError,
     onRetry = onRetryCategories,
-    onDismissRequest = { batchCategoryPickerOpen = false },
+    onDismissRequest = { updateBatch { it.copy(categoryPickerOpen = false) } },
     onSelectAi = {
-      batchCategoryPickerOpen = false
+      updateBatch { it.copy(categoryPickerOpen = false) }
       onBulkCategoryAi(selectedArticleIds)
     },
     onAssign = { categoryId -> assignSelectedToCategory(categoryId, archiveIfNeeded = false) },
@@ -2146,9 +2292,9 @@ private fun LibraryList(
     loading = state.archiveCategoriesLoading,
     loadError = state.archiveCategoriesError,
     onRetry = onRetryCategories,
-    onDismissRequest = { batchArchivePickerOpen = false },
+    onDismissRequest = { updateBatch { it.copy(archivePickerOpen = false) } },
     onSelectAi = {
-      batchArchivePickerOpen = false
+      updateBatch { it.copy(archivePickerOpen = false) }
       onBulkToolbarAction(BulkToolbarAction.Archive, selectedArticleIds)
     },
     onAssign = { categoryId -> assignSelectedToCategory(categoryId, archiveIfNeeded = true) },
@@ -2270,7 +2416,21 @@ private fun ArticleReader(article: ArticleDetail, sourceViewTitle: String, uiSca
   val effectiveReaderPreferences = remember(readerPreferences, uiScale) {
     readerPreferences.copy(textZoomPercent = (readerPreferences.textZoomPercent * uiScale.scale).roundToInt())
   }
+  val readerDensity = LocalDensity.current
+  val readerCollapseController = remember(article.id, readerDensity) {
+    com.idickies.storing.ui.components.BottomBarScrollCollapseController(readerDensity.density)
+  }
+  var readerBottomBarCollapsed by remember(article.id) { mutableStateOf(false) }
+  LaunchedEffect(article.id) {
+    if (savedReadingPosition != null) readerCollapseController.lock() else readerCollapseController.unlock()
+    readerCollapseController.reset()
+    readerBottomBarCollapsed = false
+  }
   var readerMode by rememberSaveable(article.id) { mutableStateOf("article") }
+  LaunchedEffect(readerMode) {
+    readerCollapseController.reset()
+    readerBottomBarCollapsed = false
+  }
   var currentScrollPercentage by remember(article.id) { mutableStateOf(0f) }
   var confirmDelete by remember { mutableStateOf(false) }
   var confirmPermanentDelete by remember { mutableStateOf(false) }
@@ -2283,6 +2443,7 @@ private fun ArticleReader(article: ArticleDetail, sourceViewTitle: String, uiSca
   var showCategoryReason by remember { mutableStateOf(false) }
   var showDeepAnalysisFailure by remember(article.id) { mutableStateOf(false) }
   var offlineReport by remember(article.id) { mutableStateOf<DeepAnalysisReport?>(null) }
+  var pendingExternalJump by remember(article.id) { mutableStateOf<PendingExternalJump?>(null) }
   LaunchedEffect(article.id, readerMode, deepAnalysis.report) {
     if (readerMode == "analysis") {
       offlineReport = deepAnalysis.report ?: onLoadDeepAnalysisOffline(article.id)
@@ -2292,6 +2453,12 @@ private fun ArticleReader(article: ArticleDetail, sourceViewTitle: String, uiSca
   var confirmDeepAnalysisRegenerate by remember(article.id) { mutableStateOf(false) }
   var showLibrarySearch by rememberSaveable { mutableStateOf(false) }
   val currentDeepAnalysisStatus = deepAnalysis.status ?: article.deepAnalysis?.status
+  val hasDeepAnalysisReport = offlineReport != null || deepAnalysis.report != null
+  val canDeleteDeepAnalysis = com.idickies.storing.reader.DeepAnalysisPresentation.hasDeletableDeepAnalysis(
+    hasReport = hasDeepAnalysisReport,
+    status = currentDeepAnalysisStatus,
+    offline = isReadingOffline,
+  )
   BackHandler(onBack = onBack)
   val publicUrl = article.publicId?.let { "https://storing.idickies.cc/p/$it" }
 
@@ -2355,11 +2522,11 @@ private fun ArticleReader(article: ArticleDetail, sourceViewTitle: String, uiSca
             ) {
               if (readerMode == "analysis") {
                 QiankunjieMenuItem(
-                  text = "重新生成深度解析",
+                  text = if (hasDeepAnalysisReport) "重新生成深度解析" else "生成深度解析",
                   icon = Icons.Outlined.Sync,
                   onClick = { moreExpanded = false; confirmDeepAnalysisRegenerate = true },
                 )
-                QiankunjieMenuDivider()
+                if (canDeleteDeepAnalysis) QiankunjieMenuDivider()
               }
               QiankunjieMenuItem(
                 text = "分享原网页",
@@ -2443,9 +2610,9 @@ private fun ArticleReader(article: ArticleDetail, sourceViewTitle: String, uiSca
                   )
                 }
               }
-              if (readerMode == "analysis" || canManage) {
+              if ((readerMode == "analysis" && canDeleteDeepAnalysis) || canManage) {
                 QiankunjieMenuDivider()
-                if (readerMode == "analysis") QiankunjieMenuItem(
+                if (readerMode == "analysis" && canDeleteDeepAnalysis) QiankunjieMenuItem(
                   text = "删除深度解析报告",
                   icon = Icons.Outlined.DeleteOutline,
                   danger = true,
@@ -2474,10 +2641,11 @@ private fun ArticleReader(article: ArticleDetail, sourceViewTitle: String, uiSca
         isFavorited = article.isFavorited,
         isArchived = article.isArchived,
         shareEnabled = !article.originalUrl.isNullOrBlank(),
-        onOpenOriginal = { article.originalUrl?.let { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it))) } },
+        onOpenOriginal = { pendingExternalJump = ExternalJumpPresentation.pending(article.originalUrl, ExternalJumpSource.Original) },
         onFavorite = onFavorite,
         onArchive = onArchive,
         onShare = ::shareOriginalUrl,
+        collapsed = readerBottomBarCollapsed,
       )
       if (canManage && processingAction != null) {
         Surface(color = MaterialTheme.colorScheme.surfaceVariant) {
@@ -2545,6 +2713,13 @@ private fun ArticleReader(article: ArticleDetail, sourceViewTitle: String, uiSca
         onReload = onDeepAnalysis,
         onDelete = { confirmDeepAnalysisDelete = true },
         standalone = false,
+        onScrollCollapse = { deltaDown, atTop, atEnd ->
+          readerBottomBarCollapsed = readerCollapseController.onScroll(
+            deltaDownPx = deltaDown,
+            scrollY = if (atTop) 0 else 100,
+            scrollPercentage = if (atEnd) 0.99f else 0f,
+          )
+        },
         contentPadding = PaddingValues(
           start = 20.dp,
           end = 20.dp,
@@ -2561,8 +2736,13 @@ private fun ArticleReader(article: ArticleDetail, sourceViewTitle: String, uiSca
     var hasRestoredPosition by remember(article.id, detailRefreshVersion) { mutableStateOf(false) }
     // WebView 通铺至屏幕底边，正文可自然滑入悬浮底栏后方；
     // 滚动余量通过 CSS --qj-bottom-pad 注入，末行落在底栏上方 24dp，无硬截断。
-    val readerBottomPaddingPx = (padding.calculateBottomPadding().value.roundToInt() + 24)
-      .coerceAtLeast(108)
+    // 始终按展开态底栏预留滚动余量，避免底栏收小/展开时正文重排跳动。
+    val expandedBarHeightPx = with(readerDensity) {
+      (compactBottomBarMetrics.actionHeight + compactBottomBarMetrics.bottomPadding + 24.dp).roundToPx()
+    }
+    val navigationBarPx = WindowInsets.navigationBars.getBottom(readerDensity)
+    val readerBottomPaddingPx = (expandedBarHeightPx + navigationBarPx)
+      .coerceAtLeast(with(readerDensity) { 108.dp.roundToPx() })
     Column(
       modifier = Modifier
         .fillMaxSize()
@@ -2620,7 +2800,9 @@ private fun ArticleReader(article: ArticleDetail, sourceViewTitle: String, uiSca
                     ReaderWebView.configure(
                       this,
                       effectiveReaderPreferences,
-                      onOpenExternalUrl = { uri -> webContext.startActivity(Intent(Intent.ACTION_VIEW, uri)) },
+                      onOpenExternalUrl = { uri ->
+                        pendingExternalJump = ExternalJumpPresentation.pending(uri.toString(), ExternalJumpSource.InlineLink)
+                      },
                       onCategoryReasonRequested = { showCategoryReason = true },
                       onDeepAnalysisRequested = {
                         readerMode = "analysis"
@@ -2636,10 +2818,21 @@ private fun ArticleReader(article: ArticleDetail, sourceViewTitle: String, uiSca
                         target?.let { pos -> ReaderWebView.restoreScrollPosition(this, pos) }
                         pendingRestorePosition = null
                         hasRestoredPosition = true
+                        // 恢复阅读位置完成后解锁底栏收放，避免程序化滚动误触发收小。
+                        readerCollapseController.unlock()
+                        readerCollapseController.reset()
+                        readerBottomBarCollapsed = false
                         onReaderPageFinished()
                       },
                       onPageCommitVisible = { webLoaded = true },
                       onScrollChanged = { percentage -> currentScrollPercentage = percentage },
+                      onScrollMetrics = { dy, scrollY, percentage ->
+                        readerBottomBarCollapsed = readerCollapseController.onScroll(
+                          deltaDownPx = dy.toFloat(),
+                          scrollY = scrollY,
+                          scrollPercentage = percentage,
+                        )
+                      },
                     )
                     ReaderWebView.loadCapturedHtml(
                       this,
@@ -2793,8 +2986,8 @@ private fun ArticleReader(article: ArticleDetail, sourceViewTitle: String, uiSca
     QiankunjieAlertDialog(
       onDismissRequest = { confirmDeepAnalysisRegenerate = false },
       icon = { Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-      title = { Text("重新生成深度报告？") },
-      text = { Text("AI 会基于当前正文创建新一版报告。生成完成前仍可阅读当前内容。") },
+      title = { Text(if (hasDeepAnalysisReport) "重新生成深度报告？" else "生成深度报告？") },
+      text = { Text(if (hasDeepAnalysisReport) "AI 会基于当前正文创建新一版报告。生成完成前仍可阅读当前内容。" else "AI 会基于当前正文生成一份深度报告，完成后可随时查看。") },
       dismissButton = { TextButton(onClick = { confirmDeepAnalysisRegenerate = false }) { Text("取消") } },
       confirmButton = {
         TextButton(
@@ -2802,7 +2995,7 @@ private fun ArticleReader(article: ArticleDetail, sourceViewTitle: String, uiSca
             confirmDeepAnalysisRegenerate = false
             onSubmitDeepAnalysis()
           },
-        ) { Text("重新生成") }
+        ) { Text(if (hasDeepAnalysisReport) "重新生成" else "生成") }
       },
     )
   }
@@ -2897,6 +3090,20 @@ private fun ArticleReader(article: ArticleDetail, sourceViewTitle: String, uiSca
     },
     dismissButton = { TextButton(onClick = { showRenameDialog = false }, enabled = processingAction == null) { Text("取消") } },
   )
+  pendingExternalJump?.let { pending ->
+    ExternalJumpDialog(
+      pending = pending,
+      onDismiss = { pendingExternalJump = null },
+      onOpen = { url ->
+        pendingExternalJump = null
+        val uri = runCatching { Uri.parse(url) }.getOrNull()
+        if (uri != null) {
+          runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+            .onFailure { Toast.makeText(context, "没有可用的浏览器打开此链接", Toast.LENGTH_SHORT).show() }
+        }
+      },
+    )
+  }
   if (confirmDelete) QiankunjieAlertDialog(
     onDismissRequest = { confirmDelete = false },
     icon = { Icon(Icons.Outlined.DeleteOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
@@ -2911,7 +3118,7 @@ private fun ArticleReader(article: ArticleDetail, sourceViewTitle: String, uiSca
     dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("保留文章") } },
   )
   if (confirmPermanentDelete) QiankunjieAlertDialog(
-    onDismissRequest = { confirmPermanentDelete = false },
+    onDismissRequest = { if (!permanentDeleting) confirmPermanentDelete = false },
     icon = { Icon(Icons.Outlined.DeleteForever, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
     title = { Text("永久删除这篇文章？") },
     text = {
@@ -2921,9 +3128,58 @@ private fun ArticleReader(article: ArticleDetail, sourceViewTitle: String, uiSca
         Text("普通删除只是从你的资料库移除，服务器上的原始文章仍会保留。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
     },
-    confirmButton = { Button(onClick = { confirmPermanentDelete = false; onDeletePermanent() }, enabled = !permanentDeleting, colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError)) { Text(if (permanentDeleting) "正在删除…" else "永久删除") } },
-    dismissButton = { TextButton(onClick = { confirmPermanentDelete = false }) { Text("取消") } },
+    confirmButton = { Button(onClick = { onDeletePermanent() }, enabled = !permanentDeleting, colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError)) { Text(if (permanentDeleting) "正在删除…" else "永久删除") } },
+    dismissButton = { TextButton(onClick = { confirmPermanentDelete = false }, enabled = !permanentDeleting) { Text("取消") } },
   )
+}
+
+@Composable
+internal fun DeleteProgressBar(progress: DeleteProgressState, modifier: Modifier = Modifier) {
+  val palette = com.idickies.storing.ui.theme.QiankunjieTheme.palette
+  val animated by animateFloatAsState(
+    targetValue = progress.progress.coerceIn(0f, 1f),
+    animationSpec = tween(durationMillis = 320),
+    label = "deleteProgress",
+  )
+  Surface(
+    color = palette.elevatedSurface,
+    contentColor = palette.inkPrimary,
+    shape = RoundedCornerShape(12.dp),
+    border = androidx.compose.foundation.BorderStroke(1.dp, palette.accentBorder),
+    shadowElevation = 6.dp,
+    modifier = modifier.fillMaxWidth(),
+  ) {
+    Row(
+      modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+      horizontalArrangement = Arrangement.spacedBy(10.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Icon(
+        if (progress.finished) Icons.Outlined.CheckCircle else Icons.Outlined.DeleteOutline,
+        contentDescription = null,
+        tint = if (progress.isPermanent) MaterialTheme.colorScheme.error else palette.accentText,
+        modifier = Modifier.size(18.dp),
+      )
+      Column(modifier = Modifier.weight(1f)) {
+        Text(
+          progress.message,
+          fontSize = 12.sp,
+          fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+          color = palette.inkSecondary,
+        )
+        androidx.compose.material3.LinearProgressIndicator(
+          progress = { animated },
+          color = if (progress.isPermanent) MaterialTheme.colorScheme.error else palette.accentGold,
+          trackColor = palette.subtleFill,
+          modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 6.dp)
+            .height(3.dp)
+            .clip(RoundedCornerShape(2.dp)),
+        )
+      }
+    }
+  }
 }
 
 /** V1 阅读器顶栏：46dp 画布底 + 返回 / 面包屑 / 原文·解析分段 + 紧凑操作。 */

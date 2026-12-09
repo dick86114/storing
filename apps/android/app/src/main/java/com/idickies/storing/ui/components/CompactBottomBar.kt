@@ -3,7 +3,6 @@ package com.idickies.storing.ui.components
 import com.idickies.storing.ui.theme.QiankunjieRadius
 import com.idickies.storing.ui.theme.QiankunjieTheme
 
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -13,7 +12,9 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,15 +35,20 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -51,9 +57,11 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 
-/* V1 悬浮胶囊底栏：左右留白、54dp 高、22dp 圆角，FAB 与胶囊并列。 */
+/* V1 悬浮胶囊底栏：左右留白、54dp 高、22dp 圆角，FAB 与胶囊并列。
+ * 下滑时通过 collapseFraction 连续收小：54→40dp、外边距 14→30dp、文字渐隐。 */
 
 data class CompactBottomBarMetrics(
   val actionHeight: Dp,
@@ -61,6 +69,11 @@ data class CompactBottomBarMetrics(
   val itemVerticalSpacing: Dp,
   val cornerRadius: Dp,
   val contentVerticalOffset: Dp,
+  val bottomPadding: Dp = 6.dp,
+  val collapsedActionHeight: Dp = 40.dp,
+  val collapsedCornerRadius: Dp = 20.dp,
+  val expandedHorizontalPadding: Dp = 14.dp,
+  val collapsedHorizontalPadding: Dp = 30.dp,
 ) {
   val totalHeight: Dp get() = actionHeight + (verticalInset * 2)
 }
@@ -72,6 +85,9 @@ val compactBottomBarMetrics = CompactBottomBarMetrics(
   cornerRadius = QiankunjieRadius.Sheet,
   contentVerticalOffset = 0.dp,
 )
+
+/** 由 [QiankunjieCompactBottomBar] 提供，供内部条目共享同一条收小动画曲线。 */
+val LocalBottomBarCollapseFraction = compositionLocalOf { 0f }
 
 data class CompactBottomBarItemMetrics(
   val itemVerticalSpacing: Dp,
@@ -104,38 +120,61 @@ fun compactBottomBarItemMetrics(isDark: Boolean): CompactBottomBarItemMetrics = 
 @Composable
 fun QiankunjieCompactBottomBar(
   modifier: Modifier = Modifier,
+  collapsed: Boolean = false,
   trailing: (@Composable () -> Unit)? = null,
   content: @Composable RowScope.() -> Unit,
 ) {
   val palette = QiankunjieTheme.palette
-  Row(
-    modifier = modifier
-      .fillMaxWidth()
-      .windowInsetsPadding(WindowInsets.navigationBars)
-      .padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
-    horizontalArrangement = Arrangement.spacedBy(8.dp),
-    verticalAlignment = Alignment.CenterVertically,
-  ) {
-    Box(
-      modifier = Modifier
-        .weight(1f)
-        .height(compactBottomBarMetrics.actionHeight)
-        .liquidGlass(
-          shape = RoundedCornerShape(compactBottomBarMetrics.cornerRadius),
-          role = LiquidGlassRole.Chrome,
-        ),
+  val collapseFraction by animateFloatAsState(
+    targetValue = if (collapsed) 1f else 0f,
+    animationSpec = spring(dampingRatio = 0.82f, stiffness = 420f),
+    label = "bottomBarCollapse",
+  )
+  val barHeight = lerp(compactBottomBarMetrics.actionHeight, compactBottomBarMetrics.collapsedActionHeight, collapseFraction)
+  val horizontalPadding = lerp(
+    compactBottomBarMetrics.expandedHorizontalPadding,
+    compactBottomBarMetrics.collapsedHorizontalPadding,
+    collapseFraction,
+  )
+  val cornerRadius = lerp(compactBottomBarMetrics.cornerRadius, compactBottomBarMetrics.collapsedCornerRadius, collapseFraction)
+  val fabScale = androidx.compose.ui.util.lerp(1f, 40f / 48f, collapseFraction)
+
+  CompositionLocalProvider(LocalBottomBarCollapseFraction provides collapseFraction) {
+    Row(
+      modifier = modifier
+        .fillMaxWidth()
+        .windowInsetsPadding(WindowInsets.navigationBars)
+        .padding(start = horizontalPadding, end = horizontalPadding, bottom = compactBottomBarMetrics.bottomPadding),
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+      verticalAlignment = Alignment.CenterVertically,
     ) {
-      Row(
+      Box(
         modifier = Modifier
-          .fillMaxSize()
-          .padding(horizontal = 4.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
-        verticalAlignment = Alignment.CenterVertically,
+          .weight(1f)
+          .height(barHeight)
+          // 显式消费胶囊区域内的触摸，避免事件穿透到底层原生 WebView。
+          .pointerInput(Unit) { detectTapGestures { } }
+          .liquidGlass(
+            shape = RoundedCornerShape(cornerRadius),
+            role = LiquidGlassRole.Chrome,
+          ),
       ) {
-        content()
+        Row(
+          modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 4.dp, vertical = 4.dp),
+          horizontalArrangement = Arrangement.SpaceEvenly,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          content()
+        }
+      }
+      trailing?.let {
+        Box(modifier = Modifier.graphicsLayer { scaleX = fabScale; scaleY = fabScale }) {
+          it()
+        }
       }
     }
-    trailing?.invoke()
   }
 }
 
@@ -147,10 +186,12 @@ fun CompactBottomBarItem(
   refreshing: Boolean = false,
   enabled: Boolean = true,
   badgeCount: Int? = null,
+  hapticFeedback: Boolean = false,
   modifier: Modifier = Modifier,
   onClick: () -> Unit,
 ) {
   val palette = QiankunjieTheme.palette
+  val collapseFraction = LocalBottomBarCollapseFraction.current
   val contentColor = when {
     !enabled -> palette.inkMuted.copy(alpha = 0.38f)
     selected -> palette.accentText
@@ -158,7 +199,7 @@ fun CompactBottomBarItem(
   }
   val iconScale by animateFloatAsState(
     targetValue = if (selected) 1.08f else 1f,
-    animationSpec = spring(dampingRatio = 0.58f, stiffness = 650f),
+    animationSpec = spring(dampingRatio = 0.80f, stiffness = 950f),
     label = "bottomNavIconScale",
   )
   val labelAlpha by animateFloatAsState(
@@ -166,6 +207,14 @@ fun CompactBottomBarItem(
     animationSpec = spring(stiffness = 500f),
     label = "bottomNavLabelAlpha",
   )
+  val interactionSource = remember { MutableInteractionSource() }
+  val pressed by interactionSource.collectIsPressedAsState()
+  val pressScale by animateFloatAsState(
+    targetValue = if (pressed) 0.95f else 1f,
+    animationSpec = spring(dampingRatio = 0.7f, stiffness = 800f),
+    label = "bottomNavPressScale",
+  )
+  val haptic = LocalHapticFeedback.current
   val itemMetrics = compactBottomBarItemMetrics(palette.isDark)
   val refreshRotation: Float = if (selected && refreshing) {
     val refreshTransition = rememberInfiniteTransition(label = "bottomNavRefresh")
@@ -178,9 +227,12 @@ fun CompactBottomBarItem(
   } else {
     0f
   }
+  val effectiveLabelAlpha = (labelAlpha * (1f - collapseFraction * 1.9f)).coerceIn(0f, 1f)
+  val iconCollapseScale = androidx.compose.ui.util.lerp(1f, 0.96f, collapseFraction)
   Column(
     modifier = modifier
-      .height(44.dp)
+      .height(lerp(44.dp, 32.dp, collapseFraction))
+      .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
       .background(
         color = if (selected) palette.accentSoftPill else Color.Transparent,
         shape = RoundedCornerShape(17.dp),
@@ -193,11 +245,14 @@ fun CompactBottomBarItem(
         }
       }
       .clickable(
-        interactionSource = remember { MutableInteractionSource() },
+        interactionSource = interactionSource,
         indication = null,
         enabled = enabled,
         role = Role.Tab,
-        onClick = onClick,
+        onClick = {
+          if (hapticFeedback) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+          onClick()
+        },
       )
       .padding(horizontal = 2.dp, vertical = 4.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
@@ -209,7 +264,11 @@ fun CompactBottomBarItem(
         contentDescription = label,
         modifier = Modifier
           .size(18.dp)
-          .graphicsLayer(scaleX = iconScale, scaleY = iconScale, rotationZ = refreshRotation),
+          .graphicsLayer(
+            scaleX = iconScale * iconCollapseScale,
+            scaleY = iconScale * iconCollapseScale,
+            rotationZ = refreshRotation,
+          ),
         tint = contentColor,
       )
       if (badgeCount != null && badgeCount > 0) {
@@ -233,13 +292,20 @@ fun CompactBottomBarItem(
         }
       }
     }
-    Text(
-      if (selected && refreshing) "刷新中" else label,
-      fontSize = 10.sp,
-      fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Medium,
-      color = contentColor,
-      modifier = Modifier.alpha(labelAlpha),
-      maxLines = 1,
-    )
+    Box(
+      modifier = Modifier
+        .height(lerp(13.dp, 0.dp, collapseFraction))
+        .clipToBounds(),
+      contentAlignment = Alignment.TopCenter,
+    ) {
+      Text(
+        if (selected && refreshing) "刷新中" else label,
+        fontSize = 10.sp,
+        fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Medium,
+        color = contentColor,
+        modifier = Modifier.alpha(effectiveLabelAlpha),
+        maxLines = 1,
+      )
+    }
   }
 }

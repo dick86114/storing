@@ -192,6 +192,20 @@ class OfflineDownloadManager @Inject constructor(
     record
   }
 
+  /** 收藏状态变化后轻量回写离线缓存元数据，避免离线打开时星标回弹。 */
+  suspend fun updateFavorite(articleId: Int, isFavorited: Boolean) = withContext(Dispatchers.IO) {
+    val userId = prepareUser()
+    val record = dao.get(userId, articleId) ?: return@withContext
+    val detail = record.detailJson
+      ?.let { runCatching { json.decodeFromString(ArticleDetail.serializer(), it) }.getOrNull() }
+      ?: return@withContext
+    dao.upsert(
+      record.copy(
+        detailJson = json.encodeToString(ArticleDetail.serializer(), detail.copy(isFavorited = isFavorited)),
+      ),
+    )
+  }
+
   /** 深度报告较小，随正文缓存保存一份，离线阅读时仍可直接查看。 */
   suspend fun saveDeepAnalysis(articleId: Int, report: DeepAnalysisReport) = withContext(Dispatchers.IO) {
     val userId = prepareUser()

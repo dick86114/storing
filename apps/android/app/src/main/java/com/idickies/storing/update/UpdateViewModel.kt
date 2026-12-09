@@ -40,7 +40,15 @@ class UpdateViewModel @Inject constructor(
   )
   val gitHubTokenState = mutableGitHubTokenState.asStateFlow()
 
-  fun checkOnLaunch() = check(manual = false)
+  private var launchCheckConsumed = false
+
+  /** 每次冷启动进程仅自动检测一次；手动检测不受影响。 */
+  fun checkOnLaunch() {
+    val decision = UpdateCheckPolicy.resolveLaunchCheck(hasCheckedOnLaunch = launchCheckConsumed, force = false)
+    if (!decision.shouldRequest) return
+    if (decision.markConsumed) launchCheckConsumed = true
+    check(manual = false)
+  }
 
   fun checkNow() = check(manual = true)
 
