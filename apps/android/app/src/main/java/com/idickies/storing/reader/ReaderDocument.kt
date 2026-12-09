@@ -34,8 +34,12 @@ object ReaderDocument {
   private fun paletteFor(colorScheme: ReaderColorScheme, themeStyle: AppThemeStyle): QiankunjiePalette =
     resolveQiankunjiePalette(themeStyle, isDark = colorScheme == ReaderColorScheme.Dark)
 
-  private fun paletteVariables(palette: QiankunjiePalette): String = """
+  /** 默认正文底部滚动余量：未显式传入时与历史 108px 保持一致。 */
+  const val defaultBottomPaddingPx = 108
+
+  private fun paletteVariables(palette: QiankunjiePalette, bottomPaddingPx: Int): String = """
   :root {
+    --qj-bottom-pad: ${bottomPaddingPx.coerceAtLeast(0)}px;
     --qj-bg: ${palette.canvasBackground.css()};
     --qj-text: ${palette.inkPrimary.css()};
     --qj-secondary: ${palette.inkSecondary.css()};
@@ -57,9 +61,10 @@ object ReaderDocument {
     colorScheme: ReaderColorScheme,
     themeStyle: AppThemeStyle,
     preferences: ReaderPreferences,
+    bottomPaddingPx: Int,
   ): String = """
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<style id="qiankunjie-mobile-reader">${appearanceCss(colorScheme, themeStyle, preferences)}</style>
+<style id="qiankunjie-mobile-reader">${appearanceCss(colorScheme, themeStyle, preferences, bottomPaddingPx)}</style>
 """.trimIndent()
 
   /** 供 WebView 首次加载与热更新共用的完整 CSS（不含 meta / style 标签）。 */
@@ -67,16 +72,17 @@ object ReaderDocument {
     colorScheme: ReaderColorScheme,
     themeStyle: AppThemeStyle,
     preferences: ReaderPreferences,
+    bottomPaddingPx: Int = defaultBottomPaddingPx,
   ): String {
     val palette = paletteFor(colorScheme, themeStyle)
-    val variables = paletteVariables(palette)
+    val variables = paletteVariables(palette, bottomPaddingPx)
     val dark = colorScheme == ReaderColorScheme.Dark
     val scheme = if (dark) "dark" else "light"
     return """
   $variables
   html, body { width:100%; max-width:100%; margin:0; overflow-x:hidden; }
   html { color-scheme:$scheme; background:var(--qj-bg) !important; -webkit-text-size-adjust:100%; text-size-adjust:100%; }
-  body { background:var(--qj-bg) !important; color:var(--qj-text) !important; padding:0 ${preferences.horizontalPaddingPx}px 108px; line-height:${preferences.lineHeight}; }
+  body { background:var(--qj-bg) !important; color:var(--qj-text) !important; padding:0 ${preferences.horizontalPaddingPx}px var(--qj-bottom-pad); line-height:${preferences.lineHeight}; }
   .qj-article-body { width:100%; }
   .qj-article-body :where(h1,h2,h3,h4,h5,h6,p,li,blockquote,figcaption,td,th,span,strong,em,small,a,code,pre) { color:var(--qj-text) !important; }
   .qj-article-body *:not(img):not(video):not(picture):not(source):not(canvas):not(svg) { background-color:transparent !important; background-image:none !important; }
@@ -289,8 +295,9 @@ $qiankunjieReaderHeader
     preferences: ReaderPreferences = ReaderPreferences.Default,
     headerHtml: String = "",
     themeStyle: AppThemeStyle = AppThemeStyle.ClassicJade,
+    bottomPaddingPx: Int = defaultBottomPaddingPx,
   ): String {
-    val mobileHead = mobileHead(colorScheme, themeStyle, preferences)
+    val mobileHead = mobileHead(colorScheme, themeStyle, preferences, bottomPaddingPx)
     val cover = coverUrlFromHeader(headerHtml)
     val articleHtml = stripLeadingDuplicateCover(capturedHtml, cover).trim()
     val header = headerHtml.trim()

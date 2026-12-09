@@ -1,36 +1,36 @@
 package com.idickies.storing.ui.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Favorite
-import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.MoveToInbox
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.PublicOff
+import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.runtime.Composable
@@ -40,7 +40,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.idickies.storing.library.ArticleBulkExportStatus
 import com.idickies.storing.library.BulkToolbarAction
 import com.idickies.storing.library.LibraryView
@@ -49,6 +53,20 @@ import com.idickies.storing.library.bulkActionConfirmation
 import com.idickies.storing.library.bulkToolbarActionTitle
 import com.idickies.storing.library.bulkToolbarActions
 import com.idickies.storing.ui.QiankunjieAlertDialog
+import com.idickies.storing.ui.theme.QiankunjieTheme
+
+/** 批量 ZIP 导出弹窗的三种形态；进行中不可关闭，完成 / 失败必须可关闭。 */
+internal enum class BulkExportDialogMode { Progress, Succeeded, Failed }
+
+internal fun bulkExportDialogMode(status: ArticleBulkExportStatus): BulkExportDialogMode = when (status) {
+  ArticleBulkExportStatus.Succeeded -> BulkExportDialogMode.Succeeded
+  ArticleBulkExportStatus.Failed -> BulkExportDialogMode.Failed
+  else -> BulkExportDialogMode.Progress
+}
+
+/** 完成与失败弹窗都允许系统返回键 / 点击外部关闭，避免用户被困死。 */
+internal fun isBulkExportDialogDismissible(mode: BulkExportDialogMode): Boolean =
+  mode != BulkExportDialogMode.Progress
 
 @Composable
 fun AndroidBulkActionBar(
@@ -70,20 +88,34 @@ fun AndroidBulkActionBar(
   onAction: (BulkToolbarAction, Set<Int>) -> Unit,
   onDismissResult: () -> Unit,
   onDownloadExport: () -> Unit,
+  onDismissExportJob: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  val palette = QiankunjieTheme.palette
   var pendingAction by remember { mutableStateOf<BulkToolbarAction?>(null) }
+  var menuAnchorWidth by remember { mutableStateOf(96.dp) }
+  val density = LocalDensity.current
 
   if (!isSelecting) {
-    TextButton(onClick = {
-      onEnter()
-    }, modifier = modifier) {
+    // 与右侧 LibraryToolChip 同款 32dp 轻边框胶囊，左缘回弹至 14dp 对齐线。
+    Row(
+      modifier = modifier
+        .height(32.dp)
+        .clip(RoundedCornerShape(7.dp))
+        .background(palette.elevatedSurface)
+        .border(1.dp, palette.hairline, RoundedCornerShape(7.dp))
+        .clickable(onClick = onEnter)
+        .padding(horizontal = 9.dp),
+      horizontalArrangement = Arrangement.spacedBy(5.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
       androidx.compose.material3.Icon(
         Icons.Outlined.TaskAlt,
         contentDescription = null,
-        modifier = Modifier.padding(end = 4.dp),
+        tint = palette.inkSecondary,
+        modifier = Modifier.height(14.dp),
       )
-      Text("批量操作")
+      Text("批量操作", fontSize = 11.sp, color = palette.inkSecondary)
     }
     return
   }
@@ -96,67 +128,33 @@ fun AndroidBulkActionBar(
     Text("已选 ${selectedIds.size}", style = MaterialTheme.typography.labelMedium)
     TextButton(onClick = onSelectAll, enabled = runningAction == null) { Text("全选") }
     TextButton(onClick = onInvert, enabled = runningAction == null) { Text("反选") }
-    androidx.compose.material3.Button(
-      onClick = { onMenuExpandedChange(true) },
-      enabled = selectedIds.isNotEmpty() && runningAction == null,
-    ) {
-      Text("批量操作")
-    }
-    DropdownMenu(
-      expanded = menuExpanded,
-      onDismissRequest = { onMenuExpandedChange(false) },
-      modifier = Modifier
-        .width(216.dp)
-        .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(20.dp)),
-      containerColor = MaterialTheme.colorScheme.surfaceVariant,
-      shape = RoundedCornerShape(20.dp),
-    ) {
-      Text(
-        "批量动作",
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        style = MaterialTheme.typography.labelLarge,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-      )
-      bulkToolbarActions(view, selectedArticles).forEach { action ->
-        DropdownMenuItem(
-          text = {
-            Text(
-              bulkToolbarActionTitle(action),
-              style = MaterialTheme.typography.bodyLarge,
-              color = MaterialTheme.colorScheme.onSurface,
-            )
-          },
-          leadingIcon = {
-            androidx.compose.material3.Icon(
-              when (action) {
-                BulkToolbarAction.Favorite -> Icons.Outlined.FavoriteBorder
-                BulkToolbarAction.Unfavorite -> Icons.Outlined.Favorite
-                BulkToolbarAction.Archive -> Icons.Outlined.Archive
-                BulkToolbarAction.Unarchive -> Icons.Outlined.MoveToInbox
-                BulkToolbarAction.Delete -> Icons.Outlined.DeleteOutline
-                BulkToolbarAction.PermanentDelete -> Icons.Outlined.DeleteForever
-                BulkToolbarAction.Publish -> Icons.Outlined.Public
-                BulkToolbarAction.Unpublish -> Icons.Outlined.PublicOff
-                BulkToolbarAction.SetCategory -> Icons.Outlined.Category
-                BulkToolbarAction.ReclassifyCategory -> Icons.Outlined.FolderOpen
-                BulkToolbarAction.GenerateAi -> Icons.Outlined.AutoAwesome
-                BulkToolbarAction.ExportZip -> Icons.Outlined.UploadFile
-              },
-              contentDescription = null,
-              tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-          },
-          onClick = {
-            onMenuExpandedChange(false)
-            pendingAction = action
-          },
-        )
+    Box(modifier = Modifier.onGloballyPositioned { coords ->
+      menuAnchorWidth = with(density) { coords.size.width.toDp() }
+    }) {
+      Button(
+        onClick = { onMenuExpandedChange(true) },
+        enabled = selectedIds.isNotEmpty() && runningAction == null,
+      ) {
+        Text("批量操作")
       }
-      HorizontalDivider(
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-        color = MaterialTheme.colorScheme.outlineVariant,
-        thickness = 0.5.dp,
-      )
+      QiankunjieOverflowMenu(
+        expanded = menuExpanded,
+        onDismissRequest = { onMenuExpandedChange(false) },
+        anchorWidth = menuAnchorWidth,
+        menuWidth = 216.dp,
+      ) {
+        QiankunjieMenuSectionLabel("批量动作")
+        bulkToolbarActions(view, selectedArticles).forEach { action ->
+          QiankunjieMenuItem(
+            text = bulkToolbarActionTitle(action),
+            icon = bulkToolbarActionIcon(action),
+            onClick = {
+              onMenuExpandedChange(false)
+              pendingAction = action
+            },
+          )
+        }
+      }
     }
     OutlinedButton(onClick = {
       onExit()
@@ -220,34 +218,47 @@ fun AndroidBulkActionBar(
   }
 
   exportJob?.let { job ->
-    if (job.status != ArticleBulkExportStatus.Succeeded && job.status != ArticleBulkExportStatus.Failed) {
-      QiankunjieAlertDialog(
+    when (bulkExportDialogMode(job.status)) {
+      BulkExportDialogMode.Progress -> QiankunjieAlertDialog(
         onDismissRequest = {},
         title = { Text("正在导出 ZIP") },
         text = { Text("已提交 ${job.requestedCount} 篇文章，请稍候。") },
         confirmButton = {},
       )
-    } else if (job.status == ArticleBulkExportStatus.Succeeded) {
-      QiankunjieAlertDialog(
-        onDismissRequest = {},
+      BulkExportDialogMode.Succeeded -> QiankunjieAlertDialog(
+        onDismissRequest = onDismissExportJob,
         title = { Text("导出完成") },
         text = { Text("成功 ${job.succeededCount} 篇，失败 ${job.failedCount} 篇。") },
-        dismissButton = {},
         confirmButton = {
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextButton(onClick = onDownloadExport, enabled = !downloadingExport) {
               Text(if (downloadingExport) "正在下载…" else "下载 ZIP")
             }
+            TextButton(onClick = onDismissExportJob) { Text("关闭") }
           }
         },
       )
-    } else {
-      QiankunjieAlertDialog(
-        onDismissRequest = {},
+      BulkExportDialogMode.Failed -> QiankunjieAlertDialog(
+        onDismissRequest = onDismissExportJob,
         title = { Text("导出失败") },
         text = { Text("请重新提交批量导出。") },
-        confirmButton = { TextButton(onClick = {}) { Text("知道了") } },
+        confirmButton = { TextButton(onClick = onDismissExportJob) { Text("知道了") } },
       )
     }
   }
+}
+
+private fun bulkToolbarActionIcon(action: BulkToolbarAction) = when (action) {
+  BulkToolbarAction.Favorite -> Icons.Outlined.StarBorder
+  BulkToolbarAction.Unfavorite -> Icons.Filled.Star
+  BulkToolbarAction.Archive -> Icons.Outlined.Archive
+  BulkToolbarAction.Unarchive -> Icons.Outlined.MoveToInbox
+  BulkToolbarAction.Delete -> Icons.Outlined.DeleteOutline
+  BulkToolbarAction.PermanentDelete -> Icons.Outlined.DeleteForever
+  BulkToolbarAction.Publish -> Icons.Outlined.Public
+  BulkToolbarAction.Unpublish -> Icons.Outlined.PublicOff
+  BulkToolbarAction.SetCategory -> Icons.Outlined.Category
+  BulkToolbarAction.ReclassifyCategory -> Icons.Outlined.FolderOpen
+  BulkToolbarAction.GenerateAi -> Icons.Outlined.AutoAwesome
+  BulkToolbarAction.ExportZip -> Icons.Outlined.UploadFile
 }

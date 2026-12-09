@@ -1315,6 +1315,9 @@ class LibraryViewModel @Inject constructor(
 
   fun clearBulkResult() = mutableState.update { it.copy(bulkResult = null) }
 
+  /** 关闭批量导出结果弹窗，避免 Succeeded / Failed 状态把用户困在对话框里。 */
+  fun dismissBulkExportJob() = mutableState.update { it.copy(bulkExportJob = null) }
+
   fun downloadBulkExport() {
     val job = mutableState.value.bulkExportJob ?: return
     if (mutableState.value.bulkExportDownloading || job.status != ArticleBulkExportStatus.Succeeded) return
