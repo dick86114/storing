@@ -779,7 +779,6 @@ private fun UiLabReaderOverflowActions(
     ) {
       if (analysisMode) {
         QiankunjieMenuItem(text = "重新生成深度解析", icon = Icons.Outlined.Sync, onClick = { expanded = false })
-        QiankunjieMenuItem(text = "删除深度解析报告", icon = Icons.Outlined.DeleteOutline, danger = true, onClick = { expanded = false })
         QiankunjieMenuDivider()
       }
       QiankunjieMenuItem(text = "分享原网页", icon = Icons.Outlined.IosShare, onClick = { expanded = false })
@@ -787,6 +786,9 @@ private fun UiLabReaderOverflowActions(
       QiankunjieMenuItem(text = "收藏", icon = Icons.Outlined.StarBorder, onClick = { expanded = false })
       QiankunjieMenuItem(text = "归档并分类", icon = Icons.Outlined.Archive, onClick = { expanded = false })
       QiankunjieMenuDivider()
+      if (analysisMode) {
+        QiankunjieMenuItem(text = "删除深度解析报告", icon = Icons.Outlined.DeleteOutline, danger = true, onClick = { expanded = false })
+      }
       QiankunjieMenuItem(text = "删除", icon = Icons.Outlined.DeleteOutline, danger = true, onClick = { expanded = false })
       QiankunjieMenuItem(text = "永久删除", icon = Icons.Outlined.DeleteForever, danger = true, onClick = { expanded = false })
     }
