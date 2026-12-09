@@ -55,9 +55,11 @@ class DeepAnalysisEntryContractTest {
     val sheet = read("src/main/java/com/idickies/storing/ui/DeepAnalysisReportContent.kt")
 
     assertTrue(sheet.contains("LazyColumn("))
-    assertTrue(sheet.contains("DeepAnalysisMetrics"))
-    assertTrue(sheet.contains("EvidenceCard"))
-    assertTrue(sheet.contains("AiWritingCard"))
+    assertTrue(sheet.contains("FactsContent"))
+    assertTrue(sheet.contains("ViewpointsContent"))
+    assertTrue(sheet.contains("ReasoningContent"))
+    assertTrue(sheet.contains("ActionsContent"))
+    assertTrue(sheet.contains("QuestionsContent"))
     assertTrue(sheet.contains("ReportMetadataFooter"))
   }
 }

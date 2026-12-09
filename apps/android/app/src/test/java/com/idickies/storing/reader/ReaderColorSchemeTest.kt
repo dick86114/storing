@@ -11,7 +11,8 @@ class ReaderColorSchemeTest {
       ReaderColorScheme.Dark,
     )
 
-    assertTrue(document.contains("padding:0 15px 108px"))
+    assertTrue(document.contains("padding:0 15px var(--qj-bottom-pad)"))
+    assertTrue(document.contains("--qj-bottom-pad: 108px"))
     assertTrue(document.contains("--qj-bg: #0B1211"))
     assertTrue(document.contains("--qj-text: #EFECE6"))
     assertTrue(document.contains("color-scheme:dark"))

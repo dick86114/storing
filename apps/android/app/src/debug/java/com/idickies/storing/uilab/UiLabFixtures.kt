@@ -67,6 +67,11 @@ internal object UiLabFixtures {
     ),
   )
 
+  /** 归档页夹具：全部已读、已归档，用于验证紧凑行不再保留 16dp 未读占位缩进。 */
+  val archive = library.mapIndexed { index, card ->
+    card.copy(isArchived = true, isUnread = false, id = 100 + index)
+  }
+
   val categories = listOf(
     ArticleCategory(id = 1, name = "待整理", description = "AI 无法明确归类的文章会进入这里。", sortOrder = 0, isSystem = true, color = "#6B7088"),
     ArticleCategory(id = 2, name = "工作", description = "产品、协作与职业成长相关内容。", includeExamples = listOf("产品复盘", "团队协作"), sortOrder = 10, color = "#2F6A4F"),
@@ -91,6 +96,7 @@ internal object UiLabFixtures {
     title = readerTitle,
     source = "少数派",
     author = "少数派",
+    originalUrl = "https://sspai.com/post/deep-analysis-reader",
     publishTime = "2026-12-06T13:51:00Z",
     aiSummary = readerSummary,
     aiTags = listOf("阅读", "产品设计"),

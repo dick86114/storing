@@ -6,6 +6,7 @@ enum class UiLabScenario(
 ) {
   Login("login", "登录"),
   Library("library", "资料库"),
+  Archive("archive", "归档"),
   Search("search", "搜索"),
   Empty("empty", "空状态"),
   Reader("reader", "阅读器"),
