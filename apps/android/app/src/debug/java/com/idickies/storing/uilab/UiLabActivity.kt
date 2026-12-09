@@ -34,6 +34,7 @@ class UiLabActivity : ComponentActivity() {
           initialScenario = UiLabScenario.fromRoute(intent?.getStringExtra(EXTRA_SCENARIO)),
           onClose = ::finish,
           captureMode = intent?.getBooleanExtra(EXTRA_CAPTURE_MODE, false) == true,
+          initialMenuExpanded = intent?.getBooleanExtra(EXTRA_EXPAND_MENU, false) == true,
         )
       }
     }
@@ -44,5 +45,6 @@ class UiLabActivity : ComponentActivity() {
     const val EXTRA_FORCE_DARK_THEME = "com.idickies.storing.uilab.FORCE_DARK_THEME"
     const val EXTRA_THEME_STYLE = "com.idickies.storing.uilab.THEME_STYLE"
     const val EXTRA_CAPTURE_MODE = "com.idickies.storing.uilab.CAPTURE_MODE"
+    const val EXTRA_EXPAND_MENU = "com.idickies.storing.uilab.EXPAND_MENU"
   }
 }

@@ -38,6 +38,7 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.FormatLineSpacing
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.TaskAlt
@@ -78,6 +79,8 @@ import com.idickies.storing.library.DeepAnalysisReportRecord
 import com.idickies.storing.reader.DeepAnalysisAiWritingBand
 import com.idickies.storing.reader.DeepAnalysisReportAnalytics
 import com.idickies.storing.reader.DeepAnalysisReportSection
+import com.idickies.storing.ui.components.QiankunjieMenuItem
+import com.idickies.storing.ui.components.QiankunjieOverflowMenu
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -289,6 +292,8 @@ private fun DeepAnalysisTopBar(
   onDelete: () -> Unit,
   onDismiss: () -> Unit,
 ) {
+  val palette = com.idickies.storing.ui.theme.QiankunjieTheme.palette
+  var overflowExpanded by remember { mutableStateOf(false) }
   Row(
     modifier = Modifier
       .fillMaxWidth()
@@ -300,7 +305,7 @@ private fun DeepAnalysisTopBar(
       "✦ 深度解析",
       fontSize = 15.sp,
       fontWeight = FontWeight.SemiBold,
-      color = com.idickies.storing.ui.theme.QiankunjieTheme.palette.inkPrimary,
+      color = palette.inkPrimary,
       modifier = Modifier.weight(1f),
     )
     if (statusText != "已有报告" && statusText != "加载中") {
@@ -310,6 +315,7 @@ private fun DeepAnalysisTopBar(
       CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
     }
     if (showActions) {
+      // 刷新保留为直接操作；删除收进统一的 ⋮ 菜单并以错误色呈现。
       IconButton(
         onClick = onGenerate,
         enabled = !offline && !loading && !deleting,
@@ -318,29 +324,44 @@ private fun DeepAnalysisTopBar(
           Icons.Outlined.Refresh,
           contentDescription = "重新生成深度报告",
           tint = if (offline || loading) {
-            MaterialTheme.colorScheme.onSurfaceVariant
+            palette.inkMuted.copy(alpha = 0.45f)
           } else {
-            MaterialTheme.colorScheme.onSurface
+            palette.inkSecondary
           },
         )
       }
-      IconButton(
-        onClick = onDelete,
-        enabled = !loading && !deleting,
-      ) {
-        Icon(
-          Icons.Outlined.DeleteOutline,
-          contentDescription = "删除深度报告",
-          tint = if (deleting) {
-            MaterialTheme.colorScheme.onSurfaceVariant
-          } else {
-            MaterialTheme.colorScheme.error
-          },
-        )
+      Box {
+        IconButton(
+          onClick = { overflowExpanded = true },
+          enabled = !loading && !deleting,
+        ) {
+          Icon(
+            Icons.Outlined.MoreVert,
+            contentDescription = "更多深度报告操作",
+            tint = if (loading || deleting) palette.inkMuted.copy(alpha = 0.45f) else palette.inkSecondary,
+          )
+        }
+        QiankunjieOverflowMenu(
+          expanded = overflowExpanded,
+          onDismissRequest = { overflowExpanded = false },
+          anchorWidth = 40.dp,
+          menuWidth = 216.dp,
+        ) {
+          QiankunjieMenuItem(
+            text = "删除深度报告",
+            icon = Icons.Outlined.DeleteOutline,
+            danger = true,
+            enabled = !deleting,
+            onClick = {
+              overflowExpanded = false
+              onDelete()
+            },
+          )
+        }
       }
     }
     IconButton(onClick = onDismiss) {
-      Icon(Icons.Outlined.Close, contentDescription = "关闭深度报告")
+      Icon(Icons.Outlined.Close, contentDescription = "关闭深度报告", tint = palette.inkSecondary)
     }
   }
 }

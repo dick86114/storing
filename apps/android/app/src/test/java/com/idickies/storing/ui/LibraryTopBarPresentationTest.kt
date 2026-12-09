@@ -71,20 +71,43 @@ class LibraryTopBarPresentationTest {
   }
 }
 
-class LibraryMoreMenuPresentationTest {
+class LibraryMoreMenuItemsTest {
   @Test
-  fun `layout chooser appears above theme chooser in the more menu`() {
+  fun `more menu keeps tasks settings update and about in order`() {
     assertEquals(
-      listOf(LibraryMoreMenuSection.Tasks, LibraryMoreMenuSection.Layout, LibraryMoreMenuSection.Theme, LibraryMoreMenuSection.System),
-      libraryMoreMenuPresentation.sections,
+      listOf(
+        LibraryMoreMenuItem.Tasks,
+        LibraryMoreMenuItem.Settings,
+        LibraryMoreMenuItem.Update,
+        LibraryMoreMenuItem.About,
+      ),
+      libraryMoreMenuItems(activeJobCount = 0).map { it.item },
     )
+  }
+
+  @Test
+  fun `layout and theme shortcuts are removed from the more menu`() {
+    val labels = LibraryMoreMenuItem.entries.map(::libraryMoreMenuSectionLabel)
+    assertFalse(labels.any { it.contains("列表布局") || it.contains("外观主题") || it.contains("系统设置") })
+    assertEquals(listOf("采集任务", "设置", "检查更新", "关于"), labels)
+  }
+
+  @Test
+  fun `active job badge only decorates the tasks entry`() {
+    val idle = libraryMoreMenuItems(activeJobCount = 0)
+    assertFalse(idle.any { it.showsActiveJobBadge })
+
+    val busy = libraryMoreMenuItems(activeJobCount = 3)
+    assertTrue(busy.single { it.item == LibraryMoreMenuItem.Tasks }.showsActiveJobBadge)
+    assertFalse(busy.filterNot { it.item == LibraryMoreMenuItem.Tasks }.any { it.showsActiveJobBadge })
   }
 }
 
 class LibraryMoreMenuTypographyTest {
   @Test
-  fun `layout and theme sections use the same menu heading treatment`() {
-    assertEquals("列表布局", libraryMoreMenuSectionLabel(LibraryMoreMenuSection.Layout))
-    assertEquals("外观主题", libraryMoreMenuSectionLabel(LibraryMoreMenuSection.Theme))
+  fun `settings update and about use their menu labels`() {
+    assertEquals("设置", libraryMoreMenuSectionLabel(LibraryMoreMenuItem.Settings))
+    assertEquals("检查更新", libraryMoreMenuSectionLabel(LibraryMoreMenuItem.Update))
+    assertEquals("关于", libraryMoreMenuSectionLabel(LibraryMoreMenuItem.About))
   }
 }

@@ -39,7 +39,13 @@ import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.IosShare
 import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.DeleteForever
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.MoreVert
+import com.idickies.storing.ui.components.QiankunjieMenuDivider
+import com.idickies.storing.ui.components.QiankunjieMenuItem
+import com.idickies.storing.ui.components.QiankunjieOverflowMenu
 import androidx.compose.material.icons.outlined.Replay
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.Search
@@ -126,10 +132,10 @@ internal fun UiLabScreen(
   initialScenario: UiLabScenario,
   onClose: () -> Unit,
   captureMode: Boolean = false,
+  initialMenuExpanded: Boolean = false,
 ) {
   var scenarioRoute by rememberSaveable { mutableStateOf(initialScenario.route) }
-  var previewMoreExpanded by rememberSaveable { mutableStateOf(false) }
-  var previewThemeMode by rememberSaveable { mutableStateOf(ThemeMode.System) }
+  var previewMoreExpanded by rememberSaveable { mutableStateOf(initialMenuExpanded) }
   var previewPresentationMode by remember { mutableStateOf(ArticleListPresentationMode.CompactList) }
   val scenario = UiLabScenario.fromRoute(scenarioRoute)
   if (scenario == UiLabScenario.Search) {
@@ -151,25 +157,25 @@ internal fun UiLabScreen(
           crumb = "收件箱 / ${UiLabFixtures.deepAnalysisArticle.displayTitle}",
           articleActive = false,
           analysisActive = true,
+          deepAnalysisStatus = "succeeded",
           onBack = { scenarioRoute = UiLabScenario.Library.route },
           onOpenOriginal = {},
           onOpenAnalysis = {},
+          actions = {
+            UiLabReaderOverflowActions(analysisMode = true, initiallyExpanded = initialMenuExpanded)
+          },
         )
       },
       bottomBar = {
         ReaderActionBar(
-          source = UiLabFixtures.deepAnalysisArticle.source,
           originalUrl = UiLabFixtures.deepAnalysisArticle.originalUrl,
           isFavorited = false,
           isArchived = false,
-          deepAnalysisStatus = "succeeded",
-          analysisActive = true,
           shareEnabled = true,
           onOpenOriginal = {},
           onFavorite = {},
           onArchive = {},
           onShare = {},
-          onDeepAnalysis = {},
         )
       },
     ) { padding ->
@@ -285,17 +291,26 @@ internal fun UiLabScreen(
   if (captureMode) {
     when (scenario) {
       UiLabScenario.Library -> Box(modifier = Modifier.fillMaxSize()) {
-        UiLabLibrary(previewPresentationMode, onPresentationModeChange = { previewPresentationMode = it })
+        UiLabLibrary(
+          previewPresentationMode,
+          onPresentationModeChange = { previewPresentationMode = it },
+          initialMenuExpanded = initialMenuExpanded,
+        )
         Box(modifier = Modifier.align(Alignment.BottomCenter)) { UiLabLibraryDock() }
       }
-      UiLabScenario.Reader -> UiLabReader()
+      UiLabScenario.Reader -> UiLabReader(initialMenuExpanded)
       UiLabScenario.Settings -> UiLabSettings()
       UiLabScenario.Collect -> UiLabCollect()
       UiLabScenario.Login -> LoginScreen(submitting = false, errorMessage = null, onLogin = {})
       UiLabScenario.Empty -> UiLabEmptyLibrary()
       UiLabScenario.Tasks -> UiLabTasks()
+      UiLabScenario.States -> UiLabStates()
       UiLabScenario.Share -> UiLabShare()
-      else -> UiLabLibrary(previewPresentationMode, onPresentationModeChange = { previewPresentationMode = it })
+      else -> UiLabLibrary(
+        previewPresentationMode,
+        onPresentationModeChange = { previewPresentationMode = it },
+        initialMenuExpanded = initialMenuExpanded,
+      )
     }
     return
   }
@@ -332,11 +347,8 @@ internal fun UiLabScreen(
               LibraryMoreMenu(
                 expanded = previewMoreExpanded,
                 onDismissRequest = { previewMoreExpanded = false },
+                anchorWidth = 48.dp,
                 activeJobCount = 2,
-                presentationMode = previewPresentationMode,
-                onPresentationModeChange = { previewPresentationMode = it },
-                themeMode = previewThemeMode,
-                onThemeModeChange = { previewThemeMode = it },
                 onOpenTasks = {},
                 onOpenSettings = {},
                 onCheckUpdate = {},
@@ -368,7 +380,7 @@ internal fun UiLabScreen(
         UiLabScenario.Library -> UiLabLibrary(previewPresentationMode, onPresentationModeChange = { previewPresentationMode = it })
         UiLabScenario.Search -> Unit
         UiLabScenario.Empty -> UiLabEmptyLibrary()
-        UiLabScenario.Reader -> UiLabReader()
+        UiLabScenario.Reader -> UiLabReader(initialMenuExpanded)
         UiLabScenario.DeepAnalysis -> Unit
         UiLabScenario.Collect -> UiLabCollect()
         UiLabScenario.Poster -> Unit
@@ -414,8 +426,10 @@ private fun UiLabLibraryDock() {
 private fun UiLabLibrary(
   presentationMode: ArticleListPresentationMode,
   onPresentationModeChange: (ArticleListPresentationMode) -> Unit,
+  initialMenuExpanded: Boolean = false,
 ) {
   val palette = com.idickies.storing.ui.theme.QiankunjieTheme.palette
+  var menuExpanded by remember { mutableStateOf(initialMenuExpanded) }
   Column(modifier = Modifier.fillMaxSize().background(palette.listBackground)) {
     // V1 资料库顶栏：原版 Logo + 视图名 + 篇数 + 布局/搜索/金色采集
     Column(modifier = Modifier.fillMaxWidth().background(palette.canvasBackground).windowInsetsPadding(WindowInsets.statusBars)) {
@@ -423,7 +437,7 @@ private fun UiLabLibrary(
       modifier = Modifier
         .fillMaxWidth()
         .height(46.dp)
-        .padding(horizontal = 14.dp),
+        .padding(start = 14.dp, end = 12.dp),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -461,8 +475,20 @@ private fun UiLabLibrary(
       ) {
         Icon(Icons.Outlined.Add, contentDescription = "快速采集", tint = palette.accentText, modifier = Modifier.size(17.dp))
       }
-      IconButton(onClick = {}, modifier = Modifier.size(30.dp)) {
-        Icon(Icons.Outlined.MoreVert, contentDescription = "更多与设置", tint = palette.inkSecondary, modifier = Modifier.size(18.dp))
+      Box {
+        IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(40.dp)) {
+          Icon(Icons.Outlined.MoreVert, contentDescription = "更多与设置", tint = palette.inkSecondary, modifier = Modifier.size(22.dp))
+        }
+        LibraryMoreMenu(
+          expanded = menuExpanded,
+          onDismissRequest = { menuExpanded = false },
+          anchorWidth = 40.dp,
+          activeJobCount = 2,
+          onOpenTasks = {},
+          onOpenSettings = {},
+          onCheckUpdate = {},
+          onOpenAbout = {},
+        )
       }
     }
     androidx.compose.material3.HorizontalDivider(color = palette.hairline, thickness = 0.8.dp)
@@ -494,7 +520,7 @@ private fun UiLabLibrary(
 }
 
 @Composable
-private fun UiLabReader() {
+private fun UiLabReader(initialMenuExpanded: Boolean = false) {
   val readerColorScheme = if (isQiankunjieDarkTheme()) com.idickies.storing.reader.ReaderColorScheme.Dark else com.idickies.storing.reader.ReaderColorScheme.Light
   val readerContext = androidx.compose.ui.platform.LocalContext.current
   val coverDataUri = remember {
@@ -508,14 +534,17 @@ private fun UiLabReader() {
         crumb = "收件箱 / ${UiLabFixtures.readerTitle}",
         articleActive = true,
         analysisActive = false,
+        deepAnalysisStatus = "succeeded",
         onBack = {},
         onOpenOriginal = {},
         onOpenAnalysis = {},
+        actions = {
+          UiLabReaderOverflowActions(analysisMode = false, initiallyExpanded = initialMenuExpanded)
+        },
       )
     },
     bottomBar = {
       ReaderActionBar(
-        source = "微信公众号",
         originalUrl = "https://mp.weixin.qq.com/s/example",
         isFavorited = false,
         isArchived = false,
@@ -574,6 +603,39 @@ private fun UiLabReader() {
       },
       modifier = Modifier.fillMaxSize(),
     )
+    }
+  }
+}
+
+@Composable
+private fun UiLabReaderOverflowActions(
+  analysisMode: Boolean,
+  initiallyExpanded: Boolean,
+) {
+  val palette = com.idickies.storing.ui.theme.QiankunjieTheme.palette
+  var expanded by remember { mutableStateOf(initiallyExpanded) }
+  Box {
+    IconButton(onClick = { expanded = true }, modifier = Modifier.size(32.dp)) {
+      Icon(Icons.Outlined.MoreVert, contentDescription = "更多阅读操作", tint = palette.inkSecondary, modifier = Modifier.size(18.dp))
+    }
+    QiankunjieOverflowMenu(
+      expanded = expanded,
+      onDismissRequest = { expanded = false },
+      anchorWidth = 32.dp,
+      menuWidth = 216.dp,
+    ) {
+      if (analysisMode) {
+        QiankunjieMenuItem(text = "重新生成深度解析", icon = Icons.Outlined.Sync, onClick = { expanded = false })
+        QiankunjieMenuItem(text = "删除深度解析报告", icon = Icons.Outlined.DeleteOutline, danger = true, onClick = { expanded = false })
+        QiankunjieMenuDivider()
+      }
+      QiankunjieMenuItem(text = "分享原网页", icon = Icons.Outlined.IosShare, onClick = { expanded = false })
+      QiankunjieMenuItem(text = "修改标题", icon = Icons.Outlined.Edit, onClick = { expanded = false })
+      QiankunjieMenuItem(text = "收藏", icon = Icons.Outlined.FavoriteBorder, onClick = { expanded = false })
+      QiankunjieMenuItem(text = "归档并分类", icon = Icons.Outlined.Archive, onClick = { expanded = false })
+      QiankunjieMenuDivider()
+      QiankunjieMenuItem(text = "删除", icon = Icons.Outlined.DeleteOutline, danger = true, onClick = { expanded = false })
+      QiankunjieMenuItem(text = "永久删除", icon = Icons.Outlined.DeleteForever, danger = true, onClick = { expanded = false })
     }
   }
 }
