@@ -5,6 +5,7 @@ type ToolExtra = {
   authInfo?: {
     token: string;
   };
+  signal?: AbortSignal;
 };
 
 type SummarizeResult = {
@@ -49,6 +50,50 @@ export type StoringMcpServerOptions = {
   scopes?: string[];
 };
 
+/** 上游请求默认超时：long-poll 最长 60s，留出网络余量。 */
+const API_TIMEOUT_MS = 65_000;
+/** 终态任务不可变，缓存可直降重复轮询延迟。 */
+const TERMINAL_CACHE_TTL_MS = 5 * 60_000;
+const TERMINAL_CACHE_LIMIT = 500;
+
+class TerminalJobCache {
+  private readonly entries = new Map<number, { value: JobStatusResult; cachedAt: number }>();
+
+  get(jobId: number) {
+    const entry = this.entries.get(jobId);
+    if (!entry) return null;
+    if (Date.now() - entry.cachedAt > TERMINAL_CACHE_TTL_MS) {
+      this.entries.delete(jobId);
+      return null;
+    }
+    // LRU：命中后移到末尾
+    this.entries.delete(jobId);
+    this.entries.set(jobId, entry);
+    return entry.value;
+  }
+
+  set(jobId: number, value: JobStatusResult) {
+    if (value.status !== 'completed' && value.status !== 'failed') return;
+    this.entries.delete(jobId);
+    this.entries.set(jobId, { value, cachedAt: Date.now() });
+    while (this.entries.size > TERMINAL_CACHE_LIMIT) {
+      const oldest = this.entries.keys().next().value;
+      if (oldest === undefined) break;
+      this.entries.delete(oldest);
+    }
+  }
+}
+
+const terminalJobCache = new TerminalJobCache();
+
+function isRetryableStatus(status: number) {
+  return status === 502 || status === 503 || status === 504;
+}
+
+function compactJson(value: unknown) {
+  return JSON.stringify(value);
+}
+
 export function createStoringMcpServer(options: StoringMcpServerOptions) {
   const server = new McpServer({
     name: 'storing-mcp-server',
@@ -66,36 +111,72 @@ export function createStoringMcpServer(options: StoringMcpServerOptions) {
 
   const canCollect = hasScope(options.scopes, 'collect:create') && hasScope(options.scopes, 'inbox:write');
 
-  const apiFetch = async <T>(path: string, apiKey: string, init?: RequestInit): Promise<T> => {
-    const res = await fetch(`${options.apiBase}${path}`, {
-      ...init,
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${apiKey}`,
-        'X-Storing-MCP-Transport': options.transport || 'stdio',
-        'X-Storing-MCP-Client': options.clientAgent || 'Storing MCP stdio client',
-        ...(init?.headers || {}),
-      },
-    });
+  const apiFetch = async <T>(path: string, apiKey: string, init?: RequestInit, extra?: ToolExtra): Promise<T> => {
+    const baseSignal = AbortSignal.timeout(API_TIMEOUT_MS);
+    const signal = extra?.signal
+      ? AbortSignal.any([baseSignal, extra.signal])
+      : baseSignal;
 
-    const text = await res.text();
-    const data = text ? JSON.parse(text) : null;
-    if (!res.ok) {
-      const message = data?.error?.message || `HTTP ${res.status}`;
-      throw new Error(message);
-    }
-    return data as T;
+    const method = (init?.method || 'GET').toUpperCase();
+    const readOnly = method === 'GET';
+    // 幂等读取在网关偶发 502/503/504 时做一次很短的内部重试
+    const attempt = async (retry: boolean): Promise<T> => {
+      const res = await fetch(`${options.apiBase}${path}`, {
+        ...init,
+        signal,
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${apiKey}`,
+          'X-Storing-MCP-Transport': options.transport || 'stdio',
+          'X-Storing-MCP-Client': options.clientAgent || 'Storing MCP stdio client',
+          ...(init?.headers || {}),
+        },
+      });
+
+      const text = await res.text();
+      let data: any = null;
+      if (text) {
+        try {
+          data = JSON.parse(text);
+        } catch {
+          // 网关错误页（HTML）等非 JSON 响应不能直接抛原始 SyntaxError
+          if (!res.ok) {
+            throw new Error(`Storing API 返回了无法解析的响应（HTTP ${res.status}）`);
+          }
+          throw new Error('Storing API 返回了无法解析的响应');
+        }
+      }
+
+      if (!res.ok) {
+        if (readOnly && retry && isRetryableStatus(res.status)) {
+          await new Promise((resolve) => setTimeout(resolve, 200));
+          return attempt(false);
+        }
+        const message = data?.error?.message || `HTTP ${res.status}`;
+        throw new Error(message);
+      }
+      return data as T;
+    };
+
+    return attempt(true);
   };
 
-  const waitForMcpJob = async (apiKey: string, jobId: number, waitTimeoutSeconds: number): Promise<SummarizeToolResult> => {
-    const job = await apiFetch<JobStatusResult>(`/mcp/jobs/${jobId}?wait_seconds=${waitTimeoutSeconds}`, apiKey);
+  const waitForMcpJob = async (apiKey: string, jobId: number, waitTimeoutSeconds: number, extra?: ToolExtra): Promise<SummarizeToolResult> => {
+    const cached = terminalJobCache.get(jobId);
+    if (cached) return toSummarizeResult(cached);
+    const job = await apiFetch<JobStatusResult>(`/mcp/jobs/${jobId}?wait_seconds=${waitTimeoutSeconds}`, apiKey, undefined, extra);
+    terminalJobCache.set(job.id, job);
+    return toSummarizeResult(job);
+  };
+
+  function toSummarizeResult(job: JobStatusResult): SummarizeToolResult {
     const message = job.status === 'completed'
       ? '文章已抓取并生成摘要。'
       : job.status === 'failed'
         ? '文章抓取或摘要失败，请查看 error.message。'
         : '任务仍在进行中，尚未失败；请稍后使用 get_collect_status 查询该 job_id。';
     return { ...job, job_id: job.id, message };
-  };
+  }
 
   server.registerTool(
     'summarize_url',
@@ -111,7 +192,6 @@ export function createStoringMcpServer(options: StoringMcpServerOptions) {
       outputSchema: {
         status: z.enum(['pending', 'running', 'completed', 'failed']),
         job_id: z.number(),
-        id: z.number().optional(),
         message: z.string(),
         stage: z.string().optional(),
         article_id: z.number().nullable().optional(),
@@ -131,14 +211,14 @@ export function createStoringMcpServer(options: StoringMcpServerOptions) {
       const result = await apiFetch<SummarizeResult>('/mcp/summarize', apiKey, {
         method: 'POST',
         body: JSON.stringify({ url, language, summary_style }),
-      });
+      }, extra);
       const waitForResult = wait_for_result ?? true;
       const waitTimeoutSeconds = wait_timeout_seconds ?? 45;
       const output = waitForResult
-        ? await waitForMcpJob(apiKey, result.job_id, waitTimeoutSeconds)
+        ? await waitForMcpJob(apiKey, result.job_id, waitTimeoutSeconds, extra)
         : result;
       return {
-        content: [{ type: 'text', text: JSON.stringify(output, null, 2) }],
+        content: [{ type: 'text', text: compactJson(output) }],
         structuredContent: output,
       };
     },
@@ -163,9 +243,9 @@ export function createStoringMcpServer(options: StoringMcpServerOptions) {
         const result = await apiFetch<CollectResult>('/mcp/collect', resolveApiKey(extra), {
           method: 'POST',
           body: JSON.stringify({ url }),
-        });
+        }, extra);
         return {
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+          content: [{ type: 'text', text: compactJson(result) }],
           structuredContent: result,
         };
       },
@@ -197,10 +277,17 @@ export function createStoringMcpServer(options: StoringMcpServerOptions) {
       },
     },
     async ({ job_id, wait_seconds }, extra) => {
-      const waitQuery = wait_seconds && wait_seconds > 0 ? `?wait_seconds=${wait_seconds}` : '';
-      const result = await apiFetch<JobStatusResult>(`/mcp/jobs/${job_id}${waitQuery}`, resolveApiKey(extra));
+      const cached = (!wait_seconds || wait_seconds <= 0) ? terminalJobCache.get(job_id) : null;
+      let result: JobStatusResult;
+      if (cached) {
+        result = cached;
+      } else {
+        const waitQuery = wait_seconds && wait_seconds > 0 ? `?wait_seconds=${wait_seconds}` : '';
+        result = await apiFetch<JobStatusResult>(`/mcp/jobs/${job_id}${waitQuery}`, resolveApiKey(extra), undefined, extra);
+        terminalJobCache.set(job_id, result);
+      }
       return {
-        content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+        content: [{ type: 'text', text: compactJson(result) }],
         structuredContent: result,
       };
     },
