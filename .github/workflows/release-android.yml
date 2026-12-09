@@ -1,36 +1,36 @@
 name: Release Android APK
-run-name: "Android ${{ inputs.release_tag }} | ${{ inputs.release_notes }}"
+run-name: "Android ${{ inputs.package_type }} v${{ inputs.version_name }}"
 
 on:
   workflow_dispatch:
     inputs:
-      release_tag:
-        description: "Android GitHub Release 标签，例如 v2.1.0"
+      package_type:
+        description: "包类型：release（正式）或 preview（预览）"
         required: true
-        type: string
-      release_title:
-        description: "Release 标题"
+        default: release
+        type: choice
+        options:
+          - release
+          - preview
+      version_name:
+        description: "Android versionName，稳定 X.Y.Z，例如 2.1.0"
         required: true
         type: string
       release_notes:
-        description: "更新说明，可输入多行"
-        required: true
+        description: "更新说明，可输入多行；release 必填，preview 留空时使用默认说明"
+        required: false
         type: string
-      android_version_name:
-        description: "Android versionName，例如 2.1.0"
-        required: true
-        type: string
-      android_version_code:
-        description: "Android 递增 versionCode，例如 204"
-        required: true
+      version_code:
+        description: "（可选）递增正整数 versionCode；留空按 major*10000 + minor*100 + patch 自动计算"
+        required: false
         type: string
       minimum_supported_version_code:
-        description: "Android 最低可继续使用 versionCode，例如 203"
-        required: true
+        description: "（可选，仅 release）最低可继续使用 versionCode；留空自动读取 android-latest 的 latest.json，读取失败回退 1"
+        required: false
         type: string
       mandatory:
-        description: "Android 是否强制更新"
-        required: true
+        description: "（可选，仅 release）是否强制更新"
+        required: false
         default: false
         type: boolean
 
@@ -42,26 +42,117 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  validate:
-    name: Validate Android release inputs
+  prepare:
+    name: Validate and derive Android release inputs
     runs-on: ubuntu-latest
+    outputs:
+      package_type: ${{ steps.derive.outputs.package_type }}
+      tag: ${{ steps.derive.outputs.tag }}
+      title: ${{ steps.derive.outputs.title }}
+      version_name: ${{ steps.derive.outputs.version_name }}
+      version_code: ${{ steps.derive.outputs.version_code }}
+      minimum_supported_version_code: ${{ steps.derive.outputs.minimum_supported_version_code }}
+      mandatory: ${{ steps.derive.outputs.mandatory }}
+      release_notes: ${{ steps.derive.outputs.release_notes }}
+      prerelease: ${{ steps.derive.outputs.prerelease }}
     steps:
-      - name: Validate versions
+      - name: Validate and derive values
+        id: derive
         env:
-          RELEASE_TAG: ${{ inputs.release_tag }}
-          VERSION_NAME: ${{ inputs.android_version_name }}
-          VERSION_CODE: ${{ inputs.android_version_code }}
-          MINIMUM_SUPPORTED_VERSION_CODE: ${{ inputs.minimum_supported_version_code }}
+          PACKAGE_TYPE: ${{ inputs.package_type }}
+          VERSION_NAME: ${{ inputs.version_name }}
+          RELEASE_NOTES: ${{ inputs.release_notes }}
+          INPUT_VERSION_CODE: ${{ inputs.version_code }}
+          INPUT_MINIMUM: ${{ inputs.minimum_supported_version_code }}
+          INPUT_MANDATORY: ${{ inputs.mandatory }}
+          RUN_NUMBER: ${{ github.run_number }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]] || { echo "Release 标签必须是 vX.Y.Z，例如 v2.1.0。" >&2; exit 1; }
-          [[ "$VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]] || { echo "Android versionName 必须是 X.Y.Z，例如 2.1.0。" >&2; exit 1; }
-          [[ "$VERSION_CODE" =~ ^[1-9][0-9]*$ ]] || { echo "Android versionCode 必须是正整数。" >&2; exit 1; }
-          [[ "$MINIMUM_SUPPORTED_VERSION_CODE" =~ ^[1-9][0-9]*$ ]] || { echo "Android 最低可继续使用 versionCode 必须是正整数。" >&2; exit 1; }
-          (( MINIMUM_SUPPORTED_VERSION_CODE <= VERSION_CODE )) || { echo "最低可继续使用 versionCode 不能大于本次 versionCode。" >&2; exit 1; }
+          set -euo pipefail
+
+          fail() { echo "$1" >&2; exit 1; }
+
+          [ "$PACKAGE_TYPE" = "release" ] || [ "$PACKAGE_TYPE" = "preview" ] \
+            || fail "package_type 必须是 release 或 preview。"
+          [[ "$VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] \
+            || fail "versionName 必须是稳定的 X.Y.Z，例如 2.1.0。"
+
+          IFS='.' read -r MAJOR MINOR PATCH <<< "$VERSION_NAME"
+          AUTO_VERSION_CODE=$((10#$MAJOR * 10000 + 10#$MINOR * 100 + 10#$PATCH))
+
+          if [ -n "$INPUT_VERSION_CODE" ]; then
+            [[ "$INPUT_VERSION_CODE" =~ ^[1-9][0-9]*$ ]] || fail "versionCode 必须是正整数。"
+            VERSION_CODE=$((10#$INPUT_VERSION_CODE))
+          else
+            VERSION_CODE=$AUTO_VERSION_CODE
+            echo "未填写 versionCode，自动计算为 ${VERSION_CODE}。" >&2
+          fi
+          (( VERSION_CODE > 0 )) || fail "versionCode 必须大于 0。"
+
+          MINIMUM=""
+          MANDATORY="false"
+          PRERELEASE="false"
+          if [ "$PACKAGE_TYPE" = "release" ]; then
+            if [ -n "$INPUT_MINIMUM" ]; then
+              [[ "$INPUT_MINIMUM" =~ ^[1-9][0-9]*$ ]] || fail "最低可继续使用 versionCode 必须是正整数。"
+              MINIMUM=$((10#$INPUT_MINIMUM))
+            else
+              MINIMUM=1
+              MANIFEST="$RUNNER_TEMP/android-latest.json"
+              if gh release download android-latest --pattern latest.json --output "$MANIFEST" --clobber >/dev/null 2>&1 \
+                && [ -s "$MANIFEST" ]; then
+                PARSED="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("versionCode",""))' "$MANIFEST" 2>/dev/null || true)"
+                if [[ "$PARSED" =~ ^[1-9][0-9]*$ ]]; then
+                  MINIMUM=$((10#$PARSED))
+                  echo "从 android-latest 读取到上一个 versionCode=${MINIMUM}。" >&2
+                else
+                  echo "无法解析 android-latest 的 versionCode，回退为 1。" >&2
+                fi
+              else
+                echo "读取 android-latest 失败，最低可继续使用 versionCode 回退为 1。" >&2
+              fi
+            fi
+            (( MINIMUM <= VERSION_CODE )) \
+              || fail "最低可继续使用 versionCode ($MINIMUM) 不能大于本次 versionCode ($VERSION_CODE)。"
+            MANDATORY="$INPUT_MANDATORY"
+            [ "$MANDATORY" = "true" ] || MANDATORY="false"
+            TAG="v${VERSION_NAME}"
+            TITLE="乾坤戒 Android v${VERSION_NAME}"
+          else
+            TAG="v${VERSION_NAME}-preview.${RUN_NUMBER}"
+            TITLE="乾坤戒 Android v${VERSION_NAME} Preview"
+            PRERELEASE="true"
+            MANDATORY="false"
+          fi
+
+          if [ -z "${RELEASE_NOTES//[[:space:]]/}" ]; then
+            [ "$PACKAGE_TYPE" = "preview" ] \
+              || fail "release 包的更新说明不能为空。"
+            NOTES="乾坤戒 Android v${VERSION_NAME} Preview 构建。"
+          else
+            NOTES="$RELEASE_NOTES"
+          fi
+
+          {
+            echo "package_type=$PACKAGE_TYPE"
+            echo "tag=$TAG"
+            echo "title=$TITLE"
+            echo "version_name=$VERSION_NAME"
+            echo "version_code=$VERSION_CODE"
+            echo "minimum_supported_version_code=$MINIMUM"
+            echo "mandatory=$MANDATORY"
+            echo "prerelease=$PRERELEASE"
+            echo "release_notes<<RELEASE_NOTES_EOF"
+            printf '%s\n' "$NOTES"
+            echo "RELEASE_NOTES_EOF"
+          } >> "$GITHUB_OUTPUT"
+
+          echo "package_type=$PACKAGE_TYPE tag=$TAG versionCode=$VERSION_CODE minimum=$MINIMUM mandatory=$MANDATORY prerelease=$PRERELEASE"
 
   build:
     name: Build signed Android APK
-    needs: validate
+    needs: prepare
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -88,8 +179,8 @@ jobs:
           QIANKUNJIE_RELEASE_STORE_PASSWORD: ${{ secrets.QIANKUNJIE_RELEASE_STORE_PASSWORD }}
           QIANKUNJIE_RELEASE_KEY_ALIAS: ${{ secrets.QIANKUNJIE_RELEASE_KEY_ALIAS }}
           QIANKUNJIE_RELEASE_KEY_PASSWORD: ${{ secrets.QIANKUNJIE_RELEASE_KEY_PASSWORD }}
-          QIANKUNJIE_VERSION_NAME: ${{ inputs.android_version_name }}
-          QIANKUNJIE_VERSION_CODE: ${{ inputs.android_version_code }}
+          QIANKUNJIE_VERSION_NAME: ${{ needs.prepare.outputs.version_name }}
+          QIANKUNJIE_VERSION_CODE: ${{ needs.prepare.outputs.version_code }}
         run: |
           test -n "$KEYSTORE_BASE64" && test -n "$QIANKUNJIE_RELEASE_STORE_PASSWORD" && test -n "$QIANKUNJIE_RELEASE_KEY_ALIAS" && test -n "$QIANKUNJIE_RELEASE_KEY_PASSWORD" || { echo "缺少 Android 签名 Secret。" >&2; exit 1; }
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/qiankunjie-release.jks"
@@ -97,13 +188,15 @@ jobs:
           pnpm android:assembleRelease
       - name: Prepare Android release assets
         env:
-          RELEASE_TAG: ${{ inputs.release_tag }}
-          VERSION_NAME: ${{ inputs.android_version_name }}
-          VERSION_CODE: ${{ inputs.android_version_code }}
-          MINIMUM_SUPPORTED_VERSION_CODE: ${{ inputs.minimum_supported_version_code }}
-          MANDATORY: ${{ inputs.mandatory }}
-          RELEASE_NOTES: ${{ inputs.release_notes }}
+          PACKAGE_TYPE: ${{ needs.prepare.outputs.package_type }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+          VERSION_NAME: ${{ needs.prepare.outputs.version_name }}
+          VERSION_CODE: ${{ needs.prepare.outputs.version_code }}
+          MINIMUM_SUPPORTED_VERSION_CODE: ${{ needs.prepare.outputs.minimum_supported_version_code }}
+          MANDATORY: ${{ needs.prepare.outputs.mandatory }}
+          RELEASE_NOTES: ${{ needs.prepare.outputs.release_notes }}
         run: |
+          set -euo pipefail
           SOURCE="apps/android/app/build/outputs/apk/release/乾坤戒-v${VERSION_NAME}-release.apk"
           ASSET_DIR="$RUNNER_TEMP/android-release-assets"
           APK="$ASSET_DIR/Qiankunjie-v${VERSION_NAME}-universal-release.apk"
@@ -112,9 +205,11 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$SOURCE"
           cp "$SOURCE" "$APK"
           APK_SHA256="$(sha256sum "$APK" | awk '{print $1}')"
-          APK_URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}/$(basename "$APK")"
-          export VERSION_NAME VERSION_CODE MINIMUM_SUPPORTED_VERSION_CODE MANDATORY RELEASE_NOTES APK_SHA256 APK_URL
-          python3 - <<'PY' > "$ASSET_DIR/latest.json"
+          sha256sum "$APK" > "$APK.sha256"
+          if [ "$PACKAGE_TYPE" = "release" ]; then
+            APK_URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}/$(basename "$APK")"
+            export VERSION_NAME VERSION_CODE MINIMUM_SUPPORTED_VERSION_CODE MANDATORY RELEASE_NOTES APK_SHA256 APK_URL
+            python3 - <<'PY' > "$ASSET_DIR/latest.json"
           import json, os
           from datetime import datetime, timezone
           print(json.dumps({
@@ -127,28 +222,32 @@ jobs:
             'publishedAt': datetime.now(timezone.utc).isoformat().replace('+00:00', 'Z'),
           }, ensure_ascii=False, indent=2))
           PY
-          sha256sum "$APK" > "$APK.sha256"
+          else
+            echo "Preview 构建：不生成 latest.json，也不更新稳定更新通道。" >&2
+          fi
       - uses: actions/upload-artifact@v5
         with:
-          name: android-release
+          name: android-${{ needs.prepare.outputs.package_type }}
           path: ${{ runner.temp }}/android-release-assets/
 
   publish:
     name: Publish Android APK
-    needs: build
+    needs: [prepare, build]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v5
         with:
-          name: android-release
+          name: android-${{ needs.prepare.outputs.package_type }}
           path: ${{ runner.temp }}/android-release-assets
-      - name: Create Android release and update stable manifest
+      - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ inputs.release_tag }}
-          TITLE: ${{ inputs.release_title }}
-          NOTES: ${{ inputs.release_notes }}
+          PACKAGE_TYPE: ${{ needs.prepare.outputs.package_type }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          TITLE: ${{ needs.prepare.outputs.title }}
+          NOTES: ${{ needs.prepare.outputs.release_notes }}
+          PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
           ASSET_DIR: ${{ runner.temp }}/android-release-assets
         run: |
           if gh release view "$TAG" >/dev/null 2>&1; then
@@ -156,10 +255,26 @@ jobs:
             exit 1
           fi
           printf '%s\n' "$NOTES" > "$RUNNER_TEMP/notes.md"
+
+          ASSETS=("$ASSET_DIR"/*.apk "$ASSET_DIR"/*.sha256)
+          if [ "$PACKAGE_TYPE" = "release" ]; then
+            ASSETS+=("$ASSET_DIR/latest.json")
+          fi
+
+          create_release() {
+            if [ "$PRERELEASE" = "true" ]; then
+              gh release create "$TAG" "${ASSETS[@]}" --target "$GITHUB_SHA" \
+                --title "$TITLE" --notes-file "$RUNNER_TEMP/notes.md" --prerelease
+            else
+              gh release create "$TAG" "${ASSETS[@]}" --target "$GITHUB_SHA" \
+                --title "$TITLE" --notes-file "$RUNNER_TEMP/notes.md"
+            fi
+          }
+
           # GitHub API 偶发 403（token 瞬时权限抖动），自动重试三次。
           create_ok=0
           for attempt in 1 2 3; do
-            if gh release create "$TAG" "$ASSET_DIR"/*.apk "$ASSET_DIR"/*.sha256 "$ASSET_DIR/latest.json" --target "$GITHUB_SHA" --title "$TITLE" --notes-file "$RUNNER_TEMP/notes.md"; then
+            if create_release; then
               create_ok=1
               break
             fi
@@ -167,5 +282,12 @@ jobs:
             sleep $((attempt * 10))
           done
           [ "$create_ok" = "1" ] || { echo "连续三次创建 Release 失败。" >&2; exit 1; }
-          if ! gh release view android-latest >/dev/null 2>&1; then gh release create android-latest --target "$GITHUB_SHA" --title "乾坤戒 Android 更新通道" --notes "由 Android 发布工作流自动维护。"; fi
-          gh release upload android-latest "$ASSET_DIR/latest.json#latest.json" --clobber
+
+          if [ "$PACKAGE_TYPE" = "release" ]; then
+            if ! gh release view android-latest >/dev/null 2>&1; then
+              gh release create android-latest --target "$GITHUB_SHA" --title "乾坤戒 Android 更新通道" --notes "由 Android 发布工作流自动维护。"
+            fi
+            gh release upload android-latest "$ASSET_DIR/latest.json#latest.json" --clobber
+          else
+            echo "Preview 发布完成：未改动 android-latest 稳定更新通道。" >&2
+          fi
