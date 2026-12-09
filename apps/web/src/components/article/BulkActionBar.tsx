@@ -102,6 +102,7 @@ export function BulkActionBar({
   const [pendingAction, setPendingAction] = useState<BulkToolbarAction | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [trackedExportJob, setTrackedExportJob] = useState<BulkExportJob | null>(exportJob ?? null);
+  const dismissedExportJobIdRef = useRef<number | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const actions = view === 'favorites' && !allSelectedArchived
     ? VIEW_ACTIONS.favorites.filter((action) => action !== 'set-category' && action !== 'reclassify')
@@ -131,18 +132,42 @@ export function BulkActionBar({
   }, [menuOpen]);
 
   useEffect(() => {
-    setTrackedExportJob(exportJob ?? null);
-    if (!exportJob || exportJob.status === 'succeeded' || exportJob.status === 'failed') return;
+    if (!exportJob) {
+      setTrackedExportJob(null);
+      return;
+    }
+    // 用户已关闭该导出任务弹窗，后续同 id 的 state 同步不得把它自动弹回
+    if (dismissedExportJobIdRef.current === exportJob.id) return;
 
+    setTrackedExportJob((current) => {
+      // 同一任务已经是终态时，不要被父级仍在进行中的旧引用覆盖
+      if (current && current.id === exportJob.id
+        && (current.status === 'succeeded' || current.status === 'failed')) {
+        return current;
+      }
+      return exportJob;
+    });
+
+    if (exportJob.status === 'succeeded' || exportJob.status === 'failed') return;
+
+    let cancelled = false;
     const timer = window.setInterval(async () => {
       try {
-        const trackedJob = exportJob;
-        setTrackedExportJob(await api.getBulkExport(trackedJob.id));
+        const fresh = await api.getBulkExport(exportJob.id);
+        if (cancelled) return;
+        setTrackedExportJob(fresh);
+        // 终态立即停止轮询，避免永久 1.2s 拉取
+        if (fresh.status === 'succeeded' || fresh.status === 'failed') {
+          window.clearInterval(timer);
+        }
       } catch (error) {
         console.error('Bulk export status refresh failed:', error);
       }
     }, 1200);
-    return () => window.clearInterval(timer);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
   }, [exportJob]);
   const normalizedResult = useMemo(() => {
     if (!result) return null;
@@ -300,7 +325,10 @@ export function BulkActionBar({
               )}
             </div>
             <div className="confirm-dialog-actions">
-              <button className="confirm-dialog-button confirm-dialog-button--secondary" onClick={() => setTrackedExportJob(null)} type="button">关闭</button>
+              <button className="confirm-dialog-button confirm-dialog-button--secondary" onClick={() => {
+                dismissedExportJobIdRef.current = trackedExportJob.id;
+                setTrackedExportJob(null);
+              }} type="button">关闭</button>
             </div>
           </section>
         </div>,

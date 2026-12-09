@@ -322,17 +322,23 @@ export function DeepAnalysisReportPage({ articleId }: { articleId: number }) {
   const evidence = useMemo(() => (report ? evidenceMix(report) : null), [report]);
   const stances = useMemo(() => (report ? stanceMix(report) : null), [report]);
 
+  const [pollTick, setPollTick] = useState(0);
   useEffect(() => {
     if (!pending) return;
     let cancelled = false;
     const timer = window.setTimeout(() => {
-      if (!cancelled) void mutate();
+      if (cancelled) return;
+      // 每轮刷新完成后推进 tick，确保 running 状态能持续轮询到终态，
+      // 而不是仅调度一次就停摆。
+      void mutate().finally(() => {
+        if (!cancelled) setPollTick((tick) => tick + 1);
+      });
     }, POLL_INTERVAL_MS);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [pending, mutate, status]);
+  }, [pending, mutate, pollTick]);
 
   useEffect(() => {
     if (!menuOpen) return;

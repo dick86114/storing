@@ -3,6 +3,7 @@
 import { useCallback } from 'react';
 import { useSWRConfig } from 'swr';
 import { api } from '@/lib/api';
+import { isCountsKey } from '@/hooks/useCounts';
 import type { ArticleListItem } from '@storing/shared';
 
 /**
@@ -45,7 +46,8 @@ export function useArticleOperations() {
   }, [globalMutate]);
 
   const refreshCounts = useCallback(function refreshCounts() {
-    globalMutate('counts');
+    // counts 的实际 key 是 counts:user:${id} / counts:public，死键 'counts' 永远命中不到
+    globalMutate(isCountsKey);
     globalMutate(
       (key) => typeof key === 'string' && key.startsWith('categories:user:'),
       undefined,

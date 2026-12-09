@@ -4,6 +4,7 @@ import { useCallback, useState } from 'react';
 import { useSWRConfig } from 'swr';
 
 import { api } from '@/lib/api';
+import { isCountsKey } from '@/hooks/useCounts';
 import type {
   ArticleBulkAction,
   ArticleBulkActionResult,
@@ -24,7 +25,7 @@ export function useBulkArticleActions() {
       undefined,
       { revalidate: true },
     );
-    await globalMutate('counts');
+    await globalMutate(isCountsKey);
     await globalMutate(
       (key) => typeof key === 'string' && key.startsWith('categories:user:'),
       undefined,

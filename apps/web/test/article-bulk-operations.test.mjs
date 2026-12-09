@@ -48,7 +48,9 @@ test('批量导出任务轮询状态并提供下载入口', () => {
   const actionBar = read('src/components/article/BulkActionBar.tsx');
 
   assert.match(actionBar, /exportJob\?: BulkExportJob \| null/);
-  assert.match(actionBar, /api\.getBulkExport\(trackedJob\.id\)/);
+  assert.match(actionBar, /api\.getBulkExport\(exportJob\.id\)/);
+  assert.match(actionBar, /window\.clearInterval/);
+  assert.match(actionBar, /dismissedExportJobIdRef/);
   assert.match(actionBar, /下载 ZIP/);
   assert.match(actionBar, /导出失败/);
 });

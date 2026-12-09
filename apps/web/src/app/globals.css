@@ -20155,3 +20155,10 @@ body.detail-panel-open .detail-panel:not(.mobile-detail-panel) .manual-capture-p
   cursor: pointer;
   font: inherit;
 }
+
+/* 超长列表：浏览器跳过视口外的布局与绘制，滚动更顺滑 */
+.article-grid > .wechat-article-card,
+.article-list-rows > .wechat-article-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 240px;
+}

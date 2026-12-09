@@ -2,23 +2,26 @@
 
 import { useState, useEffect, type ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
+import dynamic from 'next/dynamic';
 import { MobileTopNav } from '@/components/layout/MobileTopNav';
 import { MobileBottomTab } from '@/components/layout/MobileBottomTab';
 import { DesktopTopNav } from '@/components/layout/DesktopTopNav';
 import { AppSideNav } from '@/components/layout/AppSideNav';
 import { SideNavSlotProvider } from '@/components/layout/SideNavSlot';
 import { SearchModal } from '@/components/search/SearchModal';
-import { WechatDetailPanel } from '@/components/article/WechatDetailPanel';
 import { ArticleProvider, useArticleContext } from '@/components/providers/ArticleContext';
 import { useAuth } from '@/components/providers/AuthContext';
 import { useTheme } from '@/components/providers/ThemeProvider';
 import { useCounts } from '@/hooks/useCounts';
 import { useDoubleBackExit } from '@/hooks/useDoubleBackExit';
 import { ListScrollRootContext } from '@/lib/listScroll';
-import { InboxContent } from '@/components/content/InboxContent';
-import { FavoritesContent } from '@/components/content/FavoritesContent';
-import { ArchiveContent } from '@/components/content/ArchiveContent';
 import { APP_NAV_ITEMS, getAppNavKey, MOBILE_NAV_BREAKPOINT, type AppNavKey } from '@/lib/navigation';
+
+// 详情面板体积大（含海报/二维码等），仅打开文章时按需加载，砍掉首屏 JS
+const WechatDetailPanel = dynamic(
+  () => import('@/components/article/WechatDetailPanel').then((mod) => ({ default: mod.WechatDetailPanel })),
+  { ssr: false },
+);
 
 function RouteSwitchLoading({ label }: { label: string }) {
   return (
@@ -76,12 +79,13 @@ function MainContent({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('resize', checkMobile);
   }, []);
 
-  // 登录成功后刷新 counts
+  // 登录成功后刷新 counts。依赖稳定的 refreshCounts，避免每次渲染（含开文/弹窗/尺寸变化）都级联重拉 /counts
+  const refreshCounts = counts.refreshCounts;
   useEffect(() => {
     if (isAuthenticated) {
-      counts.refreshCounts();
+      refreshCounts();
     }
-  }, [isAuthenticated, counts]);
+  }, [isAuthenticated, refreshCounts]);
 
   useEffect(() => {
     setPendingNavKey(null);
@@ -208,7 +212,7 @@ function MainContent({ children }: { children: ReactNode }) {
       )}
 
       {searchOpen && <SearchModal onClose={() => setSearchOpen(false)} />}
-      {!pathname.startsWith('/deep-analysis/') && (
+      {!pathname.startsWith('/deep-analysis/') && selectedId !== null && (
         <WechatDetailPanel articleId={selectedId} onClose={closeArticle} onMutate={mutateList} isDesktop={!isMobile} />
       )}
     </>

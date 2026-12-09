@@ -7,6 +7,7 @@ import { useSWRConfig } from 'swr';
 import QRCode from 'qrcode';
 import { LeftOutlined, MoreOutlined, HeartOutlined, HeartFilled, FolderOutlined, FolderFilled, ShareAltOutlined, ReloadOutlined, RobotOutlined, CopyOutlined, ExportOutlined, GlobalOutlined, DeleteOutlined, UpOutlined, DownOutlined, ClockCircleOutlined, LoadingOutlined, ExclamationCircleOutlined, InfoCircleOutlined, CloseOutlined, BulbOutlined } from '@ant-design/icons';
 import { useArticle, useArticleMeta } from '@/hooks/useArticle';
+import { isCountsKey } from '@/hooks/useCounts';
 import { useToast } from '@/components/ui/Toast';
 import { useAuth } from '@/components/providers/AuthContext';
 import { DateText } from '@/lib/formatDate';
@@ -29,7 +30,6 @@ const DETAIL_PANEL_MIN_WIDTH = 560;
 const DETAIL_PANEL_MIN_WIDTH_PUSH = 480;
 const DETAIL_PUSH_RESERVED_WIDTH = 64 + 420 + 40;
 const DETAIL_PANEL_WIDTH_STORAGE_KEY = 'storing:detail-panel-width';
-const AI_POLL_INTERVAL_MS = 1000;
 const AI_POLL_TIMEOUT_MS = 90_000;
 
 interface WechatDetailPanelProps {
@@ -46,8 +46,10 @@ function findCachedArticleListItem(cache: unknown, articleId: number | null) {
 
   for (const key of (cache as any).keys()) {
     if (typeof key !== 'string' || !key.startsWith('articles:')) continue;
-    const data = (cache as any).get(key);
-    const article = data?.articles?.find?.((item: any) => item?.id === articleId);
+    const state = (cache as any).get(key);
+    // SWR v2 的 cache.get(key) 返回 { data, error, ... }，需先解包 data
+    const list = state?.data ?? state;
+    const article = list?.articles?.find?.((item: any) => item?.id === articleId);
     if (article) return article;
   }
 
@@ -94,19 +96,28 @@ function sleep(ms: number) {
   return new Promise<void>((resolve) => setTimeout(resolve, ms));
 }
 
-async function waitForArticleAiCompletion(articleId: number, htmlVariant: ArticleHtmlVariant) {
+async function waitForArticleAiCompletion(articleId: number) {
   const startedAt = Date.now();
-  let latest = await api.getArticle(articleId, 'html', htmlVariant);
+  const controller = new AbortController();
+  let delay = 1500;
 
-  while (
-    (latest.aiStatus === 'queued' || latest.aiStatus === 'running')
+  try {
+    // 只轮询几百字节的 /articles/:id/meta，不再每 1s 拉取整篇数 MB 正文 HTML
+    let latest = await api.getArticleMeta(articleId, controller.signal);
+
+    while (
+      (latest.aiStatus === 'queued' || latest.aiStatus === 'running')
       && Date.now() - startedAt < AI_POLL_TIMEOUT_MS
-  ) {
-    await sleep(AI_POLL_INTERVAL_MS);
-    latest = await api.getArticle(articleId, 'html', htmlVariant);
-  }
+    ) {
+      await sleep(delay);
+      delay = Math.min(5000, Math.round(delay * 1.6));
+      latest = await api.getArticleMeta(articleId, controller.signal);
+    }
 
-  return latest;
+    return latest;
+  } finally {
+    controller.abort();
+  }
 }
 
 function getAiStatusIndicator(status: string | null | undefined) {
@@ -232,13 +243,39 @@ function scopeCapturedCss(css: string) {
     });
 }
 
+/** 只剥离可执行载体（script / on* / javascript:），绝不改动任何正文结构与样式。 */
+function stripExecutableContent(root: ParentNode) {
+  root.querySelectorAll('script').forEach((node) => node.remove());
+  root.querySelectorAll('*').forEach((element) => {
+    for (const attribute of Array.from(element.attributes)) {
+      const name = attribute.name.toLowerCase();
+      if (name.startsWith('on')) {
+        element.removeAttribute(attribute.name);
+        continue;
+      }
+      if ((name === 'href' || name === 'src' || name === 'xlink:href' || name === 'formaction')
+        && /^\s*javascript:/i.test(attribute.value)) {
+        element.removeAttribute(attribute.name);
+      }
+    }
+  });
+}
+
+/** 仅当存在明显可执行内容时才重排序列化，避免无谓改动静态正文。 */
+function hasExecutableContent(html: string) {
+  return /<script\b|\son\w+\s*=|javascript:/i.test(html);
+}
+
 function getReadableArticleHtml(html: string) {
   if (typeof document === 'undefined' || !html.trim()) return html;
 
   // 微信聊天记录是服务端定制排版，样式内嵌在 <style> 中：
-  // 通用清洗会剥掉样式标签，必须原样保留。
+  // 通用清洗会剥掉样式标签，必须原样保留。仅剔除可执行脚本/事件，不动排版。
   if (html.includes('class="wechat-chat"') || html.includes("class='wechat-chat'")) {
-    return html;
+    if (!hasExecutableContent(html)) return html;
+    const parsed = new DOMParser().parseFromString(html, 'text/html');
+    stripExecutableContent(parsed);
+    return parsed.body.innerHTML || html;
   }
 
   if (html.includes('data-storing-capture="singlefile"') || html.includes("data-storing-capture='singlefile'")) {
@@ -262,11 +299,12 @@ function getReadableArticleHtml(html: string) {
     return [styles, wrapper.outerHTML].filter(Boolean).join('\n').trim() || html;
   }
 
-  const container = document.createElement('div');
-  container.innerHTML = html;
+  // 用 DOMParser 安全解析，绝不在挂载节点上直接 innerHTML 解析执行（避免 <img onerror> 等 XSS）
+  const container = new DOMParser().parseFromString(html, 'text/html').body;
   if (container.querySelector('.manual-capture-page')) {
     container.querySelectorAll('script,noscript').forEach((node) => node.remove());
     removeCapturedPageChrome(container);
+    stripExecutableContent(container);
     return container.innerHTML.trim() || html;
   }
   const contentRoot = container.querySelector<HTMLElement>('#js_content') ?? container;
@@ -301,6 +339,7 @@ function getReadableArticleHtml(html: string) {
   }
 
   preserveInlineArticleVisualStyles(contentRoot);
+  stripExecutableContent(contentRoot);
 
   return contentRoot.innerHTML.trim() || html;
 }
@@ -702,7 +741,7 @@ export function WechatDetailPanel({ articleId, onClose, onMutate, isDesktop }: W
   }, [articleId, readableContentHtml, isLoading]);
 
   function refreshCounts() {
-    globalMutate('counts');
+    globalMutate(isCountsKey);
     globalMutate((key) => typeof key === 'string' && key.startsWith('sources:'));
   }
 
@@ -2587,7 +2626,7 @@ function DetailContent({
     await runArticleAction('ai', async () => {
       await api.regenerateArticleAI(article.id);
       await mutateArticle();
-      const settled = await waitForArticleAiCompletion(article.id, htmlVariant);
+      const settled = await waitForArticleAiCompletion(article.id);
       await mutateArticle();
       onMutate();
       if (settled.aiStatus === 'failed') {
@@ -3304,8 +3343,8 @@ function DetailContent({
           marginBottom: '-1px',
         }}
       >
-        {/* 左侧：阅读原文 */}
-        {originalUrl ? (
+        {/* 左侧：阅读原文（仅允许 http/https 协议） */}
+        {canOpenOriginal ? (
           <a
             href={originalUrl}
             target="_blank"
