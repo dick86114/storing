@@ -392,7 +392,7 @@ internal fun LoginScreen(
   Box(
     modifier = Modifier
       .fillMaxSize()
-      .background(palette.canvasBackground)
+      .background(palette.listBackground)
       .windowInsetsPadding(WindowInsets.statusBars),
   ) {
     Column(
@@ -454,6 +454,16 @@ internal fun LoginScreen(
           .padding(top = 32.dp),
       ) {
         Column(modifier = Modifier.padding(20.dp)) {
+          Box(
+            modifier = Modifier
+              .fillMaxWidth()
+              .height(1.dp)
+              .background(
+                Brush.horizontalGradient(
+                  listOf(androidx.compose.ui.graphics.Color.Transparent, palette.accentGold, androidx.compose.ui.graphics.Color.Transparent),
+                ),
+              ),
+          )
           Text("登录账号", style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
           Text(
             "用户名",

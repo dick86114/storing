@@ -254,7 +254,19 @@ object SharePosterGenerator {
       typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     }
     val seal = "藏书印 · 纳须弥于芥子"
-    canvas.drawText(seal, layout.contentRight - sealPaint.measureText(seal), baseline, sealPaint)
+    val sealWidth = sealPaint.measureText(seal)
+    val sealRight = layout.contentRight.toFloat()
+    val sealLeft = sealRight - sealWidth
+    val frameTop = baseline - 8 * density
+    val frameBottom = baseline + 3 * density
+    val framePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      color = accentColor
+      style = Paint.Style.STROKE
+      strokeWidth = 0.8f * density
+    }
+    canvas.drawRect(sealLeft - 4 * density, frameTop, sealRight + 4 * density, frameBottom, framePaint)
+    canvas.drawRect(sealLeft - 6 * density, frameTop - 2 * density, sealRight + 6 * density, frameBottom + 2 * density, framePaint)
+    canvas.drawText(seal, sealLeft, baseline, sealPaint)
   }
 
   private fun drawBrandHeader(
@@ -269,20 +281,13 @@ object SharePosterGenerator {
     val left = layout.contentLeft.toFloat()
     val right = layout.contentRight.toFloat()
     val brandY = 26 * density
-    var textLeft = left
+    // 顶部眉栏只保留徽标点与公开标识；完整品牌落款与印章放到页脚，避免顶底重复。
     val sealPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
       color = accentColor
       style = Paint.Style.STROKE
       strokeWidth = 1.4f * density
     }
     canvas.drawCircle(left + 5 * density, brandY, 4.5f * density, sealPaint)
-    textLeft = left + 15 * density
-    val brandPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-      color = accentColor
-      textSize = 13 * density
-      typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-    }
-    canvas.drawText("乾坤戒 · 秘境手札", textLeft, brandY + 5 * density, brandPaint)
     val publicPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
       color = textSecondary
       textSize = 11 * density
