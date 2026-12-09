@@ -308,6 +308,7 @@ internal fun UiLabScreen(
           previewPresentationMode,
           onPresentationModeChange = { previewPresentationMode = it },
           initialMenuExpanded = initialMenuExpanded,
+          itemRepeat = 4,
         )
         Box(modifier = Modifier.align(Alignment.BottomCenter)) { UiLabLibraryDock() }
       }
@@ -316,6 +317,7 @@ internal fun UiLabScreen(
           ArticleListPresentationMode.Card,
           onPresentationModeChange = {},
           initialMenuExpanded = initialMenuExpanded,
+          itemRepeat = 4,
         )
         Box(modifier = Modifier.align(Alignment.BottomCenter)) { UiLabLibraryDock() }
       }
@@ -458,8 +460,11 @@ private fun UiLabLibrary(
   presentationMode: ArticleListPresentationMode,
   onPresentationModeChange: (ArticleListPresentationMode) -> Unit,
   initialMenuExpanded: Boolean = false,
+  // 截图验收资料库时重复夹具，让列表足够长、内容能真正滚到悬浮底栏后方。
+  itemRepeat: Int = 1,
 ) {
   val palette = com.idickies.storing.ui.theme.QiankunjieTheme.palette
+  val articles = remember(itemRepeat) { List(itemRepeat) { UiLabFixtures.library }.flatten() }
   var menuExpanded by remember { mutableStateOf(initialMenuExpanded) }
   Column(modifier = Modifier.fillMaxSize().background(palette.listBackground)) {
     // V1 资料库顶栏：原版 Logo + 视图名 + 篇数 + 布局/搜索/金色采集
@@ -530,7 +535,7 @@ private fun UiLabLibrary(
       verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
       if (presentationMode == ArticleListPresentationMode.CompactList) {
-        items(UiLabFixtures.library) { article ->
+        items(articles) { article ->
           QiankunjieCompactArticleRow(
             article = article,
             onOpen = {},
@@ -538,7 +543,7 @@ private fun UiLabLibrary(
           )
         }
       } else {
-        items(UiLabFixtures.library) { article ->
+        items(articles) { article ->
           QiankunjieArticleCard(
             article = article,
             onOpen = {},

@@ -51,6 +51,13 @@ data class LiquidGlassTokens(
   val shadowElevation: Dp,
 )
 
+/**
+ * 悬浮底栏在玻璃层内部再垫一层同色 scrim：正文/卡片允许滚到胶囊后方，
+ * 仅靠半透明玻璃仍会隐约透出字形，叠加 scrim 后标签区域获得稳定对比。
+ * 与 [LiquidGlassRole.Chrome] 的不透明度叠加后，浅色约 0.985、深色约 0.977。
+ */
+const val liquidGlassChromeScrimAlpha = 0.62f
+
 fun liquidGlassTokens(
   isDark: Boolean,
   role: LiquidGlassRole = LiquidGlassRole.Panel,
@@ -61,9 +68,11 @@ fun liquidGlassTokens(
     LiquidGlassTokens(0.96f, 0.52f, 0.55f, 0.10f, 0.dp)
   }
   LiquidGlassRole.Chrome -> if (isDark) {
-    LiquidGlassTokens(0.90f, 0.62f, 0.10f, 0.24f, 16.dp)
+    // 悬浮底栏下方允许正文/卡片滚过，深色正文对比更强，需更高不透明度压住叠字。
+    LiquidGlassTokens(0.94f, 0.62f, 0.10f, 0.24f, 16.dp)
   } else {
-    LiquidGlassTokens(0.92f, 0.68f, 0.72f, 0.14f, 16.dp)
+    // 浅色同理：0.96 仍保留克制的半透明质感，但标签不会与下方正文互相干扰。
+    LiquidGlassTokens(0.96f, 0.68f, 0.72f, 0.14f, 16.dp)
   }
   LiquidGlassRole.Control -> if (isDark) {
     LiquidGlassTokens(0.90f, 0.58f, 0.10f, 0.10f, 2.dp)

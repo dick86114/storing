@@ -103,6 +103,21 @@ data class CompactBottomBarBadgeMetrics(
   val includeFontPadding: Boolean,
 )
 
+data class CompactBottomBarLabelMetrics(
+  val fontSize: androidx.compose.ui.unit.TextUnit,
+  val lineHeight: androidx.compose.ui.unit.TextUnit,
+  val containerHeight: Dp,
+  val includeFontPadding: Boolean,
+)
+
+/** 展开态标签容器必须完整包住行高，避免 10.sp 中文的底部笔画被 clipToBounds 切掉。 */
+val compactBottomBarLabelMetrics = CompactBottomBarLabelMetrics(
+  fontSize = 10.sp,
+  lineHeight = 13.sp,
+  containerHeight = 14.dp,
+  includeFontPadding = false,
+)
+
 val compactBottomBarBadgeMetrics = CompactBottomBarBadgeMetrics(
   size = 14.dp,
   fontSize = 8.5.sp,
@@ -154,6 +169,11 @@ fun QiankunjieCompactBottomBar(
           .height(barHeight)
           // 显式消费胶囊区域内的触摸，避免事件穿透到底层原生 WebView。
           .pointerInput(Unit) { detectTapGestures { } }
+          // 同色 scrim 垫在玻璃层下方，压住从底栏后方滚过的正文，保证图标与文案对比稳定。
+          .background(
+            color = palette.chromeBar.copy(alpha = liquidGlassChromeScrimAlpha),
+            shape = RoundedCornerShape(cornerRadius),
+          )
           .liquidGlass(
             shape = RoundedCornerShape(cornerRadius),
             role = LiquidGlassRole.Chrome,
@@ -294,14 +314,18 @@ fun CompactBottomBarItem(
     }
     Box(
       modifier = Modifier
-        .height(lerp(13.dp, 0.dp, collapseFraction))
+        .height(lerp(compactBottomBarLabelMetrics.containerHeight, 0.dp, collapseFraction))
         .clipToBounds(),
       contentAlignment = Alignment.TopCenter,
     ) {
       Text(
         if (selected && refreshing) "刷新中" else label,
-        fontSize = 10.sp,
-        fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Medium,
+        style = TextStyle(
+          fontSize = compactBottomBarLabelMetrics.fontSize,
+          lineHeight = compactBottomBarLabelMetrics.lineHeight,
+          fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Medium,
+          platformStyle = PlatformTextStyle(includeFontPadding = compactBottomBarLabelMetrics.includeFontPadding),
+        ),
         color = contentColor,
         modifier = Modifier.alpha(effectiveLabelAlpha),
         maxLines = 1,
