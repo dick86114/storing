@@ -6,7 +6,7 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { ReadableStream as NodeWebReadableStream } from 'node:stream/web';
 import { and, eq } from 'drizzle-orm';
-import { db } from '../db/index.js';
+import { workerDb as db } from '../db/index.js';
 import { wechatImportJobs } from '../db/schema.js';
 import {
   WECHAT_IMPORT_MAX_FILE_COUNT,

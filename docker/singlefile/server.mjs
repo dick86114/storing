@@ -195,7 +195,8 @@ const server = http.createServer(async (req, res) => {
 
   const controller = new AbortController();
   // 客户端超时断开后立即终止对应 Chromium 进程组，避免空跑占用资源。
-  req.on('close', () => {
+  // 监听响应流（而非 req）：请求体读完时 req 会先 close，不能据此误杀采集。
+  res.on('close', () => {
     if (!res.writableEnded) controller.abort();
   });
 

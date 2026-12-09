@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
 import yauzl from 'yauzl';
-import { db } from '../db/index.js';
+import { workerDb as db } from '../db/index.js';
 import { articleMetadata, articles } from '../db/schema.js';
 import { allocateArticleIdInTransaction } from './article-id.service.js';
 import { COVER_IMAGE_PROCESSING_VERSION } from './reader.service.js';

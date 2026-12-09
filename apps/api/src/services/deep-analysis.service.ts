@@ -11,7 +11,7 @@ import {
 import { callUserAi } from './ai-provider.service.js';
 import { resolveUserAiRuntimeConfig } from './user-ai-settings.service.js';
 import { createDeepAnalysisNotification } from './user-notification.service.js';
-import { db } from '../db/index.js';
+import { workerDb as db } from '../db/index.js';
 import { articleDeepAnalyses, articles } from '../db/schema.js';
 
 export type DeepAnalysisStatus =

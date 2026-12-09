@@ -9,7 +9,7 @@ import { finished } from 'node:stream/promises';
 import { ZipArchive as Archiver } from 'archiver';
 import { and, eq, inArray, isNotNull, lt, sql } from 'drizzle-orm';
 
-import { db } from '../db/index.js';
+import { workerDb as db } from '../db/index.js';
 import { articles, articleMetadata, bulkExportJobs, categories } from '../db/schema.js';
 import { getArticleContent } from './reader.service.js';
 import {

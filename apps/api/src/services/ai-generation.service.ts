@@ -1,5 +1,5 @@
 import { and, desc, eq, getTableColumns, gte, inArray, sql } from 'drizzle-orm';
-import { db } from '../db/index.js';
+import { workerDb as db } from '../db/index.js';
 import { aiGenerationJobs, articleMetadata, articles } from '../db/schema.js';
 import { generateCombinedArticleAi } from './ai.service.js';
 import { resolveUserAiRuntimeConfig } from './user-ai-settings.service.js';
