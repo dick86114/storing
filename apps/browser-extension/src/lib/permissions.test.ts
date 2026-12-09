@@ -30,7 +30,7 @@ describe('requestServerPermission', () => {
   });
 
   it('首次授权会等待用户点击允许的回调，而不是提前中止', async () => {
-    let resolveRequest: ((granted: boolean) => void) | null = null;
+    let resolveRequest: (granted: boolean) => void = () => {};
     vi.mocked(chrome.permissions.contains).mockImplementation((_details, callback) => {
       callback(false);
     });
@@ -44,7 +44,7 @@ describe('requestServerPermission', () => {
     expect(chrome.permissions.request).toHaveBeenCalledWith({ origins: [origin] }, expect.any(Function));
 
     // 用户在弹窗中点击“允许”后才应返回 true
-    resolveRequest?.(true);
+    resolveRequest(true);
     await expect(promise).resolves.toBe(true);
   });
 
