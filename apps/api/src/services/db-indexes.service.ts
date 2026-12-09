@@ -166,17 +166,19 @@ export async function ensureDatabaseIndexes(): Promise<void> {
     }
   }
 
-  // 清理 100% 冗余索引（与唯一索引/主键重复），消除 2× 写入与 vacuum 开销。
+}
+
+/**
+ * 清理 100% 冗余索引（与唯一索引/主键重复），消除 2× 写入与 vacuum 开销。
+ * 独立迁移 key：任一 DROP 失败时不记录版本，下次启动会重试。
+ */
+export async function dropRedundantDatabaseIndexes(): Promise<void> {
   const redundantIndexes = [
     'idx_article_metadata_user_article', // 与 article_metadata_user_article_unique 重复
     'idx_mcp_request_logs_client_created', // 与 mcp_request_logs_client_created_idx 重复
     'user_ai_settings_user_id_idx', // 与 user_ai_settings 主键重复
   ];
   for (const name of redundantIndexes) {
-    try {
-      await db.execute(sql.raw(`DROP INDEX CONCURRENTLY IF EXISTS ${name}`));
-    } catch (error) {
-      console.error(`[db-indexes] 清理冗余索引 ${name} 失败:`, (error as Error).message);
-    }
+    await db.execute(sql.raw(`DROP INDEX CONCURRENTLY IF EXISTS ${name}`));
   }
 }

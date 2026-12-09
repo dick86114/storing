@@ -21,7 +21,7 @@ import { ensureArchiveCategorySchema, ensurePrivateLibraryPublicationSchema, ini
 import { ensureConfiguredAdmin, initUserManagementSchema } from './services/admin-bootstrap.service.js';
 import { initAdminAuditSchema } from './services/admin-audit.service.js';
 import { initMobileSessionSchema } from './services/mobile-session.service.js';
-import { ensureDatabaseIndexes } from './services/db-indexes.service.js';
+import { dropRedundantDatabaseIndexes, ensureDatabaseIndexes } from './services/db-indexes.service.js';
 import { ensureUserAiSettingsSchema } from './services/user-ai-settings.service.js';
 import {
   ensureAiGenerationSchema,
@@ -110,6 +110,7 @@ async function startServer() {
     { key: 'repair-collected-ownership-v1', run: repairCollectedArticleMetadataOwnership },
     { key: 'repair-mcp-saved-metadata-v1', run: repairMissingMcpSavedArticleMetadata },
     { key: 'database-indexes-v1', run: ensureDatabaseIndexes },
+    { key: 'database-redundant-index-drop-v1', run: dropRedundantDatabaseIndexes },
   ]);
   await resumePendingCollectJobs().catch((err) => console.error('恢复采集队列失败:', err));
   await resumeWeChatImportJobs().catch((err) => console.error('恢复微信导入队列失败:', err));

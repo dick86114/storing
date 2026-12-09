@@ -50,6 +50,12 @@ test('禁用账号返回 403 和 USER_DISABLED', () => {
   assert.match(middleware, /\}, 403\)/);
 });
 
+test('Web Cookie 会话访问管理员接口同样必须校验角色', () => {
+  const requireAdmin = middleware.slice(middleware.indexOf('export async function requireAdmin'));
+  // 普通 user 持有有效 Web Cookie 时也必须返回 403 ADMIN_REQUIRED。
+  assert.match(requireAdmin, /authenticateWebSession\(c\)\) \{[\s\S]*?role !== 'admin'[\s\S]*?ADMIN_REQUIRED[\s\S]*?\}, 403\)/);
+});
+
 test('登录限流返回 429 和 LOGIN_RATE_LIMITED', () => {
   assert.match(route, /code: 'LOGIN_RATE_LIMITED', message: '登录尝试过于频繁，请稍后再试'/);
   assert.match(route, /\}, 429\)/);

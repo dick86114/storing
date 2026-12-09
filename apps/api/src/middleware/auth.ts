@@ -5,7 +5,7 @@ const require = createRequire(import.meta.url);
 const jwt = require('jsonwebtoken');
 import { db } from '../db/index.js';
 import { users } from '../db/schema.js';
-import { eq, and, gt, isNull } from 'drizzle-orm';
+import { eq, and } from 'drizzle-orm';
 import { isAllowedBrowserExtensionOrigin } from '../services/browser-extension-origin.service.js';
 import { mobileSessions } from '../db/schema.js';
 import type { ClientSessionType } from '../services/mobile-session.service.js';
@@ -104,17 +104,16 @@ async function getSessionFailureReason(payload: ClientTokenPayload): Promise<Cli
   const [session] = await db
     .select({ id: mobileSessions.id, revokedAt: mobileSessions.revokedAt, expiresAt: mobileSessions.expiresAt, absoluteExpiresAt: mobileSessions.absoluteExpiresAt })
     .from(mobileSessions)
+    // 不提前过滤 revoked/expired，否则永远无法返回精确的 SESSION_REVOKED/SESSION_EXPIRED。
     .where(and(
       eq(mobileSessions.id, payload.sessionId),
       eq(mobileSessions.userId, payload.userId),
       eq(mobileSessions.clientType, payload.client),
-      isNull(mobileSessions.revokedAt),
-      gt(mobileSessions.expiresAt, new Date()),
     ))
     .limit(1);
   if (!session) return 'missing';
-  if (session.revokedAt) return 'revoked';
   const now = new Date();
+  if (session.revokedAt) return 'revoked';
   if (session.expiresAt <= now || session.absoluteExpiresAt <= now) return 'expired';
   return 'active';
 }
@@ -217,7 +216,14 @@ export async function optionalAuth(c: Context, next: Next) {
  * 必须为管理员的中间件
  */
 export async function requireAdmin(c: Context, next: Next) {
-  if (await authenticateWebSession(c)) return next();
+  if (await authenticateWebSession(c)) {
+    // Web Cookie 会话同样必须校验角色：普通注册用户绝不能凭 Cookie 越权访问 /admin/*。
+    const webUser = getCurrentUser(c);
+    if (webUser?.role !== 'admin') {
+      return c.json({ error: { code: 'ADMIN_REQUIRED', message: '需要管理员权限' } }, 403);
+    }
+    return next();
+  }
   const token = getRequestToken(c);
 
   if (!token) {
