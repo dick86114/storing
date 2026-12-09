@@ -2,17 +2,26 @@
 
 Android APK 与浏览器插件使用两套独立 GitHub Actions 工作流，互不阻塞。
 
-## 发布 Android APK：手动版本方式
+## 发布 Android APK：简化输入与 Preview 包
 
-在 `master` 选择 **Release Android APK**，手动填写：
+在 `master` 选择 **Release Android APK**。必填：
 
-- `release_tag`：例如 `v2.1.0`；
-- `android_version_name`：例如 `2.1.0`；
-- `android_version_code`：必须为递增正整数；
-- `minimum_supported_version_code`：正整数且不能大于本次 versionCode；
-- 标题、更新说明和是否强制更新。
+- `package_type`：`release`（默认）或 `preview`；
+- `version_name`：稳定 `X.Y.Z`，例如 `2.1.0`；
+- `release_notes`：更新说明；`release` 必填，`preview` 可留空并使用默认一句。
 
-工作流构建并签名 APK，创建对应 GitHub Release，并将 `latest.json` 更新到 `android-latest` Release。Android 流程不会读取或修改浏览器插件版本。
+可选高级项（留空自动）：
+
+- `version_code`：正整数；留空按 `major*10000 + minor*100 + patch` 自动计算；
+- `minimum_supported_version_code`：正整数，仅 `release` 使用；留空自动读取 `android-latest` 的 `latest.json` 上一个 versionCode，读取失败回退 1，且不得大于本次 versionCode；
+- `mandatory`：是否强制更新，默认 false，仅 `release` 使用。
+
+自动派生：
+
+- `release`：标签 `v{version_name}`，标题 `乾坤戒 Android v{version_name}`；构建签名 APK，创建正式 GitHub Release，并把 `latest.json` 更新到 `android-latest` 稳定更新通道。
+- `preview`：标签 `v{version_name}-preview.{run_number}`，标题 `乾坤戒 Android v{version_name} Preview`；构建同样签名的 APK，创建 GitHub **prerelease**，不生成或上传 `latest.json`，**不会改动 `android-latest` 稳定更新通道**。
+
+Android 流程不会读取或修改浏览器插件版本。
 
 ## 发布浏览器插件：自动递增补丁版本
 
