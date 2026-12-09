@@ -296,31 +296,31 @@ internal fun restoreLibraryRefreshAnchor(anchor: LibraryRefreshAnchor, itemCount
 internal enum class LibraryTopAction { Collect, Search, More }
 
 /**
- * 资料库「更多」菜单收敛后的四组入口。
+ * 资料库「更多」菜单的四个入口。
  *
- * 「检查更新」「关于」「系统设置」旧入口已移除：版本更新与关于诊断都在
- * 设置页内，菜单只保留单一「设置」入口。
+ * 列表布局与明暗模式快捷切换已从菜单移除（设置页已提供），菜单只保留
+ * 采集任务、设置、检查更新、关于，并以纯函数固定顺序便于单测。
  */
-internal enum class LibraryMoreMenuItem { Tasks, Layout, Theme, Settings }
+internal enum class LibraryMoreMenuItem { Tasks, Settings, Update, About }
 
 internal data class LibraryMoreMenuRow(
   val item: LibraryMoreMenuItem,
   val showsActiveJobBadge: Boolean,
 )
 
-/** 菜单条目集合的纯函数版本，便于单元测试锁定「只保留四组」的收敛结果。 */
+/** 菜单条目集合的纯函数版本，便于单元测试锁定固定的四项顺序。 */
 internal fun libraryMoreMenuItems(activeJobCount: Int): List<LibraryMoreMenuRow> = listOf(
   LibraryMoreMenuRow(item = LibraryMoreMenuItem.Tasks, showsActiveJobBadge = activeJobCount > 0),
-  LibraryMoreMenuRow(item = LibraryMoreMenuItem.Layout, showsActiveJobBadge = false),
-  LibraryMoreMenuRow(item = LibraryMoreMenuItem.Theme, showsActiveJobBadge = false),
   LibraryMoreMenuRow(item = LibraryMoreMenuItem.Settings, showsActiveJobBadge = false),
+  LibraryMoreMenuRow(item = LibraryMoreMenuItem.Update, showsActiveJobBadge = false),
+  LibraryMoreMenuRow(item = LibraryMoreMenuItem.About, showsActiveJobBadge = false),
 )
 
 internal fun libraryMoreMenuSectionLabel(item: LibraryMoreMenuItem): String = when (item) {
   LibraryMoreMenuItem.Tasks -> "采集任务"
-  LibraryMoreMenuItem.Layout -> "列表布局"
-  LibraryMoreMenuItem.Theme -> "外观主题"
   LibraryMoreMenuItem.Settings -> "设置"
+  LibraryMoreMenuItem.Update -> "检查更新"
+  LibraryMoreMenuItem.About -> "关于"
 }
 
 internal data class LibraryTopBarPresentation(
@@ -667,12 +667,10 @@ internal fun LibraryMoreMenu(
   onDismissRequest: () -> Unit,
   anchorWidth: androidx.compose.ui.unit.Dp,
   activeJobCount: Int,
-  presentationMode: ArticleListPresentationMode,
-  onPresentationModeChange: (ArticleListPresentationMode) -> Unit,
-  themeMode: ThemeMode,
-  onThemeModeChange: (ThemeMode) -> Unit,
   onOpenTasks: () -> Unit,
   onOpenSettings: () -> Unit,
+  onCheckUpdate: () -> Unit,
+  onOpenAbout: () -> Unit,
 ) {
   val palette = com.idickies.storing.ui.theme.QiankunjieTheme.palette
   QiankunjieOverflowMenu(
@@ -704,64 +702,20 @@ internal fun LibraryMoreMenu(
             null
           },
         )
-        LibraryMoreMenuItem.Layout -> {
-          QiankunjieMenuSectionLabel(libraryMoreMenuSectionLabel(LibraryMoreMenuItem.Layout))
-          Box(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
-            contentAlignment = Alignment.Center,
-          ) {
-            LibraryPresentationModeSelector(
-              selected = presentationMode,
-              onSelect = { mode ->
-                onPresentationModeChange(mode)
-                onDismissRequest()
-              },
-            )
-          }
-        }
-        LibraryMoreMenuItem.Theme -> {
-          QiankunjieMenuSectionLabel(libraryMoreMenuSectionLabel(LibraryMoreMenuItem.Theme))
-          Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.Top,
-          ) {
-            libraryTopBarPresentation.themeModes.forEach { mode ->
-              val selected = mode == themeMode
-              Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(
-                  modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(if (selected) palette.accentSoftPill else Color.Transparent),
-                  contentAlignment = Alignment.Center,
-                ) {
-                  IconButton(onClick = { onThemeModeChange(mode); onDismissRequest() }) {
-                    Icon(
-                      when (mode) {
-                        ThemeMode.System -> Icons.Outlined.BrightnessAuto
-                        ThemeMode.Dark -> Icons.Outlined.DarkMode
-                        ThemeMode.Light -> Icons.Outlined.LightMode
-                      },
-                      contentDescription = mode.label,
-                      tint = if (selected) palette.accentText else palette.inkMuted,
-                    )
-                  }
-                }
-                Text(
-                  mode.label,
-                  fontSize = 11.sp,
-                  color = if (selected) palette.accentText else palette.inkMuted,
-                  modifier = Modifier.padding(top = 2.dp),
-                )
-              }
-            }
-          }
-        }
         LibraryMoreMenuItem.Settings -> QiankunjieMenuItem(
           text = "设置",
           icon = Icons.Outlined.Settings,
           onClick = { onDismissRequest(); onOpenSettings() },
+        )
+        LibraryMoreMenuItem.Update -> QiankunjieMenuItem(
+          text = "检查更新",
+          icon = Icons.Outlined.Sync,
+          onClick = { onDismissRequest(); onCheckUpdate() },
+        )
+        LibraryMoreMenuItem.About -> QiankunjieMenuItem(
+          text = "关于",
+          icon = Icons.Outlined.Info,
+          onClick = { onDismissRequest(); onOpenAbout() },
         )
       }
     }
@@ -1267,12 +1221,10 @@ fun LibraryScreen(
                     onDismissRequest = { moreExpanded = false },
                     anchorWidth = 40.dp,
                     activeJobCount = jobsState.activeJobCount,
-                    presentationMode = presentationMode,
-                    onPresentationModeChange = libraryLayoutViewModel::setPresentationMode,
-                    themeMode = themeMode,
-                    onThemeModeChange = onThemeModeChange,
                     onOpenTasks = { showTasks = true },
                     onOpenSettings = { showSettings = true },
+                    onCheckUpdate = onManualUpdateCheck,
+                    onOpenAbout = { showAbout = true },
                   )
                 }
               } else {

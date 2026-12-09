@@ -136,7 +136,6 @@ internal fun UiLabScreen(
 ) {
   var scenarioRoute by rememberSaveable { mutableStateOf(initialScenario.route) }
   var previewMoreExpanded by rememberSaveable { mutableStateOf(initialMenuExpanded) }
-  var previewThemeMode by rememberSaveable { mutableStateOf(ThemeMode.System) }
   var previewPresentationMode by remember { mutableStateOf(ArticleListPresentationMode.CompactList) }
   val scenario = UiLabScenario.fromRoute(scenarioRoute)
   if (scenario == UiLabScenario.Search) {
@@ -305,6 +304,7 @@ internal fun UiLabScreen(
       UiLabScenario.Login -> LoginScreen(submitting = false, errorMessage = null, onLogin = {})
       UiLabScenario.Empty -> UiLabEmptyLibrary()
       UiLabScenario.Tasks -> UiLabTasks()
+      UiLabScenario.States -> UiLabStates()
       UiLabScenario.Share -> UiLabShare()
       else -> UiLabLibrary(
         previewPresentationMode,
@@ -349,12 +349,10 @@ internal fun UiLabScreen(
                 onDismissRequest = { previewMoreExpanded = false },
                 anchorWidth = 48.dp,
                 activeJobCount = 2,
-                presentationMode = previewPresentationMode,
-                onPresentationModeChange = { previewPresentationMode = it },
-                themeMode = previewThemeMode,
-                onThemeModeChange = { previewThemeMode = it },
                 onOpenTasks = {},
                 onOpenSettings = {},
+                onCheckUpdate = {},
+                onOpenAbout = {},
               )
             }
           } else {
@@ -431,9 +429,7 @@ private fun UiLabLibrary(
   initialMenuExpanded: Boolean = false,
 ) {
   val palette = com.idickies.storing.ui.theme.QiankunjieTheme.palette
-  val initialThemeMode = if (isQiankunjieDarkTheme()) ThemeMode.Dark else ThemeMode.Light
   var menuExpanded by remember { mutableStateOf(initialMenuExpanded) }
-  var previewThemeMode by remember { mutableStateOf(initialThemeMode) }
   Column(modifier = Modifier.fillMaxSize().background(palette.listBackground)) {
     // V1 资料库顶栏：原版 Logo + 视图名 + 篇数 + 布局/搜索/金色采集
     Column(modifier = Modifier.fillMaxWidth().background(palette.canvasBackground).windowInsetsPadding(WindowInsets.statusBars)) {
@@ -488,12 +484,10 @@ private fun UiLabLibrary(
           onDismissRequest = { menuExpanded = false },
           anchorWidth = 40.dp,
           activeJobCount = 2,
-          presentationMode = presentationMode,
-          onPresentationModeChange = onPresentationModeChange,
-          themeMode = previewThemeMode,
-          onThemeModeChange = { previewThemeMode = it },
           onOpenTasks = {},
           onOpenSettings = {},
+          onCheckUpdate = {},
+          onOpenAbout = {},
         )
       }
     }

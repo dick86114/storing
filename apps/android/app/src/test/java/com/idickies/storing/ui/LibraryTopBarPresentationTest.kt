@@ -73,23 +73,23 @@ class LibraryTopBarPresentationTest {
 
 class LibraryMoreMenuItemsTest {
   @Test
-  fun `more menu is trimmed to tasks layout theme and settings`() {
+  fun `more menu keeps tasks settings update and about in order`() {
     assertEquals(
       listOf(
         LibraryMoreMenuItem.Tasks,
-        LibraryMoreMenuItem.Layout,
-        LibraryMoreMenuItem.Theme,
         LibraryMoreMenuItem.Settings,
+        LibraryMoreMenuItem.Update,
+        LibraryMoreMenuItem.About,
       ),
       libraryMoreMenuItems(activeJobCount = 0).map { it.item },
     )
   }
 
   @Test
-  fun `legacy check update and about entries are gone`() {
+  fun `layout and theme shortcuts are removed from the more menu`() {
     val labels = LibraryMoreMenuItem.entries.map(::libraryMoreMenuSectionLabel)
-    assertFalse(labels.any { it.contains("检查更新") || it.contains("关于") || it.contains("系统设置") })
-    assertEquals("设置", libraryMoreMenuSectionLabel(LibraryMoreMenuItem.Settings))
+    assertFalse(labels.any { it.contains("列表布局") || it.contains("外观主题") || it.contains("系统设置") })
+    assertEquals(listOf("采集任务", "设置", "检查更新", "关于"), labels)
   }
 
   @Test
@@ -105,8 +105,9 @@ class LibraryMoreMenuItemsTest {
 
 class LibraryMoreMenuTypographyTest {
   @Test
-  fun `layout and theme sections use the same menu heading treatment`() {
-    assertEquals("列表布局", libraryMoreMenuSectionLabel(LibraryMoreMenuItem.Layout))
-    assertEquals("外观主题", libraryMoreMenuSectionLabel(LibraryMoreMenuItem.Theme))
+  fun `settings update and about use their menu labels`() {
+    assertEquals("设置", libraryMoreMenuSectionLabel(LibraryMoreMenuItem.Settings))
+    assertEquals("检查更新", libraryMoreMenuSectionLabel(LibraryMoreMenuItem.Update))
+    assertEquals("关于", libraryMoreMenuSectionLabel(LibraryMoreMenuItem.About))
   }
 }
