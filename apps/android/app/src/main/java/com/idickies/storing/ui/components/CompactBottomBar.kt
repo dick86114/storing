@@ -213,21 +213,11 @@ fun CompactBottomBarItem(
         tint = contentColor,
       )
       if (badgeCount != null && badgeCount > 0) {
-        val pulse = remember { Animatable(1f) }
-        LaunchedEffect(badgeCount) {
-          pulse.snapTo(1f)
-          repeat(2) {
-            pulse.animateTo(0.4f, animationSpec = tween(1200))
-            pulse.animateTo(1f, animationSpec = tween(1200))
-          }
-        }
         Surface(
           color = palette.accentGold,
           contentColor = palette.onAccentGold,
           shape = CircleShape,
-          modifier = Modifier
-            .offset(x = 8.dp, y = (-6).dp)
-            .alpha(pulse.value),
+          modifier = Modifier.offset(x = 9.dp, y = (-7).dp),
         ) {
           Text(
             if (badgeCount > 99) "99+" else badgeCount.toString(),

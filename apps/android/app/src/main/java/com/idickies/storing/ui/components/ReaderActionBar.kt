@@ -4,8 +4,9 @@ import com.idickies.storing.R
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Archive
-import androidx.compose.material.icons.outlined.Favorite
-import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Star
+import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.outlined.IosShare
 import androidx.compose.material.icons.outlined.MoveToInbox
 import androidx.compose.material.icons.outlined.WarningAmber
@@ -49,7 +50,7 @@ fun ReaderActionBar(
   val deepAnalysisIcon = when {
     deepAnalysisGenerating -> ImageVector.vectorResource(R.drawable.ic_sparkles_rectangle_stack)
     deepAnalysisFailed -> Icons.Outlined.WarningAmber
-    else -> ImageVector.vectorResource(R.drawable.ic_bubbles_sparkles_fill)
+    else -> Icons.Outlined.AutoAwesome
   }
   val deepAnalysisLabel = when {
     deepAnalysisGenerating -> "生成中"
@@ -75,7 +76,7 @@ fun ReaderActionBar(
     )
     CompactBottomBarItem(
       label = if (isFavorited) "已收藏" else "收藏",
-      icon = if (isFavorited) Icons.Outlined.Favorite else Icons.Outlined.FavoriteBorder,
+      icon = if (isFavorited) Icons.Outlined.Star else Icons.Outlined.StarBorder,
       selected = isFavorited,
       modifier = androidx.compose.ui.Modifier.weight(1f),
       onClick = onFavorite,

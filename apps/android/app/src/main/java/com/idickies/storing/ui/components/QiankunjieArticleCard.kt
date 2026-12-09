@@ -9,6 +9,7 @@ import com.idickies.storing.ui.theme.QiankunjieTheme
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -56,6 +58,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -63,6 +67,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import android.net.Uri
 
 data class ArticleCardLayout(
   val coverAspectRatio: Float,
@@ -85,7 +90,11 @@ internal fun articleCardSurfaceTokens(isDark: Boolean): ArticleCardSurfaceTokens
 
 /** 卡片保持高清晰可读底，只留发丝描边与极轻投影；禁止做成半透玻璃片。 */
 @Composable
-private fun Modifier.articleCardSurface(shape: Shape, tokens: ArticleCardSurfaceTokens): Modifier {
+private fun Modifier.articleCardSurface(
+  shape: Shape,
+  tokens: ArticleCardSurfaceTokens,
+  highlighted: Boolean = false,
+): Modifier {
   val palette = QiankunjieTheme.palette
   return this
     .shadow(
@@ -97,7 +106,7 @@ private fun Modifier.articleCardSurface(shape: Shape, tokens: ArticleCardSurface
     )
     .clip(shape)
     .background(palette.elevatedSurface.copy(alpha = tokens.surfaceAlpha), shape)
-    .border(1.dp, palette.hairline.copy(alpha = tokens.borderAlpha + 0.10f), shape)
+    .border(1.dp, if (highlighted) palette.accentBorder else palette.hairline, shape)
 }
 
 /** 大卡片：2.35:1 封面在上，标题 / 单行摘要 / 元信息在下。 */
@@ -167,8 +176,7 @@ fun QiankunjieArticleCard(
   val cardModifier = modifier
     .fillMaxWidth()
     .scale(pressMotion.scale)
-    .articleCardSurface(cardShape, surfaceTokens)
-    .then(if (highlighted) Modifier.border(1.dp, palette.accentBorder, cardShape) else Modifier)
+    .articleCardSurface(cardShape, surfaceTokens, highlighted = highlighted)
 
   Card(
     modifier = cardModifier
@@ -184,30 +192,44 @@ fun QiankunjieArticleCard(
     shape = cardShape,
   ) {
     Column {
-      ArticleThumbnail(
-        article = article,
-        modifier = Modifier
-          .fillMaxWidth()
-          .aspectRatio(articleCardLayout.coverAspectRatio),
-        shape = RoundedCornerShape(
-          topStart = articleCardLayout.coverCornerRadius,
-          topEnd = articleCardLayout.coverCornerRadius,
-        ),
-      )
-      Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(palette.hairline))
+      if (article.hasCoverImage) {
+        ArticleThumbnail(
+          article = article,
+          modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(articleCardLayout.coverAspectRatio),
+          shape = RoundedCornerShape(
+            topStart = articleCardLayout.coverCornerRadius,
+            topEnd = articleCardLayout.coverCornerRadius,
+          ),
+        )
+        Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(palette.hairline))
+      }
       Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
         if (selectionEnabled) {
           SelectionMark(selected = selected, onClick = { onSelectionChange(article.id) })
         }
-        Text(
-          article.displayTitle,
-          style = MaterialTheme.typography.bodyMedium,
-          fontSize = 13.5.sp,
-          fontWeight = FontWeight.SemiBold,
-          color = palette.inkPrimary,
-          maxLines = 2,
-          overflow = TextOverflow.Ellipsis,
-        )
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Top) {
+          if (article.showsUnreadDot) {
+            Box(
+              modifier = Modifier.padding(top = 5.dp).size(9.dp),
+              contentAlignment = Alignment.Center,
+            ) {
+              Box(Modifier.size(9.dp).background(palette.accentSoftPill, CircleShape))
+              Box(Modifier.size(5.5.dp).background(palette.accentGold, CircleShape))
+            }
+          }
+          Text(
+            article.displayTitle,
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyMedium,
+            fontSize = 13.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = palette.inkPrimary,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
         article.aiSummary?.takeIf { it.isNotBlank() }?.let { summary ->
           Text(
             summary,
@@ -310,7 +332,7 @@ fun QiankunjieCompactArticleRow(
       .clip(shape)
       .background(if (highlighted) palette.elevatedSurface else Color.Transparent)
       .let { base ->
-        if (highlighted) base.border(1.dp, palette.hairlineStrong, shape) else base
+        if (highlighted) base.border(1.dp, palette.accentBorder, shape) else base
       }
       .combinedClickable(
         interactionSource = pressMotion.interactionSource,
@@ -320,16 +342,19 @@ fun QiankunjieCompactArticleRow(
       ),
   ) {
     if (highlighted) {
-      Box(
-        modifier = Modifier
-          .align(Alignment.CenterStart)
-          .width(2.5.dp)
-          .height(44.dp)
-          .background(
-            androidx.compose.ui.graphics.Brush.verticalGradient(listOf(palette.accentGold, palette.accentJade)),
-            RoundedCornerShape(99.dp),
-          ),
-      )
+      Box(modifier = Modifier.matchParentSize()) {
+        Box(
+          modifier = Modifier
+            .align(Alignment.CenterStart)
+            .padding(start = 4.dp, top = 9.dp, bottom = 9.dp)
+            .width(2.5.dp)
+            .fillMaxHeight()
+            .background(
+              androidx.compose.ui.graphics.Brush.verticalGradient(listOf(palette.accentGold, palette.accentJade)),
+              RoundedCornerShape(99.dp),
+            ),
+        )
+      }
     }
     Row(
       modifier = Modifier.padding(start = 6.dp, end = 9.dp, top = 9.dp, bottom = 9.dp),
@@ -363,11 +388,13 @@ fun QiankunjieCompactArticleRow(
         }
         ArticleMetadata(article)
       }
-      ArticleThumbnail(
-        article = article,
-        modifier = Modifier.size(CompactThumbnailSize),
-        shape = RoundedCornerShape(9.dp),
-      )
+      if (article.hasCoverImage) {
+        ArticleThumbnail(
+          article = article,
+          modifier = Modifier.size(CompactThumbnailSize),
+          shape = RoundedCornerShape(9.dp),
+        )
+      }
     }
   }
 }
@@ -380,11 +407,10 @@ private fun UnreadSlot(article: ArticleCard) {
     contentAlignment = Alignment.TopCenter,
   ) {
     if (article.showsUnreadDot) {
-      Box(
-        modifier = Modifier
-          .size(5.5.dp)
-          .background(palette.accentGold, CircleShape),
-      )
+      Box(modifier = Modifier.size(9.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(9.dp).background(palette.accentSoftPill, CircleShape))
+        Box(Modifier.size(5.5.dp).background(palette.accentGold, CircleShape))
+      }
     }
   }
 }
@@ -486,15 +512,45 @@ private fun TagPill(text: String) {
   }
 }
 
+private val ArticleCard.hasCoverImage: Boolean
+  get() {
+    val value = coverImage?.trim().orEmpty()
+    return value.startsWith("http://") || value.startsWith("https://") || value.startsWith("android.resource://")
+  }
+
+@Composable
+private fun localDrawableId(url: String, context: android.content.Context): Int {
+  val uri = Uri.parse(url)
+  val segments = uri.pathSegments
+  val name = segments.lastOrNull() ?: return 0
+  val type = segments.dropLast(1).lastOrNull() ?: "drawable"
+  val authority = uri.authority
+  val direct = if (authority != null) context.resources.getIdentifier(name, type, authority) else 0
+  return direct.takeIf { it != 0 } ?: context.resources.getIdentifier(name, type, context.packageName)
+}
+
 @Composable
 private fun ArticleThumbnail(article: ArticleCard, modifier: Modifier, shape: Shape) {
   val palette = QiankunjieTheme.palette
-  val imageUrl = article.coverImage?.trim()?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
+  val context = LocalContext.current
+  val localId = article.coverImage?.trim()
+    ?.takeIf { it.startsWith("android.resource://") }
+    ?.let { localDrawableId(it, context) } ?: 0
+  val imageUrl = article.coverImage?.trim()?.takeIf {
+    it.startsWith("https://") || it.startsWith("http://") || it.startsWith("android.resource://")
+  }
   Box(
     modifier = modifier.clip(shape).background(palette.subtleFill),
     contentAlignment = Alignment.Center,
   ) {
-    if (imageUrl == null) {
+    if (localId != 0) {
+      Image(
+        painter = painterResource(localId),
+        contentDescription = "${article.displayTitle} 的封面图",
+        contentScale = ContentScale.Crop,
+        modifier = Modifier.fillMaxSize(),
+      )
+    } else if (imageUrl == null) {
       Icon(
         imageVector = Icons.Outlined.AutoStories,
         contentDescription = "文章视觉占位",

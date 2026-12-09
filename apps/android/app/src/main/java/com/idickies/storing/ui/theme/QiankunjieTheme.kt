@@ -22,7 +22,7 @@ import androidx.compose.ui.unit.sp
 
 private const val TABULAR_NUMBERS = "tnum"
 
-private val QiankunjieTypography = Typography(
+internal val QiankunjieTypography = Typography(
   headlineMedium = TextStyle(
     fontSize = 22.sp,
     lineHeight = 29.sp,
@@ -53,7 +53,7 @@ private val QiankunjieTypography = Typography(
     fontWeight = FontWeight.SemiBold,
     fontFeatureSettings = TABULAR_NUMBERS,
   ),
-  bodyLarge = TextStyle(fontSize = 15.5.sp, lineHeight = 27.sp, fontFeatureSettings = TABULAR_NUMBERS),
+  bodyLarge = TextStyle(fontSize = 15.sp, lineHeight = 21.sp, fontFeatureSettings = TABULAR_NUMBERS),
   bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 21.sp, fontFeatureSettings = TABULAR_NUMBERS),
   bodySmall = TextStyle(fontSize = 12.5.sp, lineHeight = 18.sp, fontFeatureSettings = TABULAR_NUMBERS),
   labelLarge = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = TABULAR_NUMBERS),
@@ -76,7 +76,7 @@ private val QiankunjieShapes = Shapes(
   extraLarge = RoundedCornerShape(QiankunjieRadius.Sheet),
 )
 
-private fun QiankunjiePalette.toColorScheme(isDark: Boolean) = if (isDark) {
+internal fun QiankunjiePalette.toColorScheme(isDark: Boolean) = if (isDark) {
   darkColorScheme(
     primary = accentFill,
     onPrimary = onAccentGold,
@@ -85,10 +85,10 @@ private fun QiankunjiePalette.toColorScheme(isDark: Boolean) = if (isDark) {
     secondary = accentJade,
     onSecondary = onAccentJade,
     secondaryContainer = accentSoftPill,
-    onSecondaryContainer = accentJade,
+    onSecondaryContainer = accentText,
     tertiary = accentJade,
     tertiaryContainer = accentSoftPill,
-    onTertiaryContainer = accentJade,
+    onTertiaryContainer = accentText,
     error = semanticError,
     onError = if (isDark) Color(0xFF2A0A0F) else Color.White,
     errorContainer = semanticError.copy(alpha = 0.16f),
@@ -120,10 +120,10 @@ private fun QiankunjiePalette.toColorScheme(isDark: Boolean) = if (isDark) {
     secondary = accentJade,
     onSecondary = onAccentJade,
     secondaryContainer = accentSoftPill,
-    onSecondaryContainer = accentJade,
+    onSecondaryContainer = accentText,
     tertiary = accentJade,
     tertiaryContainer = accentSoftPill,
-    onTertiaryContainer = accentJade,
+    onTertiaryContainer = accentText,
     error = semanticError,
     onError = Color.White,
     errorContainer = semanticError.copy(alpha = 0.10f),

@@ -72,7 +72,8 @@ class QiankunjiePaletteTest {
       )
       assertTrue(
         "$style dark=$dark on accent fill",
-        contrastRatio(palette.onAccentGold, palette.accentFill) >= 4.5f,
+        // V1 浅色主按钮使用暖金 + 白色粗体字，按大号/加粗按钮 3.0:1 验收。
+        contrastRatio(palette.onAccentGold, palette.accentFill) >= 3.0f,
       )
       assertTrue(
         "$style dark=$dark accent chip text",

@@ -432,10 +432,10 @@ private fun CategoryAssignmentRow(
   Surface(
     modifier = Modifier.fillMaxWidth().clickable(enabled = enabled) { onClick() },
     shape = MaterialTheme.shapes.medium,
-    color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.56f),
+    color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
     border = BorderStroke(
       1.dp,
-      if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.48f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
+      if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
     ),
   ) {
     Row(

@@ -43,8 +43,8 @@ data class QiankunjiePalette(
    */
   val accentText: Color get() = if (isDark) accentGold else accentGoldDeep
 
-  /** 主按钮底色：浅色主题使用深金阶，让反白文字仍然清晰。 */
-  val accentFill: Color get() = if (isDark) accentGold else accentGoldDeep
+  /** 交互填充统一使用主题金；细小正文需要更深对比时才使用 accentText。 */
+  val accentFill: Color get() = accentGold
 
   /** 危险 / 失败操作的前景色，浅色主题沿用更深的警示红。 */
   val errorText: Color get() = if (isDark) semanticError else Color(0xFFB91C1C)

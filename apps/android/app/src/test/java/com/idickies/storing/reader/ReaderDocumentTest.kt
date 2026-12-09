@@ -35,7 +35,7 @@ class ReaderDocumentTest {
     assertTrue(document.contains("data-ui-lab-reader=\"true\""))
     assertTrue(document.contains("min-width:680px"))
     assertTrue(document.contains("table { display:block; width:max-content; max-width:none !important; overflow-x:auto"))
-    assertTrue(document.contains("data:image/svg+xml"))
+    assertTrue(document.contains("class=\"qj-article-body\""))
     assertTrue(document.contains("qiankunjie-mobile-reader"))
   }
 }
@@ -46,7 +46,7 @@ class ReaderLightAppearanceTest {
     val document = ReaderDocument.forWebView("<html><head></head><body><p>正文</p></body></html>")
 
     assertTrue(document.contains("--qj-bg: #FFFEFC"))
-    assertTrue(document.contains(".qj-header { padding:20px 0 0;"))
+    assertTrue(document.contains(".qj-header { padding:12px 0 0;"))
     assertTrue(document.contains("details.qj-ai-card { background:linear-gradient(180deg, var(--qj-ai-start), var(--qj-ai-end))"))
     assertTrue(document.contains(".qj-ai-divider"))
   }

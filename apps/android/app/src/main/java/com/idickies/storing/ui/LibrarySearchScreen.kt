@@ -186,8 +186,8 @@ private fun LibraryCompactSearchField(
   isDark: Boolean,
 ) {
   val shape = RoundedCornerShape(15.dp)
-  val borderColor = if (isDark) MaterialTheme.colorScheme.outline.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.76f)
-  val containerColor = if (isDark) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface.copy(alpha = 0.74f)
+  val borderColor = if (isDark) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.outline
+  val containerColor = if (isDark) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface
 
   BasicTextField(
     value = value,

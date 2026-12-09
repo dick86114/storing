@@ -56,7 +56,7 @@ fun DeepAnalysisSheet(
             .width(38.dp)
             .height(4.dp)
             .background(
-              MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.32f),
+              MaterialTheme.colorScheme.outline,
               RoundedCornerShape(999.dp),
             ),
         )

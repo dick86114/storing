@@ -15,6 +15,8 @@ import com.idickies.storing.library.DeepAnalysisViewpoint
 
 internal object UiLabFixtures {
   private val parsed = DeepAnalysisSummary(hasDeepAnalysis = true, status = "succeeded", version = 1)
+  private fun localCover(name: String) =
+    "android.resource://${com.idickies.storing.BuildConfig.APPLICATION_ID}/drawable/$name"
 
   val library = listOf(
     ArticleCard(
@@ -22,7 +24,8 @@ internal object UiLabFixtures {
       title = "Orca 的 Bot，不是用来写代码的",
       source = "微信公众号",
       originalUrl = "https://mp.weixin.qq.com/s/orca-bot",
-      author = "小刘排",
+      coverImage = localCover("ui_lab_cover_orca"),
+      author = "刘小排r",
       createdAt = "2026-12-03T07:33:00+08:00",
       aiSummary = "作者指出：Bot 定位是日报、工单分诊等外围协作，重代码应回到 Worktree。",
       aiTags = listOf("AI编程工具", "Worktree"),
@@ -45,6 +48,7 @@ internal object UiLabFixtures {
       title = "NAS 家庭影音全自动刮削架构：一句话找片与入库",
       source = "少数派",
       originalUrl = "https://sspai.com/post/nas-media",
+      coverImage = localCover("ui_lab_cover_design"),
       author = "可爱的LittleCherry",
       createdAt = "2026-12-05T19:20:00+08:00",
       aiSummary = "从命名规范到自动刮削，搭建一套一句话就能找片、入库的家庭影音流水线。",
@@ -56,7 +60,7 @@ internal object UiLabFixtures {
       title = "深入理解 Swift 6 并发隔离与跨平台同步模型",
       source = "少数派",
       originalUrl = "https://sspai.com/post/swift6",
-      author = "码农手机",
+      author = "码农手札",
       createdAt = "2026-12-04T14:15:00+08:00",
       aiSummary = "从 Sendable 检查到 Actor 边界划分，理解 Swift 6 并发模型在跨平台项目里的落地方式。",
       aiTags = listOf("Swift", "并发"),

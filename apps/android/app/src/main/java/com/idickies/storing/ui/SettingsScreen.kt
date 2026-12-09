@@ -41,9 +41,11 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.BugReport
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.CleaningServices
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Contrast
 import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.ExpandLess
@@ -99,6 +101,7 @@ import com.idickies.storing.R
 import com.idickies.storing.ui.components.QiankunjieSwitch
 import com.idickies.storing.ui.theme.AppThemeStyle
 import com.idickies.storing.ui.theme.QiankunjieTheme
+import com.idickies.storing.ui.theme.QiankunjieRadius
 import com.idickies.storing.ui.theme.ThemeMode
 import com.idickies.storing.ui.theme.UiScalePreset
 import androidx.compose.foundation.Image
@@ -194,10 +197,12 @@ fun QiankunjieSettingsScreen(
     }
   }
 
+  val pagePalette = QiankunjieTheme.palette
   Scaffold(
+    containerColor = pagePalette.listBackground,
     topBar = {
-      val palette = QiankunjieTheme.palette
-      Surface(color = palette.canvasBackground) {
+      val palette = pagePalette
+      Surface(color = palette.listBackground) {
         Column(modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars)) {
           Row(
             modifier = Modifier
@@ -216,7 +221,7 @@ fun QiankunjieSettingsScreen(
               )
             }
             Text(
-              "外观与主题",
+              "设置",
               fontSize = 15.sp,
               fontWeight = FontWeight.SemiBold,
               color = palette.inkPrimary,
@@ -235,29 +240,39 @@ fun QiankunjieSettingsScreen(
       contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
       verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+      item { ReadingJournalCard(readingJournal) }
       item {
-        SettingsSectionLabel("产品风格（两套均支持深 / 浅色）")
-        Row(horizontalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.fillMaxWidth()) {
-          AppThemeStyle.entries.forEach { style ->
-            ThemeStylePreviewCard(
-              style = style,
-              selected = style == themeStyle,
-              modifier = Modifier.weight(1f),
-              onClick = { onThemeStyleChange(style) },
-            )
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          SettingsSectionLabel("产品风格（两套均支持深 / 浅色）")
+          Row(horizontalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.fillMaxWidth()) {
+            AppThemeStyle.entries.forEach { style ->
+              ThemeStylePreviewCard(
+                style = style,
+                selected = style == themeStyle,
+                modifier = Modifier.weight(1f),
+                onClick = { onThemeStyleChange(style) },
+              )
+            }
           }
         }
-        SettingsSectionLabel("明暗模式")
-        Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.fillMaxWidth()) {
-          ThemeMode.entries.forEach { option ->
-            ThemeModeMiniCard(
-              mode = option,
-              selected = option == themeMode,
-              modifier = Modifier.weight(1f),
-              onClick = { onThemeModeChange(option) },
-            )
+      }
+      item {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          SettingsSectionLabel("明暗模式")
+          Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.fillMaxWidth()) {
+            ThemeMode.entries.forEach { option ->
+              ThemeModeMiniCard(
+                mode = option,
+                selected = option == themeMode,
+                modifier = Modifier.weight(1f),
+                onClick = { onThemeModeChange(option) },
+              )
+            }
           }
         }
+      }
+      item {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         SettingsSectionLabel("排版与移动端偏好")
         Surface(
           modifier = Modifier.fillMaxWidth(),
@@ -301,6 +316,7 @@ fun QiankunjieSettingsScreen(
               onCheckedChange = onFloatingCollectEnabledChange,
             )
           }
+        }
         }
       }
       if (showStarPrompt) {
@@ -588,10 +604,12 @@ private fun SettingsDisclosureSection(
   onToggle: () -> Unit,
   content: @Composable () -> Unit,
 ) {
+  val palette = QiankunjieTheme.palette
   Surface(
     modifier = Modifier.fillMaxWidth(),
-    shape = MaterialTheme.shapes.large,
-    color = MaterialTheme.colorScheme.surface,
+    shape = RoundedCornerShape(QiankunjieRadius.Card),
+    color = palette.elevatedSurface,
+    border = androidx.compose.foundation.BorderStroke(1.dp, palette.hairline),
   ) {
     Column {
       Row(
@@ -979,8 +997,9 @@ private fun ThemeStylePreviewCard(
   val palette = QiankunjieTheme.palette
   val dark = com.idickies.storing.ui.theme.resolveQiankunjiePalette(style, isDark = true)
   val light = com.idickies.storing.ui.theme.resolveQiankunjiePalette(style, isDark = false)
+  Box(modifier = modifier) {
   Surface(
-    modifier = modifier.clickable(onClick = onClick),
+    modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
     shape = RoundedCornerShape(12.dp),
     color = palette.elevatedSurface,
     border = androidx.compose.foundation.BorderStroke(
@@ -1027,37 +1046,55 @@ private fun ThemeStylePreviewCard(
       )
     }
   }
+  if (selected) {
+    Box(
+      modifier = Modifier
+        .align(Alignment.TopEnd)
+        .padding(7.dp)
+        .size(16.dp)
+        .clip(CircleShape)
+        .background(palette.accentGold)
+        .border(1.dp, palette.accentBorder, CircleShape),
+      contentAlignment = Alignment.Center,
+    ) {
+      Icon(Icons.Outlined.Check, contentDescription = "当前主题", tint = palette.onAccentGold, modifier = Modifier.size(10.dp))
+    }
+  }
+  }
 }
 
 @Composable
 private fun ThemeMiniHalf(palette: com.idickies.storing.ui.theme.QiankunjiePalette, modifier: Modifier = Modifier) {
-  Box(modifier = modifier.fillMaxSize().background(palette.canvasBackground).padding(6.dp)) {
+  Box(modifier = modifier.fillMaxSize().background(palette.listBackground).padding(5.dp)) {
     Column(
       modifier = Modifier.fillMaxSize(),
-      verticalArrangement = Arrangement.SpaceBetween,
+      verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
       Box(
         Modifier
-          .fillMaxWidth(0.7f)
-          .height(4.dp)
+          .fillMaxWidth(0.86f)
+          .height(3.dp)
           .clip(RoundedCornerShape(99.dp))
-          .background(palette.inkPrimary.copy(alpha = 0.75f)),
+          .background(palette.accentGold),
       )
       Box(
         Modifier
-          .fillMaxWidth(0.85f)
-          .height(10.dp)
+          .fillMaxWidth()
+          .weight(1f)
           .clip(RoundedCornerShape(4.dp))
-          .background(palette.accentSoftPill)
-          .border(0.8.dp, palette.accentGold, RoundedCornerShape(4.dp)),
-      )
-      Box(
-        Modifier
-          .fillMaxWidth(0.45f)
-          .height(4.dp)
-          .clip(RoundedCornerShape(99.dp))
-          .background(palette.accentJade),
-      )
+          .background(palette.elevatedSurface)
+          .border(0.8.dp, palette.hairline, RoundedCornerShape(4.dp))
+          .padding(3.dp),
+      ) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+          Box(Modifier.fillMaxWidth(0.66f).height(3.dp).clip(RoundedCornerShape(99.dp)).background(palette.inkPrimary))
+          Box(Modifier.fillMaxWidth(0.84f).height(3.dp).clip(RoundedCornerShape(99.dp)).background(palette.inkMuted))
+        }
+      }
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        Box(Modifier.size(3.dp).background(palette.accentJade, CircleShape))
+        Box(Modifier.fillMaxWidth(0.45f).height(3.dp).clip(RoundedCornerShape(99.dp)).background(palette.accentJade))
+      }
     }
   }
 }
@@ -1071,23 +1108,23 @@ private fun ThemeModeMiniCard(
 ) {
   val palette = QiankunjieTheme.palette
   val icon = when (mode) {
-    ThemeMode.System -> Icons.Outlined.BrightnessAuto
+    ThemeMode.System -> Icons.Outlined.Contrast
     ThemeMode.Light -> Icons.Outlined.LightMode
     ThemeMode.Dark -> Icons.Outlined.DarkMode
   }
   Surface(
     modifier = modifier.clickable(onClick = onClick),
-    shape = MaterialTheme.shapes.medium,
-    color = if (selected) palette.accentSoftPill else palette.subtleFill,
+    shape = RoundedCornerShape(QiankunjieRadius.Card),
+    color = if (selected) palette.accentSoftPill else palette.elevatedSurface,
     border = androidx.compose.foundation.BorderStroke(
       width = if (selected) 1.5.dp else 1.dp,
-      color = if (selected) palette.accentBorder else palette.hairline,
+      color = if (selected) palette.accentGold else palette.hairline,
     ),
   ) {
     Column(
-      modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp),
+      modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp).height(50.dp),
       horizontalAlignment = Alignment.CenterHorizontally,
-      verticalArrangement = Arrangement.spacedBy(4.dp),
+      verticalArrangement = Arrangement.Center,
     ) {
       Icon(icon, contentDescription = null, tint = if (selected) palette.accentText else palette.inkMuted, modifier = Modifier.size(18.dp))
       Text(

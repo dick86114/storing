@@ -23,7 +23,12 @@ object ReaderDocument {
 
   private fun Color.css(): String {
     fun channel(value: Float): Int = (value.coerceIn(0f, 1f) * 255f).roundToInt()
-    return String.format(Locale.US, "#%02X%02X%02X", channel(red), channel(green), channel(blue))
+    val safeAlpha = alpha.coerceIn(0f, 1f)
+    return if (safeAlpha < 0.999f) {
+      String.format(Locale.US, "rgba(%d, %d, %d, %.3f)", channel(red), channel(green), channel(blue), safeAlpha)
+    } else {
+      String.format(Locale.US, "#%02X%02X%02X", channel(red), channel(green), channel(blue))
+    }
   }
 
   private fun paletteFor(colorScheme: ReaderColorScheme, themeStyle: AppThemeStyle): QiankunjiePalette =
@@ -52,39 +57,48 @@ object ReaderDocument {
     colorScheme: ReaderColorScheme,
     themeStyle: AppThemeStyle,
     preferences: ReaderPreferences,
+  ): String = """
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style id="qiankunjie-mobile-reader">${appearanceCss(colorScheme, themeStyle, preferences)}</style>
+""".trimIndent()
+
+  /** 供 WebView 首次加载与热更新共用的完整 CSS（不含 meta / style 标签）。 */
+  internal fun appearanceCss(
+    colorScheme: ReaderColorScheme,
+    themeStyle: AppThemeStyle,
+    preferences: ReaderPreferences,
   ): String {
     val palette = paletteFor(colorScheme, themeStyle)
     val variables = paletteVariables(palette)
     val dark = colorScheme == ReaderColorScheme.Dark
     val scheme = if (dark) "dark" else "light"
     return """
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<style id="qiankunjie-mobile-reader">
   $variables
   html, body { width:100%; max-width:100%; margin:0; overflow-x:hidden; }
   html { color-scheme:$scheme; background:var(--qj-bg) !important; -webkit-text-size-adjust:100%; text-size-adjust:100%; }
-  body { background:var(--qj-bg) !important; color:var(--qj-text) !important; padding:0 ${preferences.horizontalPaddingPx}px 32px; line-height:${preferences.lineHeight}; }
-  body :where(h1,h2,h3,h4,h5,h6,p,li,blockquote,figcaption,td,th,span,strong,em,small,a,code,pre) { color:var(--qj-text) !important; }
-  body *:not(img):not(video):not(picture):not(source):not(canvas):not(svg) { background-color:transparent !important; background-image:none !important; }
-  body :where(section,article,main,header,footer,div,blockquote,pre,table,thead,tbody,tr,td,th,ul,ol,li,figure,figcaption,aside,nav) { background-color:transparent !important; border-color:var(--qj-hairline) !important; }
-  body :where(p,li,blockquote,figcaption,td,th) { font-size:14.5px !important; line-height:${preferences.lineHeight}; }
-  body a { color:var(--qj-gold) !important; }
-  body :where(pre,code) { background:var(--qj-code) !important; color:var(--qj-text) !important; }
-  body :where(blockquote) { border-left:3px solid var(--qj-gold-border) !important; padding-left:14px !important; color:var(--qj-secondary) !important; }
-  body mark { background:var(--qj-gold-soft) !important; color:var(--qj-text) !important; border-radius:4px; }
+  body { background:var(--qj-bg) !important; color:var(--qj-text) !important; padding:0 ${preferences.horizontalPaddingPx}px 108px; line-height:${preferences.lineHeight}; }
+  .qj-article-body { width:100%; }
+  .qj-article-body :where(h1,h2,h3,h4,h5,h6,p,li,blockquote,figcaption,td,th,span,strong,em,small,a,code,pre) { color:var(--qj-text) !important; }
+  .qj-article-body *:not(img):not(video):not(picture):not(source):not(canvas):not(svg) { background-color:transparent !important; background-image:none !important; }
+  .qj-article-body :where(section,article,main,header,footer,div,blockquote,pre,table,thead,tbody,tr,td,th,ul,ol,li,figure,figcaption,aside,nav) { background-color:transparent !important; border-color:var(--qj-hairline) !important; }
+  .qj-article-body :where(p,li,blockquote,figcaption,td,th) { font-size:14.5px !important; line-height:${preferences.lineHeight}; }
+  .qj-article-body a { color:var(--qj-gold) !important; }
+  .qj-article-body :where(pre,code) { background:var(--qj-code) !important; color:var(--qj-text) !important; }
+  .qj-article-body :where(blockquote) { border-left:3px solid var(--qj-gold-border) !important; padding-left:14px !important; color:var(--qj-secondary) !important; }
+  .qj-article-body mark { background:var(--qj-gold-soft) !important; color:var(--qj-text) !important; border-radius:4px; }
+  .qj-article-body > :first-child, .qj-article-body > :first-child > :first-child { margin-top:0 !important; padding-top:0 !important; }
   img, video, iframe, svg, canvas { display:block; max-width:100% !important; height:auto !important; }
   table { display:block; width:max-content; max-width:none !important; overflow-x:auto; -webkit-overflow-scrolling:touch; border-collapse:collapse; }
   pre, code { white-space:pre-wrap; overflow-wrap:anywhere; }
   blockquote, p, li { overflow-wrap:anywhere; }
   * { box-sizing:border-box; }
 $qiankunjieReaderHeader
-</style>
 """.trimIndent()
   }
 
   /** 文章详情头部样式，全部读取统一 CSS 变量，四态主题无需重复覆盖。 */
   private val qiankunjieReaderHeader = """
-  .qj-header { padding:20px 0 0; margin-bottom:18px; }
+  .qj-header { padding:12px 0 0; margin-bottom:8px; }
   .qj-source-tag { display:inline-flex; align-items:center; gap:4px; font-size:11px; padding:3px 10px; border-radius:99px; font-weight:500; }
   .qj-source-web { background:var(--qj-soft); color:var(--qj-secondary); }
   .qj-source-wechat { background:var(--qj-soft); color:var(--qj-jade); }
@@ -117,7 +131,7 @@ $qiankunjieReaderHeader
   .qj-ai-status-message { margin-top:8px; }
   .qj-ai-error { margin-top:8px; color:var(--qj-error); overflow-wrap:anywhere; }
   .qj-ai-meta { display:flex; flex-wrap:wrap; gap:10px; margin-top:8px; font-size:11px; color:var(--qj-muted); }
-  .qj-ai-divider { display:flex; align-items:center; gap:10px; margin:10px 0; height:12px; color:var(--qj-gold); font-size:11px; }
+  .qj-ai-divider { display:flex; align-items:center; gap:10px; margin:12px 0 10px; height:12px; color:var(--qj-gold); font-size:11px; }
   .qj-ai-divider::before, .qj-ai-divider::after { content:''; flex:1 1 auto; height:1px; background:var(--qj-hairline); }
   .qj-ai-tags { display:flex; flex-wrap:wrap; gap:7px; margin-top:6px; font-size:10.5px; color:var(--qj-muted); }
   .qj-tags { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:14px; }
@@ -278,17 +292,29 @@ $qiankunjieReaderHeader
   ): String {
     val mobileHead = mobileHead(colorScheme, themeStyle, preferences)
     val cover = coverUrlFromHeader(headerHtml)
-    val bodyHtml = stripLeadingDuplicateCover(capturedHtml, cover)
-    val body = if (headerHtml.isNotEmpty()) "$headerHtml\n$bodyHtml" else bodyHtml
-    val trimmed = body.trim()
-    if (trimmed.contains("<head", ignoreCase = true)) {
-      return trimmed.replaceFirst(Regex("</head\\s*>", RegexOption.IGNORE_CASE), "$mobileHead</head>")
+    val articleHtml = stripLeadingDuplicateCover(capturedHtml, cover).trim()
+    val header = headerHtml.trim()
+    var document = articleHtml
+
+    if (document.contains("<head", ignoreCase = true)) {
+      document = document.replaceFirst(Regex("</head\\s*>", RegexOption.IGNORE_CASE), "$mobileHead</head>")
+    } else if (document.contains("<html", ignoreCase = true)) {
+      val openingHtml = Regex("<html[^>]*>", RegexOption.IGNORE_CASE).find(document)?.value
+      if (openingHtml != null) document = document.replaceFirst(openingHtml, "$openingHtml<head>$mobileHead</head>")
+    } else {
+      document = "<!doctype html><html><head>$mobileHead</head><body>$document</body></html>"
     }
-    if (trimmed.contains("<html", ignoreCase = true)) {
-      val openingHtml = Regex("<html[^>]*>", RegexOption.IGNORE_CASE).find(trimmed)?.value
-      if (openingHtml != null) return trimmed.replaceFirst(openingHtml, "$openingHtml<head>$mobileHead</head>")
+
+    val bodyOpen = Regex("<body\\b[^>]*>", RegexOption.IGNORE_CASE).find(document)
+    if (bodyOpen != null) {
+      val insertionStart = bodyOpen.range.last + 1
+      val bodyClose = Regex("</body\\s*>", RegexOption.IGNORE_CASE).find(document)
+      val insertionEnd = bodyClose?.range?.first ?: document.length
+      val inner = document.substring(insertionStart, insertionEnd).trim()
+      val bodyHtml = "$header<div class=\"qj-article-body\">$inner</div>"
+      return document.substring(0, insertionStart) + bodyHtml + document.substring(insertionEnd)
     }
-    return "<!doctype html><html><head>$mobileHead</head><body>$trimmed</body></html>"
+    return "<!doctype html><html><head>$mobileHead</head><body>$header<div class=\"qj-article-body\">$document</div></body></html>"
   }
 
   private fun coverUrlFromHeader(headerHtml: String): String? {

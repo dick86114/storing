@@ -11,6 +11,7 @@ import android.provider.MediaStore
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -47,12 +49,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.idickies.storing.library.ArticleDetail
 import com.idickies.storing.share.SharePosterGenerator
+import com.idickies.storing.ui.theme.QiankunjieTheme
+import com.idickies.storing.ui.theme.QiankunjieRadius
 import com.idickies.storing.ui.components.liquidGlassSurfaceColor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -85,6 +90,7 @@ fun SharePosterScreen(
   BackHandler(onBack = onBack)
 
   Scaffold(
+    containerColor = palette.listBackground,
     topBar = {
       TopAppBar(
         colors = TopAppBarDefaults.topAppBarColors(containerColor = liquidGlassSurfaceColor()),
@@ -102,7 +108,11 @@ fun SharePosterScreen(
     },
   ) { padding ->
     Box(
-      modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 24.dp, vertical = 20.dp),
+      modifier = Modifier
+        .fillMaxSize()
+        .background(palette.listBackground)
+        .padding(padding)
+        .padding(horizontal = 24.dp, vertical = 20.dp),
       contentAlignment = Alignment.Center,
     ) {
       when {
@@ -115,7 +125,11 @@ fun SharePosterScreen(
           bitmap = posterBitmap!!.asImageBitmap(),
           contentDescription = "分享海报预览",
           contentScale = ContentScale.Fit,
-          modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)),
+          modifier = Modifier
+            .fillMaxSize()
+            .shadow(8.dp, RoundedCornerShape(QiankunjieRadius.Card))
+            .clip(RoundedCornerShape(QiankunjieRadius.Card))
+            .border(1.dp, palette.hairlineStrong, RoundedCornerShape(QiankunjieRadius.Card)),
         )
       }
     }
@@ -124,14 +138,19 @@ fun SharePosterScreen(
 
 @Composable
 private fun PosterActionBar(onSave: () -> Unit, onShare: () -> Unit) {
-  Surface(color = liquidGlassSurfaceColor()) {
+  val palette = QiankunjieTheme.palette
+  Surface(color = palette.listBackground) {
     Row(
-      modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 14.dp),
+      modifier = Modifier
+        .fillMaxWidth()
+        .navigationBarsPadding()
+        .padding(horizontal = 24.dp, vertical = 14.dp),
       horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
       androidx.compose.material3.OutlinedButton(
         onClick = onSave,
         modifier = Modifier.weight(1f),
+        shape = RoundedCornerShape(QiankunjieRadius.Card),
         contentPadding = PaddingValues(vertical = 12.dp),
       ) {
         Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -141,6 +160,11 @@ private fun PosterActionBar(onSave: () -> Unit, onShare: () -> Unit) {
       androidx.compose.material3.Button(
         onClick = onShare,
         modifier = Modifier.weight(1f),
+        shape = RoundedCornerShape(QiankunjieRadius.Card),
+        colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+          containerColor = palette.accentGold,
+          contentColor = palette.onAccentGold,
+        ),
         contentPadding = PaddingValues(vertical = 12.dp),
       ) {
         Icon(Icons.Outlined.IosShare, contentDescription = null, modifier = Modifier.size(18.dp))

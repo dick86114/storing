@@ -107,7 +107,7 @@ fun AndroidBulkActionBar(
       onDismissRequest = { onMenuExpandedChange(false) },
       modifier = Modifier
         .width(216.dp)
-        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.76f), RoundedCornerShape(20.dp)),
+        .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(20.dp)),
       containerColor = MaterialTheme.colorScheme.surfaceVariant,
       shape = RoundedCornerShape(20.dp),
     ) {
@@ -154,7 +154,7 @@ fun AndroidBulkActionBar(
       }
       HorizontalDivider(
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.38f),
+        color = MaterialTheme.colorScheme.outlineVariant,
         thickness = 0.5.dp,
       )
     }

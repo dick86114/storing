@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
@@ -12,12 +13,14 @@ import android.graphics.text.LineBreaker
 import android.os.Build
 import android.text.Layout
 import android.text.StaticLayout
+import android.text.TextUtils
 import android.text.TextPaint
 import com.idickies.storing.ApiConfiguration
 import com.idickies.storing.R
 import androidx.core.graphics.withTranslation
 import androidx.compose.ui.graphics.toArgb
 import com.idickies.storing.library.ArticleDetail
+import com.idickies.storing.library.formatChineseArticleDate
 import com.idickies.storing.ui.theme.QiankunjiePalette
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -132,9 +135,10 @@ object SharePosterGenerator {
 
     drawBrandHeader(context, canvas, layout, density, accentColor, textSecondary, dividerColor)
 
-    val metadata = listOfNotNull(article.category?.name, article.source, article.publishTime?.take(10))
-      .filter { it.isNotBlank() }
-      .joinToString(" · ")
+    val metadata = listOfNotNull(
+      article.category?.name,
+      formatChineseArticleDate(article.publishTime) ?: formatChineseArticleDate(article.createdAt),
+    ).filter { it.isNotBlank() }.joinToString(" · ")
     if (metadata.isNotBlank()) {
       val metadataPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         color = accentColor
@@ -156,7 +160,10 @@ object SharePosterGenerator {
 
     val sourceText = buildString {
       append(article.source.orEmpty())
-      if (!article.author.isNullOrBlank()) append(" · ${article.author}")
+      if (!article.author.isNullOrBlank()) {
+        if (isNotEmpty()) append(" · ")
+        append(article.author)
+      }
     }
     if (sourceText.isNotBlank()) {
       val sourcePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -192,7 +199,13 @@ object SharePosterGenerator {
       val coverBitmap = loadBitmap(resolveCoverUrl(article.coverImage, ApiConfiguration.baseUrl).orEmpty())
       if (coverBitmap != null) {
         val srcRect = calculateCenterCropSrc(coverBitmap.width, coverBitmap.height, coverRect.width(), coverRect.height())
+        canvas.save()
+        val clipPath = Path().apply {
+          addRoundRect(coverRect, 8 * density, 8 * density, Path.Direction.CW)
+        }
+        canvas.clipPath(clipPath)
         canvas.drawBitmap(coverBitmap, srcRect, coverRect, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+        canvas.restore()
       }
       cursorY += contentSlots.coverHeight
     }
@@ -205,10 +218,43 @@ object SharePosterGenerator {
     }
 
     drawQrSection(canvas, layout, density, publicUrl, textPrimary, textSecondary, accentColor, dividerColor)
-    val footerPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = textSecondary; textSize = 8 * density }
-    canvas.drawText("乾坤戒 · 秘境手札", contentLeft, layout.height - 8 * density, footerPaint)
+    drawFooterSignature(context, canvas, layout, density, textSecondary, accentColor)
 
     bitmap
+  }
+
+  private fun drawFooterSignature(
+    context: Context,
+    canvas: Canvas,
+    layout: SharePosterLayout,
+    density: Float,
+    textSecondary: Int,
+    accentColor: Int,
+  ) {
+    val left = layout.contentLeft.toFloat()
+    val baseline = layout.height - 9 * density
+    val logoSize = 14 * density
+    val logoTop = baseline - logoSize + 2 * density
+    val logoBitmap = BitmapFactory.decodeResource(context.resources, R.drawable.brand_logo)
+    var textLeft = left
+    if (logoBitmap != null) {
+      val rect = RectF(left, logoTop, left + logoSize, logoTop + logoSize)
+      canvas.drawBitmap(logoBitmap, null, rect, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+      textLeft = left + logoSize + 6 * density
+    }
+    val footerPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+      color = textSecondary
+      textSize = 9 * density
+      typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+    }
+    canvas.drawText("乾坤戒 · 秘境手札", textLeft, baseline, footerPaint)
+    val sealPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+      color = accentColor
+      textSize = 8 * density
+      typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+    }
+    val seal = "藏书印 · 纳须弥于芥子"
+    canvas.drawText(seal, layout.contentRight - sealPaint.measureText(seal), baseline, sealPaint)
   }
 
   private fun drawBrandHeader(
@@ -223,21 +269,14 @@ object SharePosterGenerator {
     val left = layout.contentLeft.toFloat()
     val right = layout.contentRight.toFloat()
     val brandY = 26 * density
-    val logoSize = 20 * density
-    val logoBitmap = BitmapFactory.decodeResource(context.resources, R.drawable.brand_logo)
-    var textLeft = left + 17 * density
-    if (logoBitmap != null) {
-      val logoRect = RectF(left, brandY - logoSize / 2f, left + logoSize, brandY + logoSize / 2f)
-      canvas.drawBitmap(logoBitmap, null, logoRect, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
-      textLeft = left + logoSize + (8 * density)
-    } else {
-      val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = accentColor
-        style = Paint.Style.STROKE
-        strokeWidth = 2 * density
-      }
-      canvas.drawCircle(left + 6 * density, brandY, 5 * density, dotPaint)
+    var textLeft = left
+    val sealPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      color = accentColor
+      style = Paint.Style.STROKE
+      strokeWidth = 1.4f * density
     }
+    canvas.drawCircle(left + 5 * density, brandY, 4.5f * density, sealPaint)
+    textLeft = left + 15 * density
     val brandPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
       color = accentColor
       textSize = 13 * density
@@ -333,7 +372,7 @@ object SharePosterGenerator {
     return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
       StaticLayout.Builder.obtain(text, 0, text.length, paint, width)
         .setMaxLines(maxLines)
-        .setEllipsize(null)
+        .setEllipsize(TextUtils.TruncateAt.END)
         .setAlignment(Layout.Alignment.ALIGN_NORMAL)
         .setLineSpacing(0f, 1.35f)
         .setBreakStrategy(LineBreaker.BREAK_STRATEGY_SIMPLE)

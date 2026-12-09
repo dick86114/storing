@@ -1,6 +1,10 @@
 package com.idickies.storing.ui.components
 
+import androidx.compose.ui.graphics.Color
+import com.idickies.storing.ui.theme.ClassicJadeDarkPalette
+import com.idickies.storing.ui.theme.ClassicJadeLightPalette
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -42,5 +46,16 @@ class LiquidGlassTokensTest {
   fun `panel role never becomes a translucent glass card`() {
     assertEquals(0.96f, liquidGlassTokens(isDark = true, role = LiquidGlassRole.Panel).surfaceAlpha, 0.001f)
     assertEquals(0.96f, liquidGlassTokens(isDark = false, role = LiquidGlassRole.Panel).surfaceAlpha, 0.001f)
+  }
+
+  @Test
+  fun `chrome border uses the translucent token instead of a white or heavy synthetic border`() {
+    val darkBorder = liquidGlassBorderColor(ClassicJadeDarkPalette, LiquidGlassRole.Chrome)
+    val lightBorder = liquidGlassBorderColor(ClassicJadeLightPalette, LiquidGlassRole.Chrome)
+
+    assertTrue("dark chrome border alpha=${darkBorder.alpha}", darkBorder.alpha <= 0.25f)
+    assertTrue("light chrome border alpha=${lightBorder.alpha}", lightBorder.alpha <= 0.25f)
+    assertNotEquals(Color.White, lightBorder)
+    assertEquals(ClassicJadeLightPalette.hairlineStrong, lightBorder)
   }
 }

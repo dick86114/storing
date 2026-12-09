@@ -14,11 +14,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -29,6 +32,16 @@ import androidx.compose.ui.unit.dp
  * - Control / Accent：控件与主操作，克制高亮。
  */
 enum class LiquidGlassRole { Panel, Chrome, Control, Accent }
+
+internal fun liquidGlassBorderColor(
+  palette: com.idickies.storing.ui.theme.QiankunjiePalette,
+  role: LiquidGlassRole,
+): Color = when (role) {
+  LiquidGlassRole.Chrome -> palette.hairlineStrong
+  LiquidGlassRole.Accent -> palette.accentBorder
+  LiquidGlassRole.Control -> palette.hairlineStrong
+  LiquidGlassRole.Panel -> palette.hairline
+}
 
 data class LiquidGlassTokens(
   val surfaceAlpha: Float,
@@ -69,7 +82,7 @@ fun liquidGlassSurfaceColor(role: LiquidGlassRole = LiquidGlassRole.Chrome): Col
   val palette = QiankunjieTheme.palette
   val tokens = liquidGlassTokens(palette.isDark, role)
   return if (role == LiquidGlassRole.Chrome) {
-    palette.chromeBar.copy(alpha = tokens.surfaceAlpha)
+    palette.chromeBar
   } else {
     palette.elevatedSurface.copy(alpha = tokens.surfaceAlpha)
   }
@@ -101,11 +114,8 @@ fun Modifier.liquidGlass(
   }
   val topAlpha = (tokens.surfaceAlpha + 0.03f).coerceAtMost(1f)
   val bottomAlpha = (tokens.surfaceAlpha - 0.03f).coerceAtLeast(0f)
-  val borderColor = if (palette.isDark) {
-    palette.hairlineStrong.copy(alpha = tokens.borderAlpha)
-  } else {
-    Color.White.copy(alpha = tokens.borderAlpha)
-  }
+  // 透明度 Token 已自带 alpha，禁止再用固定 alpha 覆写。
+  val borderColor = liquidGlassBorderColor(palette, role)
   val shadowColor = if (palette.isDark) Color.Black else Color(0xFF1C1917)
 
   val elevation = shadowElevation ?: tokens.shadowElevation
@@ -133,6 +143,19 @@ fun Modifier.liquidGlass(
       ),
       shape = shape,
     )
+    .drawWithContent {
+      drawContent()
+      if (tokens.highlightAlpha > 0f) {
+        val y = 0.75.dp.toPx()
+        drawLine(
+          color = Color.White.copy(alpha = tokens.highlightAlpha),
+          start = Offset(size.width * 0.14f, y),
+          end = Offset(size.width * 0.86f, y),
+          strokeWidth = 1.dp.toPx(),
+          cap = StrokeCap.Round,
+        )
+      }
+    }
     .border(BorderStroke(0.8.dp, borderColor), shape)
 }
 

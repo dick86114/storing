@@ -6,6 +6,8 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import com.idickies.storing.ui.theme.AppThemeStyle
+import org.json.JSONObject
+import kotlin.math.roundToInt
 
 /**
  * 只有真实用户点击的主框架 http/https 链接才允许跳外部浏览器。
@@ -31,7 +33,8 @@ data class ReaderWebViewPolicy(
 )
 
 val safeReaderWebViewPolicy = ReaderWebViewPolicy(
-  javaScriptEnabled = false,
+  // JS 仅用于本地 CSS 变量热更新与进度换算，外链仍由 hasGesture + http/https 门禁拦截。
+  javaScriptEnabled = true,
   allowFileAccess = false,
   allowContentAccess = false,
   domStorageEnabled = false,
@@ -98,13 +101,14 @@ object ReaderWebView {
     }
     if (onScrollChanged != null) {
       webView.setOnScrollChangeListener { _, _, _, _, _ ->
-        val contentHeight = webView.contentHeight
-        if (contentHeight > 0) {
-          val maxScroll = contentHeight - webView.height
-          if (maxScroll > 0) {
-            onScrollChanged(webView.scrollY.toFloat() / maxScroll)
-          }
-        }
+        onScrollChanged(
+          readerScrollProgress(
+            scrollY = webView.scrollY,
+            contentHeightCss = webView.contentHeight,
+            scale = webView.scale,
+            viewHeightPx = webView.height,
+          ),
+        )
       }
     }
   }
@@ -112,14 +116,58 @@ object ReaderWebView {
   /** Restore the reading position as a percentage (0..1) of total scrollable content. */
   fun restoreScrollPosition(webView: WebView, percentage: Float) {
     webView.post {
-      val contentHeight = webView.contentHeight
-      if (contentHeight > 0) {
-        val maxScroll = contentHeight - webView.height
-        if (maxScroll > 0) {
-          webView.scrollTo(0, (maxScroll * percentage.coerceIn(0f, 1f)).toInt())
-        }
-      }
+      webView.scrollTo(
+        0,
+        readerScrollTarget(
+          percentage = percentage,
+          contentHeightCss = webView.contentHeight,
+          scale = webView.scale,
+          viewHeightPx = webView.height,
+        ),
+      )
     }
+  }
+
+  /** 主题 / 深浅 / 字号热更新：复用同一份 CSS，不重新加载 WebView。 */
+  fun applyAppearance(
+    webView: WebView,
+    colorScheme: ReaderColorScheme,
+    preferences: ReaderPreferences,
+    themeStyle: AppThemeStyle,
+  ) {
+    webView.settings.textZoom = preferences.textZoomPercent
+    val css = ReaderDocument.appearanceCss(colorScheme, themeStyle, preferences)
+    val scheme = if (colorScheme == ReaderColorScheme.Dark) "dark" else "light"
+    val script = "(function(){var el=document.getElementById('qiankunjie-mobile-reader');" +
+      "if(!el){el=document.createElement('style');el.id='qiankunjie-mobile-reader';document.head.appendChild(el);}" +
+      "el.textContent=${JSONObject.quote(css)};" +
+      "document.documentElement.style.colorScheme='$scheme';" +
+      "document.body.style.background='var(--qj-bg)';})();"
+    webView.evaluateJavascript(script, null)
+  }
+
+  internal fun readerScrollProgress(
+    scrollY: Int,
+    contentHeightCss: Int,
+    scale: Float,
+    viewHeightPx: Int,
+  ): Float {
+    if (contentHeightCss <= 0 || scale <= 0f || viewHeightPx <= 0) return 0f
+    val maxScroll = (contentHeightCss * scale).roundToInt() - viewHeightPx
+    if (maxScroll <= 0) return 0f
+    return (scrollY.toFloat() / maxScroll).coerceIn(0f, 1f)
+  }
+
+  internal fun readerScrollTarget(
+    percentage: Float,
+    contentHeightCss: Int,
+    scale: Float,
+    viewHeightPx: Int,
+  ): Int {
+    if (contentHeightCss <= 0 || scale <= 0f || viewHeightPx <= 0) return 0
+    val maxScroll = (contentHeightCss * scale).roundToInt() - viewHeightPx
+    if (maxScroll <= 0) return 0
+    return (maxScroll * percentage.coerceIn(0f, 1f)).roundToInt()
   }
 
   fun loadCapturedHtml(

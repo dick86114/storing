@@ -63,16 +63,6 @@ internal fun QuickCollectSheetContent(
     modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp).padding(bottom = 20.dp),
     verticalArrangement = Arrangement.spacedBy(8.dp),
   ) {
-    Box(
-      modifier = Modifier
-        .fillMaxWidth()
-        .height(1.dp)
-        .background(
-          Brush.horizontalGradient(
-            listOf(Color.Transparent, palette.accentBorder, Color.Transparent),
-          ),
-        ),
-    )
     Row(
       modifier = Modifier.fillMaxWidth(),
       horizontalArrangement = Arrangement.SpaceBetween,
@@ -87,6 +77,7 @@ internal fun QuickCollectSheetContent(
         Text(
           "收纳入戒 · 快速采集",
           fontSize = 13.5.sp,
+          lineHeight = 18.sp,
           fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
           color = palette.inkPrimary,
         )
@@ -115,6 +106,7 @@ internal fun QuickCollectSheetContent(
         Text(
           "剪贴板：${clipboardUrl}",
           fontSize = 11.sp,
+          lineHeight = 15.sp,
           color = palette.inkSecondary,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
@@ -123,6 +115,7 @@ internal fun QuickCollectSheetContent(
         Text(
           "一键填入",
           fontSize = 10.5.sp,
+          lineHeight = 14.sp,
           fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
           color = palette.onAccentGold,
           modifier = Modifier
@@ -160,11 +153,13 @@ internal fun QuickCollectSheetContent(
           modifier = Modifier.fillMaxWidth(),
         )
       }
-      Box(
-        modifier = Modifier.size(24.dp).clickable(onClick = onPasteFromClipboard),
-        contentAlignment = Alignment.Center,
-      ) {
-        Icon(Icons.Outlined.ContentPaste, contentDescription = "从剪贴板粘贴", tint = palette.inkMuted, modifier = Modifier.size(14.dp))
+      if (clipboardUrl.isBlank()) {
+        Box(
+          modifier = Modifier.size(24.dp).clickable(onClick = onPasteFromClipboard),
+          contentAlignment = Alignment.Center,
+        ) {
+          Icon(Icons.Outlined.ContentPaste, contentDescription = "从剪贴板粘贴", tint = palette.inkMuted, modifier = Modifier.size(14.dp))
+        }
       }
     }
 
@@ -179,6 +174,7 @@ internal fun QuickCollectSheetContent(
         Text(
           if (wechatChannel) "微信专用正文通道" else "SingleFile 完整网页镜像",
           fontSize = 11.sp,
+          lineHeight = 15.sp,
           fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
           color = palette.accentJade,
         )
@@ -186,6 +182,7 @@ internal fun QuickCollectSheetContent(
       Text(
         if (submitting) "正在收纳入戒…" else "收纳入戒",
         fontSize = 12.sp,
+        lineHeight = 16.sp,
         fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
         color = palette.onAccentGold,
         modifier = Modifier
@@ -211,14 +208,22 @@ internal fun QuickCollectSheetContent(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        Text(
-          "最近任务：$title",
-          fontSize = 11.sp,
-          color = palette.inkSecondary,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
+        Row(
           modifier = Modifier.weight(1f),
-        )
+          horizontalArrangement = Arrangement.spacedBy(2.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Text("最近任务：", fontSize = 11.sp, lineHeight = 15.sp, color = palette.inkMuted)
+          Text(
+            title,
+            fontSize = 11.sp,
+            lineHeight = 15.sp,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+            color = palette.inkPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
         Text(
           recentJobStatus ?: "已入收件箱",
           fontSize = 11.sp,

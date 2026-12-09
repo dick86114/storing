@@ -357,7 +357,7 @@ internal val loginPresentation = LoginPresentation(
   brandMarkSize = 56.dp,
   inputHeight = 56.dp,
   submitHeight = 52.dp,
-  cardRadius = 16.dp,
+  cardRadius = com.idickies.storing.ui.theme.QiankunjieRadius.Card,
   englishName = "Storing",
   tagline = "你的个人知识收藏空间",
   helpText = "账号由管理员创建，如需帮助请联系管理员",
@@ -378,7 +378,7 @@ internal fun LoginScreen(
   val colors = MaterialTheme.colorScheme
   val palette = QiankunjieTheme.palette
   val fieldColors = OutlinedTextFieldDefaults.colors(
-    focusedBorderColor = palette.accentGold.copy(alpha = 0.72f),
+    focusedBorderColor = palette.accentBorder,
     unfocusedBorderColor = palette.hairlineStrong,
     disabledBorderColor = palette.hairline,
     focusedLeadingIconColor = palette.accentText,
@@ -405,16 +405,16 @@ internal fun LoginScreen(
       horizontalAlignment = Alignment.CenterHorizontally,
     ) {
       // 「戒环光晕」品牌印记：原版 Logo 外衬克制的同心双环，静止不闪烁。
-      Box(modifier = Modifier.size(loginPresentation.brandMarkSize + 26.dp), contentAlignment = Alignment.Center) {
+      Box(modifier = Modifier.size(loginPresentation.brandMarkSize + 50.dp), contentAlignment = Alignment.Center) {
         Box(
           modifier = Modifier
-            .size(loginPresentation.brandMarkSize + 24.dp)
+            .size(loginPresentation.brandMarkSize + 48.dp)
             .clip(CircleShape)
             .border(1.dp, palette.accentBorder, CircleShape),
         )
         Box(
           modifier = Modifier
-            .size(loginPresentation.brandMarkSize + 10.dp)
+            .size(loginPresentation.brandMarkSize + 30.dp)
             .clip(CircleShape)
             .background(palette.accentSoftPill, CircleShape)
             .border(1.dp, palette.hairlineStrong, CircleShape),
