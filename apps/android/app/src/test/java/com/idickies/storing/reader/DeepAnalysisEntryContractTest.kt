@@ -1,5 +1,7 @@
 package com.idickies.storing.reader
 
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -21,28 +23,28 @@ class DeepAnalysisEntryContractTest {
   }
 
   @Test
-  fun `reader deep report action keeps its label inside the click target`() {
+  fun `reader deep report entry lives in the top mode switch instead of the bottom dock`() {
+    val library = read("src/main/java/com/idickies/storing/ui/LibraryScreen.kt")
     val actionBar = read("src/main/java/com/idickies/storing/ui/components/ReaderActionBar.kt")
 
-    assertTrue(actionBar.contains("CompactBottomBarItem("))
-    assertTrue(actionBar.contains("label = deepAnalysisLabel"))
-    val dock = read("src/main/java/com/idickies/storing/ui/components/CompactBottomBar.kt")
-    assertTrue(dock.contains(".clickable("))
-    assertTrue(dock.contains("contentDescription = label"))
-    assertTrue(dock.contains("Text("))
+    assertTrue(library.contains("ReaderModeSwitch("))
+    assertTrue(library.contains("\"✦ 解析\""))
+    assertTrue(library.contains("deepAnalysisStatus = currentDeepAnalysisStatus"))
+    assertFalse(actionBar.contains("deepAnalysisLabel"))
+    assertFalse(actionBar.contains("onDeepAnalysis"))
+    assertEquals(4, Regex("""label = (\"|if)""").findAll(actionBar).count())
   }
 
   @Test
-  fun `deep report action exposes all reader states`() {
-    val actionBar = read("src/main/java/com/idickies/storing/ui/components/ReaderActionBar.kt")
+  fun `deep report action exposes generating spinner and failure color`() {
     val library = read("src/main/java/com/idickies/storing/ui/LibraryScreen.kt")
     val card = read("src/main/java/com/idickies/storing/ui/components/QiankunjieArticleCard.kt")
 
-    assertTrue(actionBar.contains("Icons.Outlined.AutoAwesome"))
-    assertTrue(actionBar.contains("ic_sparkles_rectangle_stack"))
-    assertTrue(actionBar.contains("\"生成中\""))
-    assertTrue(actionBar.contains("\"解析失败\""))
-    assertTrue(actionBar.contains("✦ 解析"))
+    assertTrue(library.contains("val analysisGenerating = deepAnalysisStatus == \"queued\" || deepAnalysisStatus == \"running\""))
+    assertTrue(library.contains("val analysisFailed = deepAnalysisStatus == \"failed\""))
+    assertTrue(library.contains("if (generating) {"))
+    assertTrue(library.contains("CircularProgressIndicator("))
+    assertTrue(library.contains("failed -> palette.errorText"))
     assertTrue(library.contains("showDeepAnalysisFailure = true"))
     assertTrue(library.contains("重新生成"))
     assertTrue(card.contains("✦ 已解析"))

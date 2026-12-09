@@ -71,20 +71,42 @@ class LibraryTopBarPresentationTest {
   }
 }
 
-class LibraryMoreMenuPresentationTest {
+class LibraryMoreMenuItemsTest {
   @Test
-  fun `layout chooser appears above theme chooser in the more menu`() {
+  fun `more menu is trimmed to tasks layout theme and settings`() {
     assertEquals(
-      listOf(LibraryMoreMenuSection.Tasks, LibraryMoreMenuSection.Layout, LibraryMoreMenuSection.Theme, LibraryMoreMenuSection.System),
-      libraryMoreMenuPresentation.sections,
+      listOf(
+        LibraryMoreMenuItem.Tasks,
+        LibraryMoreMenuItem.Layout,
+        LibraryMoreMenuItem.Theme,
+        LibraryMoreMenuItem.Settings,
+      ),
+      libraryMoreMenuItems(activeJobCount = 0).map { it.item },
     )
+  }
+
+  @Test
+  fun `legacy check update and about entries are gone`() {
+    val labels = LibraryMoreMenuItem.entries.map(::libraryMoreMenuSectionLabel)
+    assertFalse(labels.any { it.contains("检查更新") || it.contains("关于") || it.contains("系统设置") })
+    assertEquals("设置", libraryMoreMenuSectionLabel(LibraryMoreMenuItem.Settings))
+  }
+
+  @Test
+  fun `active job badge only decorates the tasks entry`() {
+    val idle = libraryMoreMenuItems(activeJobCount = 0)
+    assertFalse(idle.any { it.showsActiveJobBadge })
+
+    val busy = libraryMoreMenuItems(activeJobCount = 3)
+    assertTrue(busy.single { it.item == LibraryMoreMenuItem.Tasks }.showsActiveJobBadge)
+    assertFalse(busy.filterNot { it.item == LibraryMoreMenuItem.Tasks }.any { it.showsActiveJobBadge })
   }
 }
 
 class LibraryMoreMenuTypographyTest {
   @Test
   fun `layout and theme sections use the same menu heading treatment`() {
-    assertEquals("列表布局", libraryMoreMenuSectionLabel(LibraryMoreMenuSection.Layout))
-    assertEquals("外观主题", libraryMoreMenuSectionLabel(LibraryMoreMenuSection.Theme))
+    assertEquals("列表布局", libraryMoreMenuSectionLabel(LibraryMoreMenuItem.Layout))
+    assertEquals("外观主题", libraryMoreMenuSectionLabel(LibraryMoreMenuItem.Theme))
   }
 }
