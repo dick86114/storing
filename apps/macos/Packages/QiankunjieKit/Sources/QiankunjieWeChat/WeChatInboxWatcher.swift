@@ -17,11 +17,9 @@ public final class WeChatInboxWatcher {
         self.onChange = onChange
     }
 
-    deinit {
-        MainActor.assumeIsolated {
-            // deinit 兜底：取消目录源与防抖任务，并移除两个通知中心的观察者。
-            stop()
-        }
+    isolated deinit {
+        // deinit 兜底：取消目录源与防抖任务，并移除两个通知中心的观察者。
+        stop()
     }
 
     public func start() {

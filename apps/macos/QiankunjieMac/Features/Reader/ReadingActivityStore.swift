@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Observation
 
@@ -23,6 +24,7 @@ final class ReadingActivityStore {
     private let calendar: Calendar
     private var userID: Int?
     @ObservationIgnored private var persistTask: Task<Void, Never>?
+    @ObservationIgnored private var activityObservers: [NSObjectProtocol] = []
 
     init(
         defaults: UserDefaults = .standard,
@@ -33,6 +35,29 @@ final class ReadingActivityStore {
         self.now = now
         self.calendar = calendar
         load()
+
+        // 防抖落盘期间失焦 / 退出，必须先把最后进度写回。
+        for name in [
+            NSApplication.willResignActiveNotification,
+            NSApplication.willTerminateNotification,
+        ] {
+            activityObservers.append(
+                NotificationCenter.default.addObserver(
+                    forName: name,
+                    object: nil,
+                    queue: .main
+                ) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.flushLastRead() }
+                }
+            )
+        }
+    }
+
+    isolated deinit {
+        persistTask?.cancel()
+        for observer in activityObservers {
+            NotificationCenter.default.removeObserver(observer)
+        }
     }
 
     func prepareUser(_ userID: Int?) {

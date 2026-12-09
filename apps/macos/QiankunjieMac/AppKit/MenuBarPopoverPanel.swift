@@ -179,15 +179,13 @@ final class MenuBarPopoverPanel: NSPanel, MenuBarPopoverPresenting {
         }
     }
 
-    deinit {
-        MainActor.assumeIsolated {
-            removeMonitors()
-            if let resignActiveObserver {
-                NotificationCenter.default.removeObserver(resignActiveObserver)
-                self.resignActiveObserver = nil
-            }
-            NSObject.cancelPreviousPerformRequests(withTarget: self)
+    isolated deinit {
+        removeMonitors()
+        if let resignActiveObserver {
+            NotificationCenter.default.removeObserver(resignActiveObserver)
+            self.resignActiveObserver = nil
         }
+        NSObject.cancelPreviousPerformRequests(withTarget: self)
     }
 
     func toggleFromStatusItem(_ statusBarButton: NSStatusBarButton?) {

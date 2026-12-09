@@ -372,8 +372,8 @@ final class AppModel {
     }
 
     func start() async {
-        // 主窗口关闭后可再次打开，start() 必须幂等：重复执行不能重置浏览位置或重跑启动流程。
-        guard !hasStarted else { return }
+        // 主窗口关闭后可再次打开：重开时仍刷新登录态，但不重置当前浏览页与目的地。
+        let isRelaunch = hasStarted
         hasStarted = true
         if weChatImportCoordinator == nil {
             weChatImportCoordinator = WeChatImportCoordinator(
@@ -383,10 +383,10 @@ final class AppModel {
                     await self?.libraryModel.load(reset: true)
                 }
             )
+            weChatImportCoordinator?.start()
         }
-        weChatImportCoordinator?.start()
         await authModel.restore()
-        await synchronizeWithAuthentication()
+        await synchronizeWithAuthentication(preservingNavigation: isRelaunch)
         UpdateCompletionNoticeWindowController.shared.presentPendingUpdateCompletionNoticeIfNeeded(
             themeStyle: settingsModel.themeStyle
         )
@@ -710,22 +710,24 @@ final class AppModel {
         )
     }
 
-    private func synchronizeWithAuthentication() async {
+    private func synchronizeWithAuthentication(preservingNavigation: Bool = false) async {
         let previousLibraryUserID = libraryModel.userID
         user = authModel.user
-        selectedCategoryID = nil
+        if !preservingNavigation {
+            selectedCategoryID = nil
+            selectArticle(nil)
+            isCommandPalettePresented = false
+            if !hasExplicitDestinationSelection {
+                destination = user == nil ? .published : .inbox
+            }
+        }
         knownDeepAnalysisArticleIDs = []
         knownDeepAnalysisCount = nil
-        selectArticle(nil)
-        isCommandPalettePresented = false
         searchModel.prepareUser(
             userID: user?.id,
             view: .inbox
         )
         readerPositionStore.prepareUser(userID: user?.id)
-        if !hasExplicitDestinationSelection {
-            destination = user == nil ? .published : .inbox
-        }
         libraryModel.prepareUser(
             userID: user?.id,
             view: destination.libraryView ?? .published

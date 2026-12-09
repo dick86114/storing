@@ -122,19 +122,23 @@ struct ReaderWebView: NSViewRepresentable {
         } else if webView.loadedHeaderHTML != headerHTML {
             // 深度解析状态等只影响头部时，原位替换 .storing-reader-header，
             // 不再整篇 loadHTMLString 重载正文。
-            if !webView.updateHeaderHTML(headerHTML) {
-                webView.loadServerHTML(
-                    html,
-                    baseURL: baseURL,
-                    token: contentToken,
-                    savedState: savedReadingState,
-                    displayStyle: displayStyle,
-                    headerHTML: headerHTML
-                )
-                return
+            let token = contentToken
+            webView.updateHeaderHTML(headerHTML) { [weak webView] success in
+                guard let webView, webView.loadedToken == token else { return }
+                if success {
+                    // 头部与字号 / 宽度可能在同一次更新里变化，补一次样式应用。
+                    webView.apply(displayStyle)
+                } else {
+                    webView.loadServerHTML(
+                        html,
+                        baseURL: baseURL,
+                        token: contentToken,
+                        savedState: savedReadingState,
+                        displayStyle: displayStyle,
+                        headerHTML: headerHTML
+                    )
+                }
             }
-            // 头部与字号 / 宽度可能在同一次更新里变化，补一次样式应用。
-            webView.apply(displayStyle)
         } else {
             webView.apply(displayStyle)
         }
@@ -1379,11 +1383,17 @@ final class ReaderWKWebView: WKWebView {
     }
 
     /// 仅为头部变化做原位 DOM 替换，避免整篇正文重新加载。
-    /// 初次注入时头部为空或 DOM 中不存在锚点，返回 false 由调用方回退为整页加载。
-    @discardableResult
-    func updateHeaderHTML(_ headerHTML: String) -> Bool {
-        guard !loadedHeaderHTML.isEmpty, !headerHTML.isEmpty else { return false }
+    /// 初次注入时头部为空或 DOM 中不存在锚点时返回 false，由调用方回退为整页加载。
+    func updateHeaderHTML(
+        _ headerHTML: String,
+        completion: @escaping @MainActor (Bool) -> Void
+    ) {
+        guard !loadedHeaderHTML.isEmpty, !headerHTML.isEmpty else {
+            completion(false)
+            return
+        }
         let literal = Self.javaScriptStringLiteral(headerHTML)
+        let token = loadedToken
         evaluateJavaScript(
             """
             (function () {
@@ -1397,9 +1407,14 @@ final class ReaderWKWebView: WKWebView {
               return true;
             })();
             """
-        )
-        loadedHeaderHTML = headerHTML
-        return true
+        ) { [weak self] result, _ in
+            guard let self, self.loadedToken == token else { return }
+            let success = (result as? Bool) == true
+            if success {
+                self.loadedHeaderHTML = headerHTML
+            }
+            completion(success)
+        }
     }
 
     private static func javaScriptStringLiteral(_ value: String) -> String {

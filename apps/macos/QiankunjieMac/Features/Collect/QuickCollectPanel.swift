@@ -105,10 +105,8 @@ final class QuickCollectPanel: NSPanel, QuickCollectPresenting {
         contentViewController = hosting
     }
 
-    deinit {
-        MainActor.assumeIsolated {
-            removeOutsideClickMonitor()
-        }
+    isolated deinit {
+        removeOutsideClickMonitor()
     }
 
     func present(from statusBarButton: NSStatusBarButton?) {
