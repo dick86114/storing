@@ -116,8 +116,11 @@ import com.idickies.storing.ui.LibraryToolChip
 import com.idickies.storing.ui.LibraryTopBarIcon
 import com.idickies.storing.ui.CollectJobsSheetContent
 import com.idickies.storing.ui.components.AndroidBulkActionBar
-import com.idickies.storing.ShareReceiverScreen
+import com.idickies.storing.ShareReceiverSheetBackdropAndPanel
+import com.idickies.storing.ShareReceiverSheetState
 import com.idickies.storing.collect.CollectJobsUiState
+import com.idickies.storing.collect.SharedImportFile
+import java.io.File
 import com.idickies.storing.ui.LibrarySearchScreen
 import com.idickies.storing.ui.theme.ThemeMode
 import com.idickies.storing.library.ArchiveSourceFilter
@@ -329,7 +332,7 @@ internal fun UiLabScreen(
       UiLabScenario.Empty -> UiLabEmptyLibrary()
       UiLabScenario.Tasks -> UiLabTasks()
       UiLabScenario.States -> UiLabStates()
-      UiLabScenario.Share -> UiLabShare()
+      UiLabScenario.Share -> UiLabShare(captureMode)
       else -> UiLabLibrary(
         previewPresentationMode,
         onPresentationModeChange = { previewPresentationMode = it },
@@ -410,7 +413,7 @@ internal fun UiLabScreen(
         UiLabScenario.DeepAnalysis -> Unit
         UiLabScenario.Collect -> UiLabCollect()
         UiLabScenario.Poster -> Unit
-        UiLabScenario.Share -> UiLabShare()
+        UiLabScenario.Share -> UiLabShare(captureMode)
         UiLabScenario.Tasks -> UiLabTasks()
         UiLabScenario.States -> UiLabStates()
         UiLabScenario.Settings -> UiLabSettings()
@@ -904,10 +907,124 @@ private fun UiLabSettings() {
 
 
 @Composable
-private fun UiLabShare() {
-  val palette = com.idickies.storing.ui.theme.QiankunjieTheme.palette
-  Surface(color = palette.listBackground, modifier = Modifier.fillMaxSize()) {
-    ShareReceiverScreen(sharedText = "", importFiles = emptyList(), onFinished = {})
+private fun UiLabShare(captureMode: Boolean) {
+  var scene by rememberSaveable { mutableStateOf(ShareLabScene.Single.key) }
+  val shareState = remember(scene) { UiLabShareFixtures.stateFor(scene) }
+  Box(modifier = Modifier.fillMaxSize()) {
+    UiLabShareBackdrop()
+    ShareReceiverSheetBackdropAndPanel(
+      state = shareState,
+      sheetVisible = true,
+      animationsEnabled = false,
+      onSelect = {},
+      onDismissRequest = {},
+      onSubmit = {},
+    )
+    if (!captureMode) {
+      Row(
+        modifier = Modifier
+          .align(Alignment.TopStart)
+          .statusBarsPadding()
+          .fillMaxWidth()
+          .horizontalScroll(rememberScrollState())
+          .padding(start = 12.dp, end = 12.dp, top = 48.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+      ) {
+        ShareLabScene.entries.forEach { candidate ->
+          FilterChip(
+            selected = scene == candidate.key,
+            onClick = { scene = candidate.key },
+            label = { Text(candidate.title) },
+          )
+        }
+      }
+    }
+  }
+}
+
+private enum class ShareLabScene(val key: String, val title: String) {
+  Single("single", "微信单链接"),
+  Multi("multi", "多链接单选"),
+  Files("files", "文件 / ZIP"),
+  Error("error", "未识别态"),
+}
+
+private object UiLabShareFixtures {
+  private const val WECHAT_URL = "https://mp.weixin.qq.com/s/AQG1TwoUNGqBk5EsNwGqvQ"
+  private val multiUrls = listOf(
+    WECHAT_URL,
+    "https://github.com/nicbarker/clay",
+    "https://sspai.com/post/98412",
+  )
+  private val files = listOf(
+    SharedImportFile("产品评审讨论记录.zip", File("/tmp/ui-lab/产品评审讨论记录.zip"), 2_516_582),
+    SharedImportFile("架构白板手稿.png", File("/tmp/ui-lab/架构白板手稿.png"), 884_736),
+  )
+
+  fun stateFor(scene: String): ShareReceiverSheetState = when (scene) {
+    ShareLabScene.Multi.key -> ShareReceiverSheetState(
+      urls = multiUrls,
+      selectedUrl = multiUrls.first(),
+    )
+    ShareLabScene.Files.key -> ShareReceiverSheetState(importFiles = files)
+    ShareLabScene.Error.key -> ShareReceiverSheetState()
+    else -> ShareReceiverSheetState(
+      urls = listOf(WECHAT_URL),
+      selectedUrl = WECHAT_URL,
+      shareTitle = "把复杂状态收敛到单一可信源的工程实践",
+    )
+  }
+}
+
+/** 模拟分享来源：一层极简的微信深色阅读页，用于验证蒙层下透出原 App 的真实观感。 */
+@Composable
+private fun UiLabShareBackdrop() {
+  val background = Color(0xFF11141B)
+  val ink = Color(0xFFEDEFF2)
+  val muted = Color(0xFF9CA3AF)
+  Column(
+    modifier = Modifier
+      .fillMaxSize()
+      .background(background)
+      .statusBarsPadding()
+      .padding(horizontal = 16.dp, vertical = 18.dp),
+    verticalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Text(
+        text = "架构实践手记",
+        fontSize = 12.5.sp,
+        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+        color = ink,
+      )
+      Text(text = "···", fontSize = 14.sp, color = ink)
+    }
+    HorizontalDivider(thickness = 1.dp, color = Color(0x24FFFFFF))
+    Text(
+      text = "把复杂状态收敛到单一可信源的工程实践",
+      fontSize = 16.sp,
+      lineHeight = 22.sp,
+      fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+      color = ink,
+      modifier = Modifier.padding(top = 4.dp),
+    )
+    Text(
+      text = "公众号 · 架构实践手记 · 昨天 21:40",
+      fontSize = 11.sp,
+      color = muted,
+    )
+    listOf(0.96f, 0.88f, 0.92f, 0.72f, 0.9f, 0.84f).forEach { fraction ->
+      Box(
+        modifier = Modifier
+          .fillMaxWidth(fraction)
+          .height(9.dp)
+          .background(Color(0x26FFFFFF), RoundedCornerShape(5.dp)),
+      )
+    }
   }
 }
 
