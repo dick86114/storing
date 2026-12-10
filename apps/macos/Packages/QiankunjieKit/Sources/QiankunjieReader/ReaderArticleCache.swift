@@ -71,6 +71,12 @@ public actor ReaderArticleCache: ReaderArticleCaching {
     private let maximumDiskSize: Int64
     private let maximumAge: TimeInterval
     private let fileManager: FileManager
+    /// 最近 20 篇详情常驻内存，切阅时不再读盘 + JSON 解码。
+    private var memoryCache: [String: ArticleDetail] = [:]
+    private var memoryOrder: [String] = []
+    private let memoryLimit = 20
+    private var writesSinceTrim = 0
+    private var lastTrimDate = Date.distantPast
 
     public init(
         directoryURL: URL? = nil,
@@ -89,6 +95,22 @@ public actor ReaderArticleCache: ReaderArticleCaching {
         userID: Int?
     ) async throws -> ArticleDetail? {
         let fileURL = cacheFileURL(selection: selection, userID: userID)
+        let key = fileURL.lastPathComponent
+        if let memory = memoryCache[key], isSameArticle(memory, selection: selection) {
+            // 内存命中也要遵守磁盘存在性与过期时间。
+            if !fileManager.fileExists(atPath: fileURL.path) {
+                removeMemory(key)
+            } else if maximumAge > 0,
+               let modifiedAt = try? fileURL.resourceValues(
+                   forKeys: [.contentModificationDateKey]
+               ).contentModificationDate,
+               Date().timeIntervalSince(modifiedAt) > maximumAge {
+                removeMemory(key)
+            } else {
+                touchMemory(key)
+                return memory
+            }
+        }
         guard fileManager.fileExists(atPath: fileURL.path) else {
             return nil
         }
@@ -99,6 +121,7 @@ public actor ReaderArticleCache: ReaderArticleCaching {
             let modifiedAt = values?.contentModificationDate,
             Date().timeIntervalSince(modifiedAt) > maximumAge
         {
+            removeMemory(key)
             try? fileManager.removeItem(at: fileURL)
             return nil
         }
@@ -107,6 +130,7 @@ public actor ReaderArticleCache: ReaderArticleCaching {
             let data = try Data(contentsOf: fileURL)
             let detail = try JSONDecoder.qiankunjie.decode(ArticleDetail.self, from: data)
             guard isSameArticle(detail, selection: selection) else {
+                removeMemory(key)
                 try? fileManager.removeItem(at: fileURL)
                 return nil
             }
@@ -114,11 +138,32 @@ public actor ReaderArticleCache: ReaderArticleCaching {
                 [.modificationDate: Date()],
                 ofItemAtPath: fileURL.path
             )
+            storeMemory(detail, key: key)
             return detail
         } catch {
+            removeMemory(key)
             try? fileManager.removeItem(at: fileURL)
             return nil
         }
+    }
+
+    private func storeMemory(_ detail: ArticleDetail, key: String) {
+        memoryCache[key] = detail
+        touchMemory(key)
+        while memoryOrder.count > memoryLimit {
+            let evicted = memoryOrder.removeFirst()
+            memoryCache.removeValue(forKey: evicted)
+        }
+    }
+
+    private func touchMemory(_ key: String) {
+        memoryOrder.removeAll { $0 == key }
+        memoryOrder.append(key)
+    }
+
+    private func removeMemory(_ key: String) {
+        memoryCache.removeValue(forKey: key)
+        memoryOrder.removeAll { $0 == key }
     }
 
     public func save(
@@ -128,11 +173,25 @@ public actor ReaderArticleCache: ReaderArticleCaching {
     ) async throws {
         try ensureDirectoryExists()
         let data = try JSONEncoder.qiankunjie.encode(detail)
+        let fileURL = cacheFileURL(selection: selection, userID: userID)
         try data.write(
-            to: cacheFileURL(selection: selection, userID: userID),
+            to: fileURL,
             options: .atomic
         )
-        try trimIfNeeded()
+        let key = fileURL.lastPathComponent
+        // 超容量写入立即裁剪；常规写入每 10 次或 10 分钟才扫描一次目录。
+        writesSinceTrim += 1
+        let oversized = Int64(data.count) > maximumDiskSize
+        if oversized || writesSinceTrim >= 10 || Date().timeIntervalSince(lastTrimDate) > 600 {
+            writesSinceTrim = 0
+            lastTrimDate = Date()
+            try trimIfNeeded()
+        }
+        if fileManager.fileExists(atPath: fileURL.path) {
+            storeMemory(detail, key: key)
+        } else {
+            removeMemory(key)
+        }
     }
 
     public func remove(
@@ -140,6 +199,7 @@ public actor ReaderArticleCache: ReaderArticleCaching {
         userID: Int?
     ) async throws {
         let fileURL = cacheFileURL(selection: selection, userID: userID)
+        removeMemory(fileURL.lastPathComponent)
         guard fileManager.fileExists(atPath: fileURL.path) else {
             return
         }
@@ -147,6 +207,8 @@ public actor ReaderArticleCache: ReaderArticleCaching {
     }
 
     public func clear() async throws {
+        memoryCache.removeAll()
+        memoryOrder.removeAll()
         guard fileManager.fileExists(atPath: directoryURL.path) else {
             return
         }

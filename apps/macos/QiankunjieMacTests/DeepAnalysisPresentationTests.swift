@@ -50,27 +50,6 @@ final class DeepAnalysisPresentationTests: XCTestCase {
         )
     }
 
-    func testListMarkerReflectsGenerationStates() {
-        XCTAssertEqual(DeepAnalysisListMarker.of(nil).kind, .hidden)
-        XCTAssertEqual(
-            DeepAnalysisListMarker.of(DeepAnalysisSummary(status: "running")).kind,
-            .running
-        )
-        XCTAssertEqual(
-            DeepAnalysisListMarker.of(DeepAnalysisSummary(status: "succeeded")).kind,
-            .ready
-        )
-        XCTAssertEqual(
-            DeepAnalysisListMarker.of(DeepAnalysisSummary(status: "failed")).kind,
-            .failed
-        )
-        XCTAssertTrue(
-            DeepAnalysisListMarker.of(
-                DeepAnalysisSummary(status: "succeeded", stale: true)
-            ).helpText.contains("旧版正文")
-        )
-    }
-
     func testReportAnalyticsDriveEvidenceStanceAndWritingSections() {
         let report = UILabFixtures.deepAnalysisRecord.reportJson!
         let evidence = DeepAnalysisReportAnalytics.evidenceMix(report)

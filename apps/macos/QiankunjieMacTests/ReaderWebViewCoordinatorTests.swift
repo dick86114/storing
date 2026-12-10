@@ -233,3 +233,23 @@ struct ReaderWebViewCoordinatorTests {
         #expect(scriptAction == .block)
     }
 }
+
+    @Test func 暗色脚本采用两遍读写分离并保护代码块() {
+        let script = ReaderContentStyle.readerThemeScript
+
+        // 先批量读取计算样式，再统一写入。
+        #expect(script.contains("第一遍：只读"))
+        #expect(script.contains("第二遍：只写"))
+        #expect(script.contains("reads.push"))
+        #expect(script.contains("isThemeCandidate"))
+        // <pre>/<code> 纳入对比度保护，且脚本从不写字体与空白相关属性。
+        #expect(script.contains("PRE: 1"))
+        #expect(script.contains("CODE: 1"))
+        #expect(script.contains("KBD: 1"))
+        #expect(!script.contains("font-family"))
+        #expect(!script.contains("white-space"))
+        #expect(!script.contains("padding"))
+        // MutationObserver 仍经 requestAnimationFrame 合批。
+        #expect(script.contains("requestAnimationFrame"))
+        #expect(script.contains("writing"))
+    }

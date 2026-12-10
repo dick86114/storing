@@ -267,7 +267,8 @@ struct DetailPolishTests {
         #expect(readerWeb.contains("margin: 6px 0 0 !important"))
         #expect(readerWeb.contains("margin: 6px 0 10px !important"))
         #expect(readerWeb.contains("margin: 20px 0 18px !important"))
-        #expect(readerWeb.contains(#"hasPrefix("<figure class=\"storing-cover\"")"#))
+        #expect(readerWeb.contains("[.caseInsensitive, .anchored]"))
+        #expect(readerWeb.contains(#""<figure class=\"storing-cover\"""#))
         #expect(!composer.contains("storing-ai-watermark"))
     }
 

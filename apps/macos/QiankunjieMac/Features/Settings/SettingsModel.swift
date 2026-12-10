@@ -150,15 +150,8 @@ struct DeviceSession: Decodable, Equatable, Identifiable, Sendable {
         }
 
         // 服务端时间保留毫秒；这里显式解析，避免严格 ISO8601 策略丢掉会话时间。
-        let fractionalFormatter = ISO8601DateFormatter()
-        fractionalFormatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let date = fractionalFormatter.date(from: value) {
-            return date
-        }
-
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime]
-        return formatter.date(from: value)
+        return SharedFormatters.iso8601Fractional.date(from: value)
+            ?? SharedFormatters.iso8601.date(from: value)
     }
 }
 
@@ -332,9 +325,6 @@ final class SettingsModel {
             readerMeasure = preference
         }
 
-        // 旧静态色板在根级主题容器挂载前也要拿到正确主题，避免首帧闪回经典主题。
-        QiankunjieColors.activeThemeStyle = themeStyle
-
         // 启动就应用一次外观，保证从菜单栏等不经过主窗口的入口进入时也是正确外观。
         AppearanceApplier.apply(appearance)
         installSystemAppearanceObserverIfNeeded()
@@ -362,7 +352,6 @@ final class SettingsModel {
 
         themeStyle = style
         appearanceDefaults.set(style.rawValue, forKey: Self.themeStyleStorageKey)
-        QiankunjieColors.activeThemeStyle = style
     }
 
     func setShowMomentumRing(_ isVisible: Bool) {
@@ -406,7 +395,8 @@ final class SettingsModel {
             \.effectiveAppearance,
             options: [.new]
         ) { [weak self] _, _ in
-            MainActor.assumeIsolated {
+            // 外观 KVO 可能跟随系统主题在任意线程触发，统一回到主线程再改状态。
+            Task { @MainActor [weak self] in
                 self?.systemColorScheme = Self.colorScheme(for: NSApplication.shared.effectiveAppearance)
             }
         }

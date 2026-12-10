@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import QiankunjieCore
 
 public actor GitHubUpdateService: UpdateChecking, UpdateDownloading, UpdateLogProviding {
     private static let releasesURL = URL(
@@ -30,10 +31,12 @@ public actor GitHubUpdateService: UpdateChecking, UpdateDownloading, UpdateLogPr
         self.network = network
         self.mirrorBaseProvider = mirrorBaseProvider ?? { nil }
         self.gitHubTokenProvider = gitHubTokenProvider ?? { nil }
-        self.cacheDirectory = cacheDirectory ?? FileManager.default.urls(
-            for: .cachesDirectory,
-            in: .userDomainMask
-        )[0].appendingPathComponent("QiankunjieUpdates", isDirectory: true)
+        self.cacheDirectory = cacheDirectory ?? (
+            FileManager.default.urls(
+                for: .cachesDirectory,
+                in: .userDomainMask
+            ).first ?? FileManager.default.temporaryDirectory
+        ).appendingPathComponent("QiankunjieUpdates", isDirectory: true)
         self.retryDelay = retryDelay
     }
 
@@ -244,9 +247,10 @@ public actor GitHubUpdateService: UpdateChecking, UpdateDownloading, UpdateLogPr
             let assetName = Self.dmgName(inText: entry.content)
                 ?? Self.defaultAssetName(for: version)
 
-            let downloadURL = URL(
-                string: "https://github.com/dick86114/storing/releases/download/\(tag)/\(assetName)"
-            )!
+            guard let downloadURL = Self.releaseDownloadURL(tag: tag, assetName: assetName) else {
+                // Atom 输入来自远程且不可信，构造不出合法 URL 时跳过该条目而不是崩溃。
+                return nil
+            }
             return AppRelease(
                 version: version,
                 tagName: tag,
@@ -283,9 +287,10 @@ public actor GitHubUpdateService: UpdateChecking, UpdateDownloading, UpdateLogPr
             throw UpdateServiceError.invalidResponse
         }
 
-        let normalizedHeaders = Dictionary(uniqueKeysWithValues: response.headers.map {
-            ($0.key.lowercased(), $0.value)
-        })
+        let normalizedHeaders = Dictionary(
+            response.headers.map { ($0.key.lowercased(), $0.value) },
+            uniquingKeysWith: { _, new in new }
+        )
         let acceptedContentRange: (start: Int64, total: Int64?)?
         if response.statusCode == 206, resumeOffset > 0 {
             acceptedContentRange = normalizedHeaders["content-range"].flatMap(Self.contentRange)
@@ -398,9 +403,10 @@ public actor GitHubUpdateService: UpdateChecking, UpdateDownloading, UpdateLogPr
         _ response: UpdateDataResponse,
         tokenConfigured: Bool
     ) -> UpdateServiceError {
-        let normalizedHeaders = Dictionary(uniqueKeysWithValues: response.headers.map {
-            ($0.key.lowercased(), $0.value)
-        })
+        let normalizedHeaders = Dictionary(
+            response.headers.map { ($0.key.lowercased(), $0.value) },
+            uniquingKeysWith: { _, new in new }
+        )
         let remaining = normalizedHeaders["x-ratelimit-remaining"]
         let hasRetryAfter = normalizedHeaders["retry-after"] != nil
         if response.statusCode == 429 || (response.statusCode == 403 && (remaining == "0" || hasRetryAfter)) {
@@ -471,15 +477,37 @@ public actor GitHubUpdateService: UpdateChecking, UpdateDownloading, UpdateLogPr
         "Qiankunjie-\(version)-arm64.dmg"
     }
 
+    /// 远程 Atom 字段不可信：tag / 资源名可能包含空格、中文或方括号，
+    /// 这里按路径段百分比编码后再构造 URL，失败返回 nil 由调用方跳过条目。
+    static func releaseDownloadURL(tag: String, assetName: String) -> URL? {
+        guard !tag.isEmpty, !assetName.isEmpty else { return nil }
+
+        let allowedPathSegment = CharacterSet.urlPathAllowed
+            .subtracting(CharacterSet(charactersIn: "/%?#"))
+        guard
+            let encodedTag = tag.addingPercentEncoding(withAllowedCharacters: allowedPathSegment),
+            let encodedAsset = assetName.addingPercentEncoding(withAllowedCharacters: allowedPathSegment)
+        else {
+            return nil
+        }
+
+        var components = URLComponents()
+        components.scheme = "https"
+        components.host = "github.com"
+        components.percentEncodedPath =
+            "/dick86114/storing/releases/download/\(encodedTag)/\(encodedAsset)"
+        guard let url = components.url, url.host == "github.com" else { return nil }
+        return url
+    }
+
     private static func checksum(in text: String) -> String? {
         text.lowercased().firstMatch(of: /[0-9a-f]{64}/).map { String($0.output) }
     }
 
     private static func parseDate(_ value: String?) -> Date? {
         guard let value else { return nil }
-        let fractionalFormatter = ISO8601DateFormatter()
-        fractionalFormatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return fractionalFormatter.date(from: value) ?? ISO8601DateFormatter().date(from: value)
+        return SharedFormatters.iso8601Fractional.date(from: value)
+            ?? SharedFormatters.iso8601.date(from: value)
     }
 
     private static func plainText(fromHTML html: String) -> String {

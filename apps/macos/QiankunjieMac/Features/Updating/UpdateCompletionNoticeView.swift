@@ -500,7 +500,10 @@ final class UpdateCompletionNoticeWindowController: NSObject, NSWindowDelegate {
     private var window: NSWindow?
 
     @discardableResult
-    func presentPendingUpdateCompletionNoticeIfNeeded(defaults: UserDefaults = .standard) -> Bool {
+    func presentPendingUpdateCompletionNoticeIfNeeded(
+        defaults: UserDefaults = .standard,
+        themeStyle: AppThemeStyle = .classicJade
+    ) -> Bool {
         guard let notice = UpdateCompletionNotice.consume(defaults: defaults) else {
             return false
         }
@@ -511,12 +514,16 @@ final class UpdateCompletionNoticeWindowController: NSObject, NSWindowDelegate {
         let resolvedNotes = cachedNotes ?? UpdateReleaseNotesText.normalized(notice.notes, version: notice.version)
         present(
             notice.replacingNotes(resolvedNotes),
-            presentation: .updateCompleted
+            presentation: .updateCompleted,
+            themeStyle: themeStyle
         )
         return true
     }
 
-    func presentCurrentVersion(version: String = QiankunjieMacMetadata.appVersion) {
+    func presentCurrentVersion(
+        version: String = QiankunjieMacMetadata.appVersion,
+        themeStyle: AppThemeStyle = .classicJade
+    ) {
         let cachedNotes = UpdateReleaseNotesText.normalized(
             UpdateLogCache().read(currentVersion: version),
             version: version
@@ -545,21 +552,23 @@ final class UpdateCompletionNoticeWindowController: NSObject, NSWindowDelegate {
         present(
             notice,
             presentation: .currentVersion,
-            loadNotes: loadNotes
+            loadNotes: loadNotes,
+            themeStyle: themeStyle
         )
     }
 
     func present(
         _ notice: UpdateCompletionNotice,
         presentation: UpdateNoticePresentation = .updateCompleted,
-        loadNotes: (@Sendable () async -> String?)? = nil
+        loadNotes: (@Sendable () async -> String?)? = nil,
+        themeStyle: AppThemeStyle = .classicJade
     ) {
         if let window {
             window.close()
             self.window = nil
         }
 
-        let rootView = QiankunjieTheme(style: QiankunjieColors.activeThemeStyle) {
+        let rootView = QiankunjieTheme(style: themeStyle) {
             UpdateCompletionNoticeView(
                 notice: notice,
                 presentation: presentation,
@@ -605,6 +614,13 @@ final class UpdateCompletionNoticeWindowController: NSObject, NSWindowDelegate {
 
     func close() {
         window?.close()
+        // 关窗后立即断开强引用，释放 NSWindow 与 NSHostingController。
+        window = nil
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        guard let closing = notification.object as? NSWindow, closing === window else { return }
+        window = nil
     }
 
     private func centerWindowOnCurrentScreen(_ window: NSWindow) {

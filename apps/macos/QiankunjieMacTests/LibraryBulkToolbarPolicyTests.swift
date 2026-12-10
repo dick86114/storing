@@ -55,7 +55,7 @@ struct LibraryBulkToolbarPolicyTests {
 
         let picker = try String(contentsOf: repositoryRoot.appendingPathComponent("QiankunjieMac/Features/Library/BulkCategorySelectionSheet.swift"), encoding: .utf8)
         let reader = try String(contentsOf: repositoryRoot.appendingPathComponent("QiankunjieMac/Features/Reader/ReaderPaneView.swift"), encoding: .utf8)
-        let actionBar = try String(contentsOf: repositoryRoot.appendingPathComponent("QiankunjieMac/Features/Reader/ArticleActionBar.swift"), encoding: .utf8)
+        let actionBar = try String(contentsOf: repositoryRoot.appendingPathComponent("QiankunjieMac/Features/Reader/ReaderToolbar.swift"), encoding: .utf8)
         let library = try String(contentsOf: repositoryRoot.appendingPathComponent("QiankunjieMac/Features/Library/CompactArticleListView.swift"), encoding: .utf8)
         let categorySettings = try String(contentsOf: repositoryRoot.appendingPathComponent("QiankunjieMac/Features/Settings/CategoryManagementView.swift"), encoding: .utf8)
 

@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Observation
 
@@ -22,6 +23,8 @@ final class ReadingActivityStore {
     private let now: () -> Date
     private let calendar: Calendar
     private var userID: Int?
+    @ObservationIgnored private var persistTask: Task<Void, Never>?
+    @ObservationIgnored private var activityObservers: [NSObjectProtocol] = []
 
     init(
         defaults: UserDefaults = .standard,
@@ -32,6 +35,29 @@ final class ReadingActivityStore {
         self.now = now
         self.calendar = calendar
         load()
+
+        // 防抖落盘期间失焦 / 退出，必须先把最后进度写回。
+        for name in [
+            NSApplication.willResignActiveNotification,
+            NSApplication.willTerminateNotification,
+        ] {
+            activityObservers.append(
+                NotificationCenter.default.addObserver(
+                    forName: name,
+                    object: nil,
+                    queue: .main
+                ) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.flushLastRead() }
+                }
+            )
+        }
+    }
+
+    isolated deinit {
+        persistTask?.cancel()
+        for observer in activityObservers {
+            NotificationCenter.default.removeObserver(observer)
+        }
     }
 
     func prepareUser(_ userID: Int?) {
@@ -64,6 +90,24 @@ final class ReadingActivityStore {
             progress: min(1, max(0, progress)),
             readAt: now()
         )
+        persistLastReadDebounced()
+    }
+
+    /// 滚动时进度消息很密集，1.5 秒静默后再落盘，避免每 2% 都同步写 UserDefaults。
+    private func persistLastReadDebounced() {
+        persistTask?.cancel()
+        persistTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(1500))
+            guard let self, !Task.isCancelled else { return }
+            self.persistTask = nil
+            self.persistLastRead()
+        }
+    }
+
+    /// 失焦 / 关闭阅读器 / 退出前立即落盘未写入的续读进度。
+    func flushLastRead() {
+        persistTask?.cancel()
+        persistTask = nil
         persistLastRead()
     }
 

@@ -1588,9 +1588,8 @@ struct AiSettingsView: View {
 
     /// 后端返回 ISO8601 字符串，界面上转成易读的本地时间。
     static func displayDate(_ raw: String) -> String {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        let date = formatter.date(from: raw) ?? ISO8601DateFormatter().date(from: raw)
+        let date = SharedFormatters.iso8601Fractional.date(from: raw)
+            ?? SharedFormatters.iso8601.date(from: raw)
         guard let date else { return raw }
         return date.formatted(.dateTime.year().month().day().hour().minute())
     }
@@ -1600,9 +1599,8 @@ struct AiSettingsView: View {
     }
 
     private func compactDisplayDate(_ raw: String) -> String {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        let date = formatter.date(from: raw) ?? ISO8601DateFormatter().date(from: raw)
+        let date = SharedFormatters.iso8601Fractional.date(from: raw)
+            ?? SharedFormatters.iso8601.date(from: raw)
         guard let date else { return raw }
         return date.formatted(.dateTime.month(.twoDigits).day(.twoDigits).hour().minute())
     }

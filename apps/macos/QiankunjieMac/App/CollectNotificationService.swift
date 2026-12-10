@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import QiankunjieCollect
 import QiankunjieCore
 import UserNotifications
@@ -72,6 +73,7 @@ final class CollectNotificationService: NSObject, CollectNotificationObserving, 
     private let onOpenTaskList: @MainActor () -> Void
     private var announcedNotifications = Set<AnnouncedNotification>()
     private var observationTask: Task<Void, Never>?
+    private var activeObservationResume: ObservationResumeOnce?
     private var currentUserID: Int?
     private weak var observedModel: CollectModel?
 
@@ -97,36 +99,72 @@ final class CollectNotificationService: NSObject, CollectNotificationObserving, 
     func startObserving(model: CollectModel) {
         stopObserving()
         observedModel = model
-        var hasBaseline = false
-        var observedUserID = model.userID
         currentUserID = model.userID
 
-        observationTask = Task { [weak model] in
+        // 事件驱动：只在采集任务 / 当前任务 / 加载态 / 账号变化时唤醒，
+        // 空闲时不再每秒轮询，让系统恢复正常 App Nap。
+        observationTask = Task { [weak self, weak model] in
+            guard let self, let model else { return }
+            var hasBaseline = false
+            var observedUserID = model.userID
+
             while !Task.isCancelled {
-                if let model, observedUserID != model.userID {
+                if observedUserID != model.userID {
                     observedUserID = model.userID
-                    currentUserID = model.userID
+                    self.currentUserID = model.userID
+                    self.announcedNotifications.removeAll()
                     hasBaseline = false
-                    announcedNotifications.removeAll()
                 }
 
-                if let model, !model.isLoadingJobs {
-                    let jobs = [model.currentJob].compactMap { $0 } + model.jobs
+                if !model.isLoadingJobs {
+                    let jobs = Self.snapshotJobs(of: model)
                     if hasBaseline {
-                        await synchronizeJobs(jobs, userID: model.userID)
+                        await self.synchronizeJobs(jobs, userID: model.userID)
                     } else {
-                        prepareExistingJobs(jobs)
+                        self.prepareExistingJobs(jobs)
                         hasBaseline = true
                     }
                 }
-                try? await Task.sleep(for: .seconds(1))
+
+                await self.waitForModelChange(model)
             }
         }
+    }
+
+    private static func snapshotJobs(of model: CollectModel) -> [CollectJob] {
+        [model.currentJob].compactMap { $0 } + model.jobs
+    }
+
+    private func waitForModelChange(_ model: CollectModel) async {
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                let resumeOnce = ObservationResumeOnce(continuation)
+                activeObservationResume = resumeOnce
+                withObservationTracking {
+                    _ = model.jobs
+                    _ = model.currentJob
+                    _ = model.isLoadingJobs
+                    _ = model.userID
+                } onChange: {
+                    resumeOnce.resume()
+                }
+            }
+        } onCancel: {
+            Task { @MainActor [weak self] in
+                self?.activeObservationResume?.resume()
+            }
+        }
+        activeObservationResume = nil
+        // onChange 在属性 willSet 阶段触发，让出一次让新值真正落地后再读取。
+        await Task.yield()
     }
 
     func stopObserving() {
         observationTask?.cancel()
         observationTask = nil
+        // 取消后唤醒正在等待下一次变化的续体，否则任务会悬挂到模型下一次变更。
+        activeObservationResume?.resume()
+        activeObservationResume = nil
         observedModel = nil
         currentUserID = nil
     }
@@ -246,5 +284,23 @@ final class CollectNotificationService: NSObject, CollectNotificationObserving, 
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         return try encoder.encode(job)
+    }
+}
+
+/// `withObservationTracking` 的 onChange 与取消处理可能同时到达，保证续体只 resume 一次。
+final class ObservationResumeOnce: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<Void, Never>?
+
+    init(_ continuation: CheckedContinuation<Void, Never>) {
+        self.continuation = continuation
+    }
+
+    func resume() {
+        lock.lock()
+        let continuation = self.continuation
+        self.continuation = nil
+        lock.unlock()
+        continuation?.resume()
     }
 }

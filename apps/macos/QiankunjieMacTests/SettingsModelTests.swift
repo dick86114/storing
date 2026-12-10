@@ -104,7 +104,6 @@ struct SettingsModelTests {
         let (defaults, suiteName) = try 临时偏好存储()
         defer {
             defaults.removePersistentDomain(forName: suiteName)
-            QiankunjieColors.activeThemeStyle = .classicJade
         }
 
         let first = SettingsModel(

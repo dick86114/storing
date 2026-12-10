@@ -95,34 +95,6 @@ public struct ArticleCategoryResult: Codable, Hashable, Sendable {
     }
 }
 
-public struct ArticleAiStatus: Decodable, Equatable, Sendable {
-    public let aiStatus: String
-    public let aiErrorCode: String?
-    public let aiErrorMessage: String?
-    public let aiModel: String?
-    public let aiTotalTokens: Int?
-    public let deepAnalysis: DeepAnalysisSummary?
-
-    public init(from decoder: any Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        aiStatus = try container.decode(String.self, forKey: .aiStatus)
-        aiErrorCode = try container.decodeIfPresent(String.self, forKey: .aiErrorCode)
-        aiErrorMessage = try container.decodeIfPresent(String.self, forKey: .aiErrorMessage)
-        aiModel = try container.decodeIfPresent(String.self, forKey: .aiModel)
-        aiTotalTokens = try container.decodeIfPresent(Int.self, forKey: .aiTotalTokens)
-        deepAnalysis = try container.decodeIfPresent(DeepAnalysisSummary.self, forKey: .deepAnalysis)
-    }
-
-    enum CodingKeys: String, CodingKey {
-        case aiStatus
-        case aiErrorCode
-        case aiErrorMessage
-        case aiModel
-        case aiTotalTokens
-        case deepAnalysis = "deepAnalysis"
-    }
-}
-
 public struct ArticleCard: Codable, Hashable, Sendable {
     public let id: Int
     public let title: String?
@@ -460,28 +432,20 @@ public extension JSONDecoder {
             let container = try decoder.singleValueContainer()
             let rawValue = try container.decode(String.self)
 
-            let fractionalFormatter = ISO8601DateFormatter()
-            fractionalFormatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+            let fractionalFormatter = SharedFormatters.iso8601Fractional
             if let date = fractionalFormatter.date(from: rawValue) {
                 return date
             }
 
-            let formatter = ISO8601DateFormatter()
-            formatter.formatOptions = [.withInternetDateTime]
-            if let date = formatter.date(from: rawValue) {
+            if let date = SharedFormatters.iso8601.date(from: rawValue) {
                 return date
             }
 
-            let sqlFormatter = DateFormatter()
-            sqlFormatter.locale = Locale(identifier: "en_US_POSIX")
-            sqlFormatter.timeZone = TimeZone(identifier: "Asia/Shanghai")
-            sqlFormatter.dateFormat = "yyyy-MM-dd HH:mm:ss.SSS"
-            if let date = sqlFormatter.date(from: rawValue) {
+            if let date = SharedFormatters.sqlDate.date(from: rawValue) {
                 return date
             }
 
-            sqlFormatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
-            if let date = sqlFormatter.date(from: rawValue) {
+            if let date = SharedFormatters.sqlDateWithoutMillis.date(from: rawValue) {
                 return date
             }
 

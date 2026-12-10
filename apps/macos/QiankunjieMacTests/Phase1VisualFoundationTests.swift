@@ -39,13 +39,13 @@ struct Phase1VisualFoundationTests {
     }
 
     @Test func 阅读器深色交互控件使用高对比主题色() throws {
-        let actionBar = try 源码("Features/Reader/ArticleActionBar.swift")
+        let toolbar = try 源码("Features/Reader/ReaderToolbar.swift")
         let reader = try 源码("Features/Reader/ReaderPaneView.swift")
 
-        #expect(actionBar.contains("palette.onAccentGold"))
-        #expect(actionBar.contains("palette.accentSoftPill"))
-        #expect(!actionBar.contains("QiankunjieColors.lightAccent"))
-        #expect(!actionBar.contains("colorScheme == .dark ? .white : .black"))
+        #expect(toolbar.contains("palette.onAccentGold"))
+        #expect(toolbar.contains("palette.accentSoftPill"))
+        #expect(!toolbar.contains("QiankunjieColors.lightAccent"))
+        #expect(!toolbar.contains("colorScheme == .dark ? .white : .black"))
         #expect(reader.contains("Color.black.opacity(0.65)"))
         #expect(!reader.contains(".background(.white.opacity(0.9), in: Circle())"))
     }

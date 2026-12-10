@@ -1,4 +1,5 @@
 import Foundation
+import QiankunjieCore
 import QiankunjieDesignSystem
 import QiankunjieReader
 import SwiftUI
@@ -116,11 +117,7 @@ struct ReaderArticleCacheSettingsView: View {
         guard byteCount > 0 else {
             return "0 B"
         }
-        let formatter = ByteCountFormatter()
-        formatter.countStyle = .file
-        formatter.allowedUnits = [.useKB, .useMB, .useGB]
-        formatter.includesUnit = true
-        formatter.isAdaptive = true
+        let formatter = SharedFormatters.fileByteCount
         return formatter.string(fromByteCount: byteCount)
     }
 }

@@ -17,30 +17,62 @@ final class PDFArticleRenderer: NSObject, WKNavigationDelegate {
         )
         webView.navigationDelegate = self
         self.webView = webView
+        defer {
+            // WebContent 崩溃、用户取消或正常完成后都释放 WebView，避免一直挂着进程。
+            webView.navigationDelegate = nil
+            webView.stopLoading()
+            self.webView = nil
+            self.continuation = nil
+        }
 
-        try await withCheckedThrowingContinuation { continuation in
-            self.continuation = continuation
-            webView.loadHTMLString(html, baseURL: baseURL)
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                self.continuation = continuation
+                webView.loadHTMLString(html, baseURL: baseURL)
+            }
+        } onCancel: {
+            Task { @MainActor [weak self] in
+                self?.resume(throwing: CancellationError())
+                self?.webView?.stopLoading()
+            }
         }
 
         let pdfConfiguration = WKPDFConfiguration()
         let data = try await webView.pdf(configuration: pdfConfiguration)
         try data.write(to: url, options: .atomic)
-        self.webView = nil
+    }
+
+    private func resume(throwing error: (any Error)? = nil) {
+        guard let continuation else { return }
+        self.continuation = nil
+        if let error {
+            continuation.resume(throwing: error)
+        } else {
+            continuation.resume()
+        }
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        continuation?.resume()
-        continuation = nil
+        resume()
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-        continuation?.resume(throwing: error)
-        continuation = nil
+        resume(throwing: error)
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        continuation?.resume(throwing: error)
-        continuation = nil
+        resume(throwing: error)
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        resume(throwing: PDFArticleRendererError.webContentProcessTerminated)
+    }
+}
+
+enum PDFArticleRendererError: LocalizedError {
+    case webContentProcessTerminated
+
+    var errorDescription: String? {
+        "PDF 导出失败：网页渲染进程已退出，请重试。"
     }
 }

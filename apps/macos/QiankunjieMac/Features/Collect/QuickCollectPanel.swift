@@ -36,6 +36,9 @@ final class QuickCollectPanel: NSPanel, QuickCollectPresenting {
     private var onInputFocusChange: @MainActor (Bool) -> Void = { _ in }
     private var outsideClickMonitor: Any?
     private var localClickMonitor: Any?
+    private var hostingController: NSHostingController<QuickCollectPanelContent>?
+    /// 每次打开递增；淡出动画结束时若已经重新打开，就不能把新面板关掉。
+    private var presentationEpoch = 0
     private var isInputFocused = false
     /// 菜单栏图标按下瞬间的面板状态。按钮 action 要等鼠标抬起才触发，
     /// 期间面板可能已经被隐藏，直接读 `isVisible` 会把「收起」误判成「打开」。
@@ -84,7 +87,7 @@ final class QuickCollectPanel: NSPanel, QuickCollectPresenting {
             self?.dismiss()
             onOpenMainWindow()
         }
-        contentView = NSHostingController(
+        let hosting = NSHostingController(
             rootView: QuickCollectPanelContent(
                 model: model,
                 authModel: authModel,
@@ -96,12 +99,20 @@ final class QuickCollectPanel: NSPanel, QuickCollectPresenting {
                     self?.dismiss()
                 }
             )
-        ).view
+        )
+        hostingController = hosting
+        // 通过 contentViewController 合法持有 SwiftUI 控制器，避免只挂 .view 导致控制器释放。
+        contentViewController = hosting
+    }
+
+    isolated deinit {
+        removeOutsideClickMonitor()
     }
 
     func present(from statusBarButton: NSStatusBarButton?) {
         statusItemPressStartedVisible = nil
         isInputFocused = false
+        presentationEpoch += 1
         alphaValue = 1
         // 菜单栏、主窗口「+」与全局快捷键共用同一个居中浮窗，
         // 保持 490pt 紧凑宽度，在可见屏幕内水平与垂直居中。
@@ -123,14 +134,21 @@ final class QuickCollectPanel: NSPanel, QuickCollectPresenting {
         isInputFocused = false
         removeOutsideClickMonitor()
         guard isVisible else { return }
+        let dismissEpoch = presentationEpoch
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 0.12
             context.timingFunction = CAMediaTimingFunction(name: .easeOut)
             animator().alphaValue = 0
         } completionHandler: { [weak self] in
             MainActor.assumeIsolated {
-                self?.orderOut(nil)
-                self?.alphaValue = 1
+                guard let self else { return }
+                // 120ms 淡出期间用户可能再次唤起面板，此时不能 orderOut 新面板。
+                guard self.presentationEpoch == dismissEpoch else {
+                    self.alphaValue = 1
+                    return
+                }
+                self.orderOut(nil)
+                self.alphaValue = 1
             }
         }
     }

@@ -14,9 +14,17 @@ struct ThinScrollView<Content: View>: View {
     }
 }
 
+/// 滚动几何放进独立可观察盒子，只让细滚动条订阅；
+/// 列表内容本身不再随每一帧滚动重绘。
+@MainActor
+@Observable
+final class ThinScrollGeometryState {
+    var geometry: ScrollGeometry?
+}
+
 private struct ThinScrollContent<Content: View>: View {
     let content: Content
-    @State private var scrollGeometry: ScrollGeometry?
+    @State private var geometryState = ThinScrollGeometryState()
     @State private var scrollPosition = ScrollPosition()
 
     var body: some View {
@@ -35,11 +43,11 @@ private struct ThinScrollContent<Content: View>: View {
             .onScrollGeometryChange(for: ScrollGeometry.self) { geometry in
                 geometry
             } action: { _, newValue in
-                scrollGeometry = newValue
+                geometryState.geometry = newValue
             }
         }
         .overlay(alignment: .topTrailing) {
-            ThinScrollBar(geometry: scrollGeometry) { offsetY in
+            ThinScrollBar(state: geometryState) { offsetY in
                 scrollPosition.scrollTo(y: offsetY)
             }
             .frame(width: 16)
@@ -94,7 +102,7 @@ private final class ScrollBarHiderView: NSView {
 }
 
 private struct ThinScrollBar: View {
-    let geometry: ScrollGeometry?
+    let state: ThinScrollGeometryState
     let onScroll: @MainActor (CGFloat) -> Void
     @State private var dragStartLocationY: CGFloat?
     @State private var dragInitialContentOffsetY: CGFloat?
@@ -104,7 +112,7 @@ private struct ThinScrollBar: View {
     var body: some View {
         GeometryReader { proxy in
             if
-                let geometry,
+                let geometry = state.geometry,
                 let model = ThinScrollBarModel(
                     geometry: geometry,
                     trackHeight: proxy.size.height - 16
@@ -146,7 +154,7 @@ private struct ThinScrollBar: View {
             .onChanged { value in
                 let startLocationY = dragStartLocationY ?? value.startLocation.y
                 let initialContentOffsetY = dragInitialContentOffsetY
-                    ?? geometry?.contentOffset.y
+                    ?? state.geometry?.contentOffset.y
                     ?? 0
 
                 dragStartLocationY = startLocationY

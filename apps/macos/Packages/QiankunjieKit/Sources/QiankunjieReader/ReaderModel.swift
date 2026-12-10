@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import os
 import QiankunjieCore
 import QiankunjieNetworking
 
@@ -199,31 +200,44 @@ public protocol ReaderPositionStoring: Sendable {
 
 /// UserDefaults 自身线程安全；这里只保存文章独立的阅读状态。
 public final class ReaderPositionStore: ReaderPositionStoring, @unchecked Sendable {
+    private struct State {
+        var userID: Int?
+    }
+
     private let defaults: UserDefaults
-    private var userID: Int?
+    private let state: OSAllocatedUnfairLock<State>
 
     public init(defaults: UserDefaults = .standard, userID: Int? = nil) {
         self.defaults = defaults
-        self.userID = userID
+        self.state = OSAllocatedUnfairLock(initialState: State(userID: userID))
         removeLegacyKeys(in: defaults)
     }
 
     public func readingState(articleID: Int) -> Data? {
-        defaults.data(forKey: Self.key(articleID, userID: userID))
+        defaults.data(forKey: Self.key(articleID, userID: currentUserID))
     }
 
     public func save(_ state: Data, articleID: Int) {
-        defaults.set(state, forKey: Self.key(articleID, userID: userID))
+        defaults.set(state, forKey: Self.key(articleID, userID: currentUserID))
     }
 
     public func remove(articleID: Int) {
-        defaults.removeObject(forKey: Self.key(articleID, userID: userID))
+        defaults.removeObject(forKey: Self.key(articleID, userID: currentUserID))
     }
 
     public func prepareUser(userID: Int?) {
-        guard self.userID != userID else { return }
-        clear(userID: self.userID)
-        self.userID = userID
+        let transition = state.withLock { locked -> (changed: Bool, previous: Int?) in
+            guard locked.userID != userID else { return (false, nil) }
+            let previous = locked.userID
+            locked.userID = userID
+            return (true, previous)
+        }
+        guard transition.changed else { return }
+        clear(userID: transition.previous)
+    }
+
+    private var currentUserID: Int? {
+        state.withLock { $0.userID }
     }
 
     private func clear(userID: Int?) {
@@ -416,6 +430,8 @@ extension ReaderArticle {
 @Observable
 public final class ReaderModel {
     public private(set) var article: ReaderArticle?
+    /// 正文 HTML 在文章变化时一次性拼好；滚动与无关状态更新不再重复处理数 MB 字符串。
+    public private(set) var displayHTML: String = ReaderHTMLDocument.empty
     public private(set) var articleID: Int?
     /// 用户手动修改后的标题，优先于服务端详情标题展示。
     public private(set) var titleOverride: String?
@@ -428,7 +444,7 @@ public final class ReaderModel {
     /// 保留结构化错误类别，供分类选择器区分文章失效与普通失败。
     public private(set) var actionError: AppError?
     public private(set) var contentToken = ""
-    public private(set) var savedReadingState: Data?
+    @ObservationIgnored public private(set) var savedReadingState: Data?
     public private(set) var deepAnalysis: DeepAnalysisResponse?
     public var onDeleted: (() -> Void)?
     @ObservationIgnored public var onCategoryAffectingChange: (() -> Void)?
@@ -441,6 +457,8 @@ public final class ReaderModel {
     private var actionGeneration = 0
     private var aiPollTask: Task<Void, Never>?
     private var deepAnalysisPollTask: Task<Void, Never>?
+    private var aiPollToken = 0
+    private var deepAnalysisPollToken = 0
 
     public init(
         client: any ReaderNetworkClient = APIClient(),
@@ -461,18 +479,21 @@ public final class ReaderModel {
         actionGeneration += 1
         self.userID = userID
         article = nil
+        displayHTML = ReaderHTMLDocument.empty
         articleID = nil
         selection = nil
         savedReadingState = nil
         deepAnalysis = nil
+        deepAnalysisPollToken += 1
         deepAnalysisPollTask?.cancel()
+        deepAnalysisPollTask = nil
         isPerformingAction = false
         actionError = nil
         actionErrorMessage = nil
         stopAIPolling()
     }
 
-    public var displayHTML: String {
+    private func composeDisplayHTML() -> String {
         guard let article else {
             return ReaderHTMLDocument.empty
         }
@@ -488,13 +509,26 @@ public final class ReaderModel {
         )
     }
 
-    public func open(_ selection: ReaderSelection) async {
+    public func open(
+        _ selection: ReaderSelection,
+        loadingDeepAnalysisConcurrently: Bool = false
+    ) async {
         actionGeneration += 1
         requestGeneration += 1
         stopAIPolling()
         deepAnalysis = nil
+        deepAnalysisPollToken += 1
         deepAnalysisPollTask?.cancel()
+        deepAnalysisPollTask = nil
+        // 正文详情与深度解析互不依赖，可并发请求；切文时由 articleID 校验丢弃旧响应。
+        var concurrentDeepTask: Task<Void, Never>?
+        if loadingDeepAnalysisConcurrently, !selection.isGuest {
+            concurrentDeepTask = Task { [weak self] in
+                await self?.loadDeepAnalysis(selection: selection)
+            }
+        }
         await load(selection, requestGeneration: requestGeneration)
+        await concurrentDeepTask?.value
     }
 
     public func open(articleID: Int) async {
@@ -534,6 +568,7 @@ public final class ReaderModel {
                 cached.id == selection.articleID
             {
                 article = ReaderArticle(detail: cached)
+                displayHTML = composeDisplayHTML()
                 contentToken = UUID().uuidString
                 errorMessage = nil
                 isLoading = false
@@ -552,6 +587,7 @@ public final class ReaderModel {
             }
 
             article = ReaderArticle(detail: detail)
+            displayHTML = composeDisplayHTML()
             contentToken = UUID().uuidString
             errorMessage = nil
             scheduleDeepAnalysisPollingIfPending()
@@ -667,9 +703,15 @@ public final class ReaderModel {
     @discardableResult
     public func submitDeepAnalysis() async -> Bool {
         guard let selection else { return false }
+        let targetArticleID = selection.articleID
+        let generation = requestGeneration
         deepAnalysis = DeepAnalysisResponse(report: nil, summary: DeepAnalysisSummary(status: "queued"))
         do {
             let response = try await client.submitDeepAnalysis(articleID: selection.articleID)
+            // 切文后旧请求的响应不能落到新文章上。
+            guard articleID == targetArticleID, requestGeneration == generation else {
+                return false
+            }
             if response.summary == nil {
                 deepAnalysis = DeepAnalysisResponse(
                     report: nil,
@@ -679,6 +721,9 @@ public final class ReaderModel {
                 deepAnalysis = response
             }
         } catch {
+            guard articleID == targetArticleID, requestGeneration == generation else {
+                return false
+            }
             deepAnalysis = DeepAnalysisResponse(
                 report: nil,
                 summary: DeepAnalysisSummary(
@@ -691,6 +736,9 @@ public final class ReaderModel {
             return false
         }
         await loadDeepAnalysis(selection: selection)
+        guard articleID == targetArticleID, requestGeneration == generation else {
+            return false
+        }
         scheduleDeepAnalysisPollingIfPending()
         return true
     }
@@ -703,20 +751,35 @@ public final class ReaderModel {
     @discardableResult
     public func deleteDeepAnalysis() async -> Bool {
         guard let selection else { return false }
+        let targetArticleID = selection.articleID
+        let generation = requestGeneration
         do {
             deepAnalysisPollTask?.cancel()
-            deepAnalysis = try await client.deleteDeepAnalysis(articleID: selection.articleID)
+            let response = try await client.deleteDeepAnalysis(articleID: selection.articleID)
+            guard articleID == targetArticleID, requestGeneration == generation else {
+                return false
+            }
+            deepAnalysis = response
             return true
         } catch {
+            guard articleID == targetArticleID, requestGeneration == generation else {
+                return false
+            }
             actionErrorMessage = Self.message(for: error)
             return false
         }
     }
 
     private func loadDeepAnalysis(selection: ReaderSelection) async {
+        guard articleID == selection.articleID else { return }
         do {
-            deepAnalysis = try await client.deepAnalysis(articleID: selection.articleID)
+            let response = try await client.deepAnalysis(articleID: selection.articleID)
+            guard articleID == selection.articleID, self.selection?.articleID == selection.articleID else {
+                return
+            }
+            deepAnalysis = response
         } catch {
+            guard articleID == selection.articleID else { return }
             if deepAnalysis == nil {
                 deepAnalysis = DeepAnalysisResponse(
                     report: nil,
@@ -724,6 +787,7 @@ public final class ReaderModel {
                 )
             }
         }
+        guard articleID == selection.articleID else { return }
         scheduleDeepAnalysisPollingIfPending()
     }
 
@@ -800,12 +864,22 @@ public final class ReaderModel {
         else {
             return
         }
+        deepAnalysisPollToken += 1
+        let token = deepAnalysisPollToken
+        let pollingSelection = selection
         deepAnalysisPollTask = Task { [weak self] in
-            defer { self?.deepAnalysisPollTask = nil }
-            let pollingSelection = selection
+            defer {
+                Task { @MainActor [weak self] in
+                    guard let self, self.deepAnalysisPollToken == token else { return }
+                    self.deepAnalysisPollTask = nil
+                }
+            }
+            let startedAt = ContinuousClock.now
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(3))
-                guard let self else { return }
+                try? await Task.sleep(for: .seconds(4))
+                guard let self, !Task.isCancelled else { return }
+                // 总时长封顶，避免服务端任务卡死时无限轮询。
+                if startedAt.duration(to: .now) > .seconds(180) { break }
                 await self.loadDeepAnalysis(selection: pollingSelection)
                 let status = self.deepAnalysis?.summary?.status
                 if status != "queued" && status != "running" {
@@ -817,11 +891,18 @@ public final class ReaderModel {
 
     private func startAIPolling() {
         guard aiPollTask == nil else { return }
+        aiPollToken += 1
+        let token = aiPollToken
         aiPollTask = Task { [weak self] in
-            defer { await MainActor.run { self?.aiPollTask = nil } }
+            defer {
+                Task { @MainActor [weak self] in
+                    guard let self, self.aiPollToken == token else { return }
+                    self.aiPollTask = nil
+                }
+            }
             let startedAt = ContinuousClock.now
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(1))
+                try? await Task.sleep(for: .seconds(2))
                 guard let self, await self.refreshAIStatusOnce() else { break }
                 if startedAt.duration(to: .now) > .seconds(90) { break }
             }
@@ -829,6 +910,7 @@ public final class ReaderModel {
     }
 
     private func stopAIPolling() {
+        aiPollToken += 1
         aiPollTask?.cancel()
         aiPollTask = nil
     }
@@ -843,6 +925,7 @@ public final class ReaderModel {
             let detail = try await client.articleDetail(selection)
             guard articleID == selection.articleID, article?.id == currentArticle.id else { return false }
             article = ReaderArticle(detail: detail)
+            displayHTML = composeDisplayHTML()
             errorMessage = nil
             try? await articleCache.save(
                 detail,
@@ -1302,12 +1385,16 @@ extension ReaderModel {
     public func rename(title: String) async {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let article, !trimmed.isEmpty, trimmed != (titleOverride ?? article.title ?? "") else { return }
+        let targetArticleID = article.id
+        let generation = requestGeneration
         do {
-            try await client.renameArticle(articleID: article.id, title: trimmed)
+            try await client.renameArticle(articleID: targetArticleID, title: trimmed)
+            guard articleID == targetArticleID, requestGeneration == generation else { return }
             titleOverride = trimmed
             errorMessage = nil
             await saveCurrentArticleToCache()
         } catch {
+            guard articleID == targetArticleID, requestGeneration == generation else { return }
             errorMessage = Self.message(for: error)
         }
     }

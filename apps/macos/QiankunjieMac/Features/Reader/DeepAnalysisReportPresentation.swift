@@ -101,44 +101,6 @@ enum DeepAnalysisAiWritingBand: String, Equatable {
     }
 }
 
-struct DeepAnalysisListMarker: Equatable {
-    enum Kind: Equatable {
-        case hidden
-        case running
-        case ready
-        case failed
-    }
-
-    let kind: Kind
-    let isStale: Bool
-
-    var helpText: String {
-        switch kind {
-        case .hidden: ""
-        case .running: "深度报告生成中"
-        case .ready:
-            isStale ? "深度报告已生成，当前基于旧版正文" : "深度报告已生成"
-        case .failed: "深度报告生成失败，打开文章可重试"
-        }
-    }
-
-    static func of(_ summary: DeepAnalysisSummary?) -> DeepAnalysisListMarker {
-        guard let summary else {
-            return DeepAnalysisListMarker(kind: .hidden, isStale: false)
-        }
-        switch summary.status {
-        case "queued", "running":
-            return DeepAnalysisListMarker(kind: .running, isStale: summary.stale)
-        case "succeeded":
-            return DeepAnalysisListMarker(kind: .ready, isStale: summary.stale)
-        case "failed":
-            return DeepAnalysisListMarker(kind: .failed, isStale: summary.stale)
-        default:
-            return DeepAnalysisListMarker(kind: .hidden, isStale: false)
-        }
-    }
-}
-
 enum DeepAnalysisReportAnalytics {
     static func evidenceMix(_ report: DeepAnalysisReport) -> DeepAnalysisEvidenceMix {
         let source = report.keyFacts.filter { $0.basis == "source" }.count

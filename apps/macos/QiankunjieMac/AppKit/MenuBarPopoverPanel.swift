@@ -122,6 +122,8 @@ final class MenuBarPopoverPanel: NSPanel, MenuBarPopoverPresenting {
     func present(from statusBarButton: NSStatusBarButton?) {
         statusItemPressStartedVisible = nil
         state.presentationEpoch += 1
+        // 上一次收起动画可能还在进行，重新弹出时必须取消残留的淡出状态。
+        alphaValue = 1
         currentAnchor = anchorLayout(for: statusBarButton)
         resizeToFitContent()
         if let anchor = currentAnchor {
@@ -158,16 +160,32 @@ final class MenuBarPopoverPanel: NSPanel, MenuBarPopoverPresenting {
         statusItemPressStartedVisible = nil
         removeMonitors()
         guard isVisible else { return }
+        let dismissEpoch = state.presentationEpoch
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 0.12
             context.timingFunction = CAMediaTimingFunction(name: .easeOut)
             animator().alphaValue = 0
         } completionHandler: { [weak self] in
             MainActor.assumeIsolated {
-                self?.orderOut(nil)
-                self?.alphaValue = 1
+                guard let self else { return }
+                // 动画期间面板可能已重新弹出（presentationEpoch 变化），此时不能把它关掉。
+                guard self.state.presentationEpoch == dismissEpoch else {
+                    self.alphaValue = 1
+                    return
+                }
+                self.orderOut(nil)
+                self.alphaValue = 1
             }
         }
+    }
+
+    isolated deinit {
+        removeMonitors()
+        if let resignActiveObserver {
+            NotificationCenter.default.removeObserver(resignActiveObserver)
+            self.resignActiveObserver = nil
+        }
+        NSObject.cancelPreviousPerformRequests(withTarget: self)
     }
 
     func toggleFromStatusItem(_ statusBarButton: NSStatusBarButton?) {
@@ -235,6 +253,10 @@ final class MenuBarPopoverPanel: NSPanel, MenuBarPopoverPresenting {
         if let keyMonitor {
             NSEvent.removeMonitor(keyMonitor)
             self.keyMonitor = nil
+        }
+        if let resignActiveObserver {
+            NotificationCenter.default.removeObserver(resignActiveObserver)
+            self.resignActiveObserver = nil
         }
     }
 

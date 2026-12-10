@@ -1245,11 +1245,7 @@ struct DeepAnalysisReportView: View {
 
     private func dateText(_ date: Date?) -> String? {
         guard let date else { return nil }
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "zh_CN")
-        formatter.dateStyle = .medium
-        formatter.timeStyle = .short
-        return formatter.string(from: date)
+        return SharedFormatters.mediumDateShortTime(date, locale: Locale(identifier: "zh_CN"))
     }
 
     private func durationText(_ durationMs: Int) -> String {
@@ -1371,130 +1367,6 @@ struct DeepAnalysisEmptyState: View {
 
     private var secondary: Color {
         palette.inkSecondary
-    }
-}
-
-struct DeepAnalysisStatusMark: View {
-    let summary: DeepAnalysisSummary?
-
-    @Environment(\.qiankunjiePalette) private var palette
-
-    var body: some View {
-        let marker = DeepAnalysisListMarker.of(summary)
-
-        Group {
-            switch marker.kind {
-            case .hidden:
-                EmptyView()
-            case .running:
-                ZStack {
-                    Circle()
-                        .fill(accent.opacity(0.1))
-                    ProgressView()
-                        .controlSize(.mini)
-                        .tint(accent)
-                }
-                .frame(width: 20, height: 20)
-            case .ready:
-                ZStack(alignment: .topTrailing) {
-                    Image(systemName: "bubbles.and.sparkles.fill")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(accent)
-                        .frame(width: 20, height: 20)
-                        .background(accent.opacity(0.1), in: Circle())
-                    if marker.isStale {
-                        Circle()
-                            .fill(accent)
-                            .frame(width: 5, height: 5)
-                            .overlay {
-                                Circle()
-                                    .strokeBorder(
-                                        palette.elevatedSurface,
-                                        lineWidth: 1
-                                    )
-                            }
-                    }
-                }
-            case .failed:
-                Image(systemName: "exclamationmark.circle.fill")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(errorColor)
-                    .frame(width: 20, height: 20)
-                    .background(errorColor.opacity(0.1), in: Circle())
-            }
-        }
-        .help(marker.helpText)
-        .accessibilityLabel(marker.helpText)
-    }
-
-    private var accent: Color {
-        palette.accentGold
-    }
-
-    private var errorColor: Color {
-        palette.semanticError
-    }
-}
-
-struct DeepAnalysisAiWritingMeter: View {
-    let score: Int
-
-    @Environment(\.qiankunjiePalette) private var palette
-
-    var body: some View {
-        VStack(spacing: 7) {
-            GeometryReader { proxy in
-                ZStack(alignment: .leading) {
-                    HStack(spacing: 0) {
-                        Rectangle()
-                            .fill(palette.inkPrimary.opacity(0.32))
-                            .frame(width: proxy.size.width * 0.3)
-                        Rectangle()
-                            .fill(accent.opacity(0.4))
-                            .frame(width: proxy.size.width * 0.3)
-                        Rectangle()
-                            .fill(accent)
-                            .frame(width: proxy.size.width * 0.4)
-                    }
-                    .clipShape(Capsule())
-
-                    Circle()
-                        .fill(palette.inkPrimary)
-                        .frame(width: 15, height: 15)
-                        .overlay {
-                            Circle()
-                                .strokeBorder(
-                                    palette.elevatedSurface,
-                                    lineWidth: 2
-                                )
-                        }
-                        .offset(
-                            x: max(
-                                0,
-                                min(
-                                    proxy.size.width - 15,
-                                    proxy.size.width * CGFloat(max(0, min(100, score))) / 100 - 7.5
-                                )
-                            )
-                        )
-                }
-            }
-            .frame(height: 15)
-
-            HStack {
-                Text("更像人工")
-                Spacer()
-                Text("混合 / 不明显")
-                Spacer()
-                Text("更像 AI")
-            }
-            .font(.caption2)
-            .foregroundStyle(palette.inkSecondary)
-        }
-    }
-
-    private var accent: Color {
-        palette.accentGold
     }
 }
 

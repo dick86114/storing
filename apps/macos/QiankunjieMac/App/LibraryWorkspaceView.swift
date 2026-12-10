@@ -7,6 +7,7 @@ import SwiftUI
 struct LibraryWorkspaceView<ArticleList: View, Reader: View>: View {
     let overrideWidth: CGFloat?
     let onCommitWidth: (CGFloat) -> Void
+    let isArticleListVisible: Bool
     let articleList: ArticleList
     let reader: Reader
 
@@ -22,11 +23,13 @@ struct LibraryWorkspaceView<ArticleList: View, Reader: View>: View {
     init(
         overrideWidth: CGFloat?,
         onCommitWidth: @escaping (CGFloat) -> Void,
+        isArticleListVisible: Bool = true,
         @ViewBuilder articleList: () -> ArticleList,
         @ViewBuilder reader: () -> Reader
     ) {
         self.overrideWidth = overrideWidth
         self.onCommitWidth = onCommitWidth
+        self.isArticleListVisible = isArticleListVisible
         self.articleList = articleList()
         self.reader = reader()
     }
@@ -40,13 +43,21 @@ struct LibraryWorkspaceView<ArticleList: View, Reader: View>: View {
 
             HStack(spacing: 0) {
                 articleList
-                    .frame(width: width.width)
+                    .frame(width: isArticleListVisible ? width.width : 0)
                     .frame(maxHeight: .infinity)
+                    .opacity(isArticleListVisible ? 1 : 0)
+                    .clipped()
+                    .allowsHitTesting(isArticleListVisible)
+                    .accessibilityHidden(!isArticleListVisible)
 
                 splitHandle(
                     currentWidth: width.width,
                     workspaceWidth: proxy.size.width
                 )
+                .frame(width: isArticleListVisible ? 7 : 0)
+                .opacity(isArticleListVisible ? 1 : 0)
+                .allowsHitTesting(isArticleListVisible)
+                .accessibilityHidden(!isArticleListVisible)
 
                 reader
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
