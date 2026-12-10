@@ -4,4 +4,17 @@
     <item name="android:windowBackground">@drawable/splash_background</item>
     <item name="android:windowActionModeOverlay">true</item>
   </style>
+
+  <!-- 方案 A：透明分享接收页。蒙层与底部 Sheet 全部交给 Compose 绘制，
+       关闭系统变暗与系统转场，避免出现“左右横滑黑幕 / 双重变暗”。 -->
+  <style name="Theme.Qiankunjie.ShareSheet" parent="android:style/Theme.Material.NoActionBar">
+    <item name="android:windowIsTranslucent">true</item>
+    <item name="android:windowBackground">@android:color/transparent</item>
+    <item name="android:windowContentOverlay">@null</item>
+    <item name="android:backgroundDimEnabled">false</item>
+    <item name="android:windowAnimationStyle">@null</item>
+    <item name="android:windowIsFloating">false</item>
+    <item name="android:statusBarColor">@android:color/transparent</item>
+    <item name="android:navigationBarColor">@android:color/transparent</item>
+  </style>
 </resources>
