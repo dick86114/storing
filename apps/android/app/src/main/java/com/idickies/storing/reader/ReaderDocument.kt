@@ -17,6 +17,23 @@ import kotlin.math.roundToInt
  */
 enum class ReaderColorScheme { Light, Dark }
 
+// 预编译正则：避免每次构建阅读文档/估算阅读时长时在滚动与重组路径上反复编译。
+private val scriptTagRegex = Regex("<script[\\s\\S]*?</script>", RegexOption.IGNORE_CASE)
+private val styleTagRegex = Regex("<style[\\s\\S]*?</style>", RegexOption.IGNORE_CASE)
+private val htmlTagRegex = Regex("<[^>]+>")
+private val htmlEntityRegex = Regex("&[a-zA-Z#0-9]+;")
+private val latinWordRegex = Regex("[A-Za-z0-9]+")
+private val headCloseRegex = Regex("</head\\s*>", RegexOption.IGNORE_CASE)
+private val htmlOpenRegex = Regex("<html[^>]*>", RegexOption.IGNORE_CASE)
+private val bodyOpenRegex = Regex("<body\\b[^>]*>", RegexOption.IGNORE_CASE)
+private val bodyCloseRegex = Regex("</body\\s*>", RegexOption.IGNORE_CASE)
+private val headerCoverRegex = Regex(
+  "<img[^>]*class=\"qj-cover\"[^>]*src=\"([^\"]+)\"",
+  RegexOption.IGNORE_CASE,
+)
+private val imageTagRegex = Regex("<img\\b[^>]*>", RegexOption.IGNORE_CASE)
+private val imageSrcRegex = Regex("""src\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+
 object ReaderDocument {
   const val categoryReasonURL = "qiankunjie-reader://category-reason"
   const val deepAnalysisURL = "qiankunjie-reader://deep-analysis"
@@ -202,14 +219,14 @@ $qiankunjieReaderHeader
   internal fun estimatedReadingMinutes(raw: String?): Int? {
     val source = raw?.takeIf { it.isNotBlank() } ?: return null
     val text = source
-      .replace(Regex("<script[\\s\\S]*?</script>", RegexOption.IGNORE_CASE), " ")
-      .replace(Regex("<style[\\s\\S]*?</style>", RegexOption.IGNORE_CASE), " ")
-      .replace(Regex("<[^>]+>"), " ")
-      .replace(Regex("&[a-zA-Z#0-9]+;"), " ")
+      .replace(scriptTagRegex, " ")
+      .replace(styleTagRegex, " ")
+      .replace(htmlTagRegex, " ")
+      .replace(htmlEntityRegex, " ")
     val cjkCount = text.count { code ->
       code.code in 0x4E00..0x9FFF || code.code in 0x3400..0x4DBF
     }
-    val latinWords = Regex("[A-Za-z0-9]+").findAll(text).count()
+    val latinWords = latinWordRegex.findAll(text).count()
     if (cjkCount + latinWords <= 40) return null
     return kotlin.math.ceil(cjkCount / 400.0 + latinWords / 220.0).toInt().coerceAtLeast(1)
   }
@@ -304,18 +321,18 @@ $qiankunjieReaderHeader
     var document = articleHtml
 
     if (document.contains("<head", ignoreCase = true)) {
-      document = document.replaceFirst(Regex("</head\\s*>", RegexOption.IGNORE_CASE), "$mobileHead</head>")
+      document = document.replaceFirst(headCloseRegex, "$mobileHead</head>")
     } else if (document.contains("<html", ignoreCase = true)) {
-      val openingHtml = Regex("<html[^>]*>", RegexOption.IGNORE_CASE).find(document)?.value
+      val openingHtml = htmlOpenRegex.find(document)?.value
       if (openingHtml != null) document = document.replaceFirst(openingHtml, "$openingHtml<head>$mobileHead</head>")
     } else {
       document = "<!doctype html><html><head>$mobileHead</head><body>$document</body></html>"
     }
 
-    val bodyOpen = Regex("<body\\b[^>]*>", RegexOption.IGNORE_CASE).find(document)
+    val bodyOpen = bodyOpenRegex.find(document)
     if (bodyOpen != null) {
       val insertionStart = bodyOpen.range.last + 1
-      val bodyClose = Regex("</body\\s*>", RegexOption.IGNORE_CASE).find(document)
+      val bodyClose = bodyCloseRegex.find(document)
       val insertionEnd = bodyClose?.range?.first ?: document.length
       val inner = document.substring(insertionStart, insertionEnd).trim()
       val bodyHtml = "$header<div class=\"qj-article-body\">$inner</div>"
@@ -325,19 +342,15 @@ $qiankunjieReaderHeader
   }
 
   private fun coverUrlFromHeader(headerHtml: String): String? {
-    val match = Regex(
-      "<img[^>]*class=\"qj-cover\"[^>]*src=\"([^\"]+)\"",
-      RegexOption.IGNORE_CASE,
-    ).find(headerHtml)
+    val match = headerCoverRegex.find(headerHtml)
     return match?.groupValues?.getOrNull(1)
   }
 
   /** 正文首图与封面同源时跳过首图，避免上下连出两张相同封面。 */
   internal fun stripLeadingDuplicateCover(capturedHtml: String, coverUrl: String?): String {
     if (coverUrl.isNullOrBlank()) return capturedHtml
-    val firstImage = Regex("<img\\b[^>]*>", RegexOption.IGNORE_CASE).find(capturedHtml) ?: return capturedHtml
-    val src = Regex("""src\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
-      .find(firstImage.value)?.groupValues?.getOrNull(1)
+    val firstImage = imageTagRegex.find(capturedHtml) ?: return capturedHtml
+    val src = imageSrcRegex.find(firstImage.value)?.groupValues?.getOrNull(1)
     if (!isSameArticleImage(src, coverUrl)) return capturedHtml
     return capturedHtml.removeRange(firstImage.range)
   }

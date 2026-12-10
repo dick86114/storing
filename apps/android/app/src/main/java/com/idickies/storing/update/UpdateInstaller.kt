@@ -1,5 +1,6 @@
 package com.idickies.storing.update
 
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import androidx.core.content.FileProvider
@@ -11,11 +12,13 @@ import okhttp3.Request
 import java.io.File
 import java.security.MessageDigest
 import javax.inject.Inject
+import javax.inject.Named
 import javax.inject.Singleton
 
 @Singleton
 class UpdateInstaller @Inject constructor(
-  private val client: OkHttpClient,
+  // 外部更新源（GitHub/镜像）专用客户端，绝不携带 Storing Bearer/设备头。
+  @Named("external") private val client: OkHttpClient,
   @ApplicationContext private val context: Context,
 ) {
   suspend fun downloadVerifyAndInstall(
@@ -33,6 +36,8 @@ class UpdateInstaller @Inject constructor(
       val body = response.body ?: throw IllegalStateException("下载更新失败：响应为空")
       val totalBytes = body.contentLength()
       var bytesRead = 0L
+      var lastReportedPercent = -1
+      var lastEmitAtMs = 0L
       onProgress(UpdateStage.DOWNLOADING, 0f)
       body.byteStream().use { input ->
         output.outputStream().use { destination ->
@@ -43,7 +48,15 @@ class UpdateInstaller @Inject constructor(
             bytesRead += count
             digest.update(buffer, 0, count)
             destination.write(buffer, 0, count)
-            onProgress(UpdateStage.DOWNLOADING, downloadProgressFraction(bytesRead, totalBytes))
+            // 进度按每 1% 或每 100ms 节流，避免每 8KB 重绘整棵界面。
+            val fraction = downloadProgressFraction(bytesRead, totalBytes)
+            val percent = fraction?.let { (it * 100).toInt() } ?: -1
+            val now = System.currentTimeMillis()
+            if (percent != lastReportedPercent || now - lastEmitAtMs >= 100) {
+              lastReportedPercent = percent
+              lastEmitAtMs = now
+              onProgress(UpdateStage.DOWNLOADING, fraction)
+            }
           }
         }
       }
@@ -55,10 +68,14 @@ class UpdateInstaller @Inject constructor(
     }
     val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", output)
     onProgress(UpdateStage.INSTALLING, null)
-    context.startActivity(
-      Intent(Intent.ACTION_VIEW)
-        .setDataAndType(uri, "application/vnd.android.package-archive")
-        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK),
-    )
+    try {
+      context.startActivity(
+        Intent(Intent.ACTION_VIEW)
+          .setDataAndType(uri, "application/vnd.android.package-archive")
+          .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK),
+      )
+    } catch (e: ActivityNotFoundException) {
+      throw IllegalStateException("未找到系统安装器，请检查是否允许安装未知来源应用", e)
+    }
   }
 }

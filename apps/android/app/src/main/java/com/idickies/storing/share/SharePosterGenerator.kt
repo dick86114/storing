@@ -241,6 +241,7 @@ object SharePosterGenerator {
       val rect = RectF(left, logoTop, left + logoSize, logoTop + logoSize)
       canvas.drawBitmap(logoBitmap, null, rect, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
       textLeft = left + logoSize + 6 * density
+      logoBitmap.recycle()
     }
     val footerPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
       color = textSecondary
@@ -365,12 +366,30 @@ object SharePosterGenerator {
         .build()
       imageClient.newCall(request).execute().use { response ->
         if (!response.isSuccessful) return@use null
-        response.body?.byteStream()?.use(BitmapFactory::decodeStream)
+        if ((response.body?.contentLength() ?: 0L) > MAX_COVER_BYTES) return@use null
+        val bytes = response.body?.bytes() ?: return@use null
+        if (bytes.size > MAX_COVER_BYTES) return@use null
+        decodeSampled(bytes)
       }
     } catch (_: Exception) {
       null
     }
   }
+
+  /** 先读边界算 inSampleSize，把 4K 原图限制到合理像素，避免海报生成阶段 OOM。 */
+  private fun decodeSampled(bytes: ByteArray, maxDimension: Int = 2000): Bitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    var sample = 1
+    while (bounds.outWidth / (sample * 2) >= maxDimension || bounds.outHeight / (sample * 2) >= maxDimension) {
+      sample *= 2
+    }
+    val options = BitmapFactory.Options().apply { inSampleSize = sample }
+    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+  }
+
+  private const val MAX_COVER_BYTES = 25L * 1024 * 1024
 
   @Suppress("DEPRECATION")
   private fun createStaticLayout(text: String, paint: TextPaint, width: Int, maxLines: Int): StaticLayout {

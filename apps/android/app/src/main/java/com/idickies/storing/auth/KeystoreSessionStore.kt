@@ -2,10 +2,13 @@ package com.idickies.storing.auth
 
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import java.nio.ByteBuffer
 import java.security.KeyStore
+import java.security.UnrecoverableKeyException
+import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -20,26 +23,71 @@ private const val GCM_TAG_BITS = 128
 class KeystoreSessionStore(context: Context) : SessionStore {
   private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-  override fun read(): SessionTokens? = runCatching {
-    val encoded = prefs.getString(SESSION_VALUE, null) ?: return null
-    decode(decrypt(encoded))
-  }.getOrElse {
-    clear()
-    null
+  // 内存读穿缓存：避免每次 API / 图片拦截 / 离线读库都跨 Binder 调用硬件 TEE 解密。
+  private val lock = Any()
+  @Volatile private var cachedTokens: SessionTokens? = null
+  @Volatile private var cacheLoaded = false
+  @Volatile private var cachedKey: SecretKey? = null
+
+  override fun read(): SessionTokens? {
+    cachedTokens?.let { return it }
+    synchronized(lock) {
+      cachedTokens?.let { return it }
+      if (cacheLoaded) return null
+      val encoded = prefs.getString(SESSION_VALUE, null) ?: run {
+        cacheLoaded = true
+        return null
+      }
+      return try {
+        decode(decrypt(encoded)).also {
+          cachedTokens = it
+          cacheLoaded = true
+        }
+      } catch (e: Exception) {
+        // 只有密文/密钥永久损坏才允许销毁用户凭证。
+        // 瞬态 Binder/TEE 失败返回 null 且保留本地密文，下次读取再重试。
+        if (isPermanentSessionFailure(e)) {
+          clearLocked()
+        }
+        null
+      }
+    }
   }
 
   override fun write(tokens: SessionTokens) {
-    prefs.edit().putString(SESSION_VALUE, encrypt(encode(tokens))).apply()
+    synchronized(lock) {
+      prefs.edit().putString(SESSION_VALUE, encrypt(encode(tokens))).apply()
+      cachedTokens = tokens
+      cacheLoaded = true
+    }
   }
 
   override fun clear() {
+    synchronized(lock) {
+      clearLocked()
+    }
+  }
+
+  private fun clearLocked() {
     prefs.edit().remove(SESSION_VALUE).apply()
+    cachedTokens = null
+    cacheLoaded = true
+  }
+
+  private fun isPermanentSessionFailure(error: Throwable): Boolean = when (error) {
+    is AEADBadTagException,
+    is UnrecoverableKeyException,
+    is KeyPermanentlyInvalidatedException,
+    is IllegalArgumentException, // 本地密文格式无效 / 字段损坏
+    -> true
+    else -> false
   }
 
   private fun secretKey(): SecretKey {
+    cachedKey?.let { return it }
     val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
     val entry = keyStore.getEntry(KEY_ALIAS, null) as? KeyStore.SecretKeyEntry
-    if (entry != null) return entry.secretKey
+    if (entry != null) return entry.secretKey.also { cachedKey = it }
 
     val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
     generator.init(
@@ -52,7 +100,7 @@ class KeystoreSessionStore(context: Context) : SessionStore {
         .setRandomizedEncryptionRequired(true)
         .build(),
     )
-    return generator.generateKey()
+    return generator.generateKey().also { cachedKey = it }
   }
 
   private fun encrypt(plainText: String): String {

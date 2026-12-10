@@ -26,7 +26,7 @@ class WeChatShareImportContractTest {
     val repository = read("src/main/java/com/idickies/storing/collect/WeChatImportRepository.kt")
 
     // content URI 权限随分享界面销毁而失效，必须先复制到私有目录。
-    assertTrue(receiver.contains("readSharedFiles()"))
+    assertTrue(receiver.contains("readSharedFiles("))
     assertTrue(receiver.contains("copyTo(output)"))
     assertTrue(viewModel.contains("receiveSharedFiles"))
     assertTrue(viewModel.contains("weChatImportRepository.importWithQueue(parts, manifest)"))

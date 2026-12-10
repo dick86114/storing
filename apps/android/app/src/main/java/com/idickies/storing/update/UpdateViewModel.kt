@@ -126,22 +126,30 @@ class UpdateViewModel @Inject constructor(
   }
 
   fun download() {
+    // 幂等锁：重复点击不再并发写同一 APK 文件。
+    if (mutableState.value.downloading) return
     val release = mutableState.value.release ?: return
     viewModelScope.launch {
       mutableState.value = mutableState.value.copy(downloading = true, updateStage = UpdateStage.DOWNLOADING, downloadProgress = 0f, error = null)
-      runCatching {
+      try {
         installer.downloadVerifyAndInstall(release, mutableState.value.updateSource) { stage, progress ->
           mutableState.value = mutableState.value.copy(updateStage = stage, downloadProgress = progress)
         }
-      }.onSuccess {
         mutableState.value = mutableState.value.copy(
           downloading = false,
           updateStage = null,
           downloadProgress = null,
           installationStarted = true,
         )
-      }.onFailure { error ->
-        mutableState.value = mutableState.value.copy(downloading = false, updateStage = null, downloadProgress = null, error = error.message ?: "下载更新失败")
+      } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+      } catch (error: Exception) {
+        mutableState.value = mutableState.value.copy(
+          downloading = false,
+          updateStage = null,
+          downloadProgress = null,
+          error = error.message ?: "下载更新失败",
+        )
       }
     }
   }

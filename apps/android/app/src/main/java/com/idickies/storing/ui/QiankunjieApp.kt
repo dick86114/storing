@@ -56,6 +56,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -113,6 +114,8 @@ fun QiankunjieApp(
   onPublicIdOpened: () -> Unit = {},
   openCollectJobs: Boolean,
   onCollectJobsOpened: () -> Unit,
+  openDeepAnalysis: Boolean = false,
+  onDeepAnalysisOpened: () -> Unit = {},
   openMcpSettings: Boolean = false,
   onMcpSettingsOpened: () -> Unit = {},
   clipboardCollectUrl: String? = null,
@@ -123,18 +126,18 @@ fun QiankunjieApp(
   securityViewModel: SecurityViewModel = hiltViewModel(),
   floatingCollectViewModel: FloatingCollectViewModel = hiltViewModel(),
 ) {
-  val state by authViewModel.state.collectAsState()
-  val updateState by updateViewModel.state.collectAsState()
-  val gitHubTokenState by updateViewModel.gitHubTokenState.collectAsState()
-  val themeMode by appearanceViewModel.themeMode.collectAsState()
-  val themeStyle by appearanceViewModel.themeStyle.collectAsState()
-  val uiScale by appearanceViewModel.uiScale.collectAsState()
-  val showReaderProgress by appearanceViewModel.showReaderProgress.collectAsState()
+  val state by authViewModel.state.collectAsStateWithLifecycle()
+  val updateState by updateViewModel.state.collectAsStateWithLifecycle()
+  val gitHubTokenState by updateViewModel.gitHubTokenState.collectAsStateWithLifecycle()
+  val themeMode by appearanceViewModel.themeMode.collectAsStateWithLifecycle()
+  val themeStyle by appearanceViewModel.themeStyle.collectAsStateWithLifecycle()
+  val uiScale by appearanceViewModel.uiScale.collectAsStateWithLifecycle()
+  val showReaderProgress by appearanceViewModel.showReaderProgress.collectAsStateWithLifecycle()
   val systemDark = isSystemInDarkTheme()
   val user = state.user
-  val biometricEnabled by securityViewModel.biometricEnabled.collectAsState()
-  val biometricLocked by securityViewModel.locked.collectAsState()
-  val floatingCollectEnabled by floatingCollectViewModel.enabled.collectAsState()
+  val biometricEnabled by securityViewModel.biometricEnabled.collectAsStateWithLifecycle()
+  val biometricLocked by securityViewModel.locked.collectAsStateWithLifecycle()
+  val floatingCollectEnabled by floatingCollectViewModel.enabled.collectAsStateWithLifecycle()
   val lifecycleOwner = LocalLifecycleOwner.current
   val context = LocalContext.current
   DisposableEffect(lifecycleOwner) {
@@ -196,6 +199,8 @@ fun QiankunjieApp(
       openPublicId = openPublicId,
       onPublicIdOpened = onPublicIdOpened,
       openCollectJobs = openCollectJobs,
+      openDeepAnalysis = openDeepAnalysis,
+      onDeepAnalysisOpened = onDeepAnalysisOpened,
       openMcpSettings = openMcpSettings,
       onMcpSettingsOpened = onMcpSettingsOpened,
       clipboardCollectUrl = clipboardCollectUrl,
@@ -533,6 +538,8 @@ private fun HomeSkeleton(
   onPublicIdOpened: () -> Unit = {},
   openCollectJobs: Boolean,
   onCollectJobsOpened: () -> Unit,
+  openDeepAnalysis: Boolean = false,
+  onDeepAnalysisOpened: () -> Unit = {},
   openSettingsRequest: Boolean = false,
   onSettingsRequestConsumed: () -> Unit = {},
   openMcpSettings: Boolean = false,
@@ -587,6 +594,8 @@ private fun HomeSkeleton(
     onPublicIdOpened = onPublicIdOpened,
     openCollectJobs = openCollectJobs,
     onCollectJobsOpened = onCollectJobsOpened,
+    openDeepAnalysis = openDeepAnalysis,
+    onDeepAnalysisOpened = onDeepAnalysisOpened,
     clipboardCollectUrl = clipboardCollectUrl,
     onClipboardCollectUrlConsumed = onClipboardCollectUrlConsumed,
     onManualUpdateCheck = onManualUpdateCheck,

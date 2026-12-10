@@ -29,6 +29,8 @@ class OfflineDownloadManager @Inject constructor(
 ) {
   private val client = OkHttpClient()
   private val baseDir by lazy { File(context.filesDir, "offline_articles").apply { mkdirs() } }
+  // 每个用户整个进程生命周期只做一次 legacy 归属迁移，避免每次读图/article 都跑 SQLite 事务。
+  private val claimedUsers = java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
 
   /** 固定离线保存的文章，包含完整图片资源。 */
   suspend fun pinnedArticles(): List<OfflineArticle> = withContext(Dispatchers.IO) {
@@ -56,6 +58,18 @@ class OfflineDownloadManager @Inject constructor(
     val userId = prepareUser()
     dao.automatic(userId).forEach { refreshAutomaticAssets(userId, it) }
     dao.automaticImageCount(userId) ?: 0
+  }
+
+  /** 单遍扫描返回自动缓存的数量/图片数/占用，避免设置页三次全量遍历。 */
+  suspend fun automaticCacheSummary(): AutomaticCacheSummary = withContext(Dispatchers.IO) {
+    val userId = prepareUser()
+    dao.automatic(userId).forEach { refreshAutomaticAssets(userId, it) }
+    trimAutomaticCache(userId)
+    AutomaticCacheSummary(
+      count = dao.automaticCount(userId) ?: 0,
+      imageCount = dao.automaticImageCount(userId) ?: 0,
+      bytes = dao.automaticSize(userId) ?: 0L,
+    )
   }
 
   /** 固定离线保存内容的总占用。 */
@@ -111,10 +125,10 @@ class OfflineDownloadManager @Inject constructor(
       val contentType = body.contentType()?.toString()?.substringBefore(';')
         ?.takeIf { it.startsWith("image/", ignoreCase = true) }
         ?: return null
-      val bytes = body.bytes()
-      if (bytes.size > AUTOMATIC_IMAGE_MAX_SINGLE_BYTES) {
-        return WebResourceResponse(contentType, null, ByteArrayInputStream(bytes))
-      }
+      // 先看 Content-Length，再流式限幅读取，杜绝几十 MB 图片一次拉进内存导致 OOM。
+      val declaredLength = body.contentLength()
+      if (declaredLength > AUTOMATIC_IMAGE_MAX_SINGLE_BYTES) return null
+      val bytes = body.byteStream().use { readLimited(it, AUTOMATIC_IMAGE_MAX_SINGLE_BYTES) } ?: return null
       val stats = imageCacheStats(imagesDir)
       if (stats.count < AUTOMATIC_IMAGE_MAX_COUNT &&
         stats.bytes + bytes.size <= AUTOMATIC_IMAGE_MAX_BYTES
@@ -332,7 +346,7 @@ class OfflineDownloadManager @Inject constructor(
 
   private suspend fun prepareUser(): Int {
     val userId = sessionStore.read()?.userId ?: 0
-    if (userId > 0) dao.claimLegacy(userId)
+    if (userId > 0 && claimedUsers.add(userId)) dao.claimLegacy(userId)
     return userId
   }
 
@@ -360,6 +374,21 @@ class OfflineDownloadManager @Inject constructor(
     return "img_" + digest.joinToString("") { byte ->
       (byte.toInt() and 0xff).toString(16).padStart(2, '0')
     }
+  }
+
+  /** 流式限幅读取，超过上限立即返回 null，避免一次性分配超大数组。 */
+  private fun readLimited(input: java.io.InputStream, maxBytes: Long): ByteArray? {
+    val output = java.io.ByteArrayOutputStream()
+    val buffer = ByteArray(16 * 1024)
+    var total = 0L
+    while (true) {
+      val read = input.read(buffer)
+      if (read < 0) break
+      total += read
+      if (total > maxBytes) return null
+      output.write(buffer, 0, read)
+    }
+    return output.toByteArray()
   }
 
   private fun findCachedImage(imagesDir: File, prefix: String): File? =
@@ -455,7 +484,12 @@ class OfflineDownloadManager @Inject constructor(
       result.append(html, lastEnd, match.range.first)
       val imgUrl = match.groupValues[1]
       val localFile = runCatching {
-        val extension = imgUrl.substringAfterLast(".", "jpg").take(4).lowercase()
+        // 从去掉 query 的 URL 路径判断扩展名，避免 ?wx_fmt=png 被截成 "png?" 之类脏后缀。
+        val extension = Uri.parse(imgUrl).lastPathSegment
+          ?.substringAfterLast('.', "")
+          ?.lowercase()
+          ?.takeIf { it in imageExtensions }
+          ?: "jpg"
         val fileName = "img_${UUID.randomUUID()}.$extension"
         val target = File(imgDir, fileName)
         downloadFile(imgUrl, target)
@@ -500,3 +534,9 @@ class OfflineDownloadManager @Inject constructor(
     val bytes: Long,
   )
 }
+
+data class AutomaticCacheSummary(
+  val count: Int,
+  val imageCount: Int,
+  val bytes: Long,
+)

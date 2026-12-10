@@ -59,7 +59,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
@@ -67,6 +69,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.lifecycleScope
 import com.idickies.storing.collect.ShareCollectViewModel
 import com.idickies.storing.collect.SharedImportFile
 import com.idickies.storing.collect.SharedUrlExtractor
@@ -77,6 +80,9 @@ import com.idickies.storing.ui.theme.ThemeMode
 import dagger.hilt.android.AndroidEntryPoint
 import java.io.File
 import kotlin.math.max
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** A lightweight share target that returns to the source app immediately after queueing. */
 @AndroidEntryPoint
@@ -86,21 +92,13 @@ class ShareReceiverActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     enableEdgeToEdge()
-    var importFiles = readSharedFiles()
-    val sharedText =
-      if (importFiles.isEmpty()) {
-        intent?.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty()
-      } else {
-        ""
-      }
-    // 微信单条文本转发不会生成 ZIP：包装成 TXT 走统一的文本导入管线。
-    if (importFiles.isEmpty() && sharedText.isNotBlank() && SharedUrlExtractor.extract(sharedText).isEmpty()) {
-      sharedTextAsImportFile(sharedText)?.let { importFiles = listOf(it) }
-    }
+    // 分享内容（尤其微信 ZIP/视频）的文件流复制放在后台协程，避免大文件在主线程触发 ANR。
+    val sharedIntent = intent
+    val payload = mutableStateOf<SharedImportPayload?>(null)
     setContent {
-      val themeMode by appearancePreferences.themeMode.collectAsState()
-      val themeStyle by appearancePreferences.themeStyle.collectAsState()
-      val uiScale by appearancePreferences.uiScale.collectAsState()
+      val themeMode by appearancePreferences.themeMode.collectAsStateWithLifecycle()
+      val themeStyle by appearancePreferences.themeStyle.collectAsStateWithLifecycle()
+      val uiScale by appearancePreferences.uiScale.collectAsStateWithLifecycle()
       val systemDark = isSystemInDarkTheme()
       val darkTheme = when (themeMode) {
         ThemeMode.System -> systemDark
@@ -113,19 +111,56 @@ class ShareReceiverActivity : ComponentActivity() {
         controller.isAppearanceLightNavigationBars = !darkTheme
       }
       QiankunjieTheme(themeStyle = themeStyle, darkTheme = darkTheme, uiScale = uiScale) {
-        ShareReceiverScreen(sharedText = sharedText, importFiles = importFiles, onFinished = ::finish)
+        val loaded = payload.value
+        if (loaded == null) {
+          Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxSize()) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+              CircularProgressIndicator()
+            }
+          }
+        } else {
+          ShareReceiverScreen(
+            sharedText = loaded.sharedText,
+            importFiles = loaded.importFiles,
+            onFinished = ::finish,
+          )
+        }
       }
     }
+    lifecycleScope.launch {
+      val loaded = withContext(Dispatchers.IO) { buildSharedImport(sharedIntent) }
+      payload.value = loaded
+    }
+  }
+
+  private data class SharedImportPayload(
+    val sharedText: String,
+    val importFiles: List<SharedImportFile>,
+  )
+
+  private fun buildSharedImport(intent: Intent?): SharedImportPayload {
+    var importFiles = readSharedFiles(intent)
+    val sharedText =
+      if (importFiles.isEmpty()) {
+        intent?.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty()
+      } else {
+        ""
+      }
+    // 微信单条文本转发不会生成 ZIP：包装成 TXT 走统一的文本导入管线。
+    if (importFiles.isEmpty() && sharedText.isNotBlank() && SharedUrlExtractor.extract(sharedText).isEmpty()) {
+      sharedTextAsImportFile(sharedText)?.let { importFiles = listOf(it) }
+    }
+    return SharedImportPayload(sharedText = sharedText, importFiles = importFiles)
   }
 
   /**
    * content URI 的读取权限只在分享流程存活期间有效，先完整复制到应用私有目录，
    * 再交给 ViewModel 上传，避免界面切换后权限失效导致上传失败。
    */
-  private fun readSharedFiles(): List<SharedImportFile> {
+  private fun readSharedFiles(intent: Intent?): List<SharedImportFile> {
     val uris = when (intent?.action) {
-      Intent.ACTION_SEND -> listOfNotNull(readStreamExtra())
-      Intent.ACTION_SEND_MULTIPLE -> readStreamExtras()
+      Intent.ACTION_SEND -> listOfNotNull(readStreamExtra(intent))
+      Intent.ACTION_SEND_MULTIPLE -> readStreamExtras(intent)
       else -> emptyList()
     }
     if (uris.isEmpty()) return emptyList()
@@ -145,11 +180,11 @@ class ShareReceiverActivity : ComponentActivity() {
   }
 
   @Suppress("DEPRECATION")
-  private fun readStreamExtra(): Uri? = intent.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri
+  private fun readStreamExtra(intent: Intent?): Uri? = intent?.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri
 
   @Suppress("DEPRECATION")
-  private fun readStreamExtras(): List<Uri> =
-    intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM).orEmpty().filterIsInstance<Uri>()
+  private fun readStreamExtras(intent: Intent?): List<Uri> =
+    intent?.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM).orEmpty().filterIsInstance<Uri>()
 
   private fun queryDisplayName(uri: Uri): String? = runCatching {
     contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
@@ -180,7 +215,7 @@ internal fun ShareReceiverScreen(
   onFinished: () -> Unit,
   viewModel: ShareCollectViewModel = hiltViewModel(),
 ) {
-  val state by viewModel.state.collectAsState()
+  val state by viewModel.state.collectAsStateWithLifecycle()
   LaunchedEffect(sharedText, importFiles) {
     if (importFiles.isNotEmpty()) viewModel.receiveSharedFiles(importFiles) else viewModel.receiveSharedText(sharedText)
   }

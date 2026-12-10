@@ -21,6 +21,7 @@ class AuthRepository @Inject constructor(
   private val api: MobileAuthApi,
   private val sessionStore: SessionStore,
   private val deviceIdentitySource: DeviceIdentitySource,
+  private val localCacheCleaner: AccountLocalCacheCleaner = NoopAccountLocalCacheCleaner,
 ) : MobileSessionAuthenticator {
   private val refreshMutex = Mutex()
   private var cachedUser: MobileUser? = null
@@ -125,7 +126,23 @@ class AuthRepository @Inject constructor(
     sessionStore.clear()
     cachedUser = null
     lastRefreshedToken = null
-    if (tokens?.hasUsableRefreshToken() == true) runCatching { api.logout(MobileLogoutRequest(tokens.refreshToken)) }
+    // 多账号隔离：退出时清空本地列表缓存与该账号的阅读位置，避免下次登录串号。
+    try {
+      localCacheCleaner.clear(tokens?.userId)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (_: Throwable) {
+      // 清理失败不应阻塞退出流程。
+    }
+    if (tokens?.hasUsableRefreshToken() == true) {
+      try {
+        api.logout(MobileLogoutRequest(tokens.refreshToken))
+      } catch (e: CancellationException) {
+        throw e
+      } catch (_: Throwable) {
+        // 服务端注销失败无需阻塞本地退出。
+      }
+    }
   }
 
   private suspend inline fun requireAuthenticatedAccess(request: () -> MobileAuthResult) {
