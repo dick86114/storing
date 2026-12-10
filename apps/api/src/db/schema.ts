@@ -151,6 +151,8 @@ export const articleMetadata = pgTable('article_metadata', {
   contentMd: text('content_md'),
   contentHtml: text('content_html'),
   contentHtmlMobile: text('content_html_mobile'),
+  /** 微信转发导入正文的渲染器版本；版本一致时读文无需重建与全量 diff。 */
+  wechatRenderVersion: integer('wechat_render_version').notNull().default(0),
   coverImage: text('cover_image'),
   coverVersion: integer('cover_version').notNull().default(0),
   favoritedAt: timestamp('favorited_at'),

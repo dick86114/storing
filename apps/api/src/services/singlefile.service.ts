@@ -6,6 +6,7 @@ import { join } from 'path';
 import { tmpdir } from 'os';
 import { JSDOM } from 'jsdom';
 import { assertSafeOutboundUrl, resolveSafeCaptureUrl } from './outbound-url-policy.service.js';
+import { ByteBoundedLruCache } from './lru-cache.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -58,14 +59,22 @@ export function getSingleFileCandidateStrategies(): CollectCaptureStrategy[] {
   return strategies;
 }
 
+// 可执行文件探测在进程生命周期内不会变化：启动缓存，避免每次采集 fork 多次 which。
+const commandExistsCache = new Map<string, boolean>();
+
 function commandExists(command: string) {
   if (!command || command.includes(' ')) return false;
+  const cached = commandExistsCache.get(command);
+  if (cached !== undefined) return cached;
+  let exists = false;
   try {
     execFileSync('which', [command], { stdio: 'ignore' });
-    return true;
+    exists = true;
   } catch {
-    return false;
+    exists = false;
   }
+  commandExistsCache.set(command, exists);
+  return exists;
 }
 
 export function buildReaderProxyUrl(targetUrl: string) {
@@ -98,13 +107,15 @@ function getSingleFileUserAgent(variant: HtmlVariant) {
   return variant === 'mobile' ? MOBILE_USER_AGENT : DESKTOP_USER_AGENT;
 }
 
-function formatReaderProxyLabel(strategy: CollectCaptureStrategy) {
-  return strategy === 'reader_proxy' ? 'Reader 兜底' : strategy;
-}
+let cachedBrowserExecutablePath: string | null | undefined;
 
 function getBrowserExecutablePath() {
+  if (cachedBrowserExecutablePath !== undefined) return cachedBrowserExecutablePath;
   const configured = process.env.SINGLEFILE_BROWSER_EXECUTABLE_PATH?.trim();
-  if (configured) return configured;
+  if (configured) {
+    cachedBrowserExecutablePath = configured;
+    return configured;
+  }
 
   const candidates = [
     '/usr/local/bin/playwright-chromium',
@@ -114,7 +125,8 @@ function getBrowserExecutablePath() {
     '/usr/bin/google-chrome-stable',
     '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   ];
-  return candidates.find((candidate) => existsSync(candidate)) || null;
+  cachedBrowserExecutablePath = candidates.find((candidate) => existsSync(candidate)) || null;
+  return cachedBrowserExecutablePath;
 }
 
 function getSingleFileArgs(variant: HtmlVariant) {
@@ -410,12 +422,14 @@ function getImageCandidate(image: HTMLImageElement, baseUrl: string) {
 export async function uploadImagesInCapturedDocument(
   html: string,
   baseUrl: string,
-  uploader: (url: string) => Promise<string | null>
+  uploader: (url: string) => Promise<string | null>,
+  sharedUploads?: Map<string, Promise<string | null>>,
 ) {
   const dom = new JSDOM(html);
   const doc = dom.window.document;
   const images = Array.from(doc.querySelectorAll<HTMLImageElement>('img'));
-  const uploads = new Map<string, Promise<string | null>>();
+  // 桌面/移动/封面共用同一个去重上传表，同一张图只上传一次。
+  const uploads = sharedUploads ?? new Map<string, Promise<string | null>>();
   const uploadOnce = (url: string) => {
     const existing = uploads.get(url);
     if (existing) return existing;
@@ -503,8 +517,18 @@ export function prepareCapturedDocument(rawHtml: string, baseUrl: string) {
   return { title, source, coverImage, html: dom.serialize() };
 }
 
-export function sanitizeCapturedHtml(html: string) {
+/**
+ * 安全过滤结果的读穿缓存：同一篇文章（按 articleId + updatedAt + 变体）只做
+ * 一次 JSDOM 处理。过滤逻辑本身完全不变，因此输出与改造前字节级一致。
+ */
+const sanitizedHtmlCache = new ByteBoundedLruCache<string>(Number(process.env.SAFE_HTML_CACHE_BYTES || 96 * 1024 * 1024));
+
+export function sanitizeCapturedHtml(html: string, cacheKey?: string) {
   if (!html.trim()) return '';
+  if (cacheKey) {
+    const cached = sanitizedHtmlCache.get(cacheKey);
+    if (cached !== undefined) return cached;
+  }
 
   const dom = new JSDOM(html);
   const doc = dom.window.document;
@@ -536,7 +560,9 @@ export function sanitizeCapturedHtml(html: string) {
     }
   }
 
-  return doc.documentElement.outerHTML;
+  const result = doc.documentElement.outerHTML;
+  if (cacheKey) sanitizedHtmlCache.set(cacheKey, result);
+  return result;
 }
 
 function extractFallbackTitleFromBody(doc: Document) {

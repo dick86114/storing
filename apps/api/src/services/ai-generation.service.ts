@@ -1,5 +1,5 @@
-import { and, desc, eq, getTableColumns, gte, sql } from 'drizzle-orm';
-import { db } from '../db/index.js';
+import { and, desc, eq, getTableColumns, gte, inArray, sql } from 'drizzle-orm';
+import { workerDb as db } from '../db/index.js';
 import { aiGenerationJobs, articleMetadata, articles } from '../db/schema.js';
 import { generateCombinedArticleAi } from './ai.service.js';
 import { resolveUserAiRuntimeConfig } from './user-ai-settings.service.js';
@@ -238,7 +238,7 @@ export async function enqueueAiGeneration(input: {
     );
   };
 
-  await ensureAiGenerationSchema();
+  // 结构由启动期版本化迁移保证；请求热路径绝不执行 DDL。
   const settings = await getUserAiSettingsSummary(input.userId);
   if (input.triggerType === 'archive' && settings && !settings.autoTriggerOnArchive) {
     await setAiArticleStatus(input.userId, input.articleId, 'disabled');
@@ -278,6 +278,94 @@ export async function enqueueAiGeneration(input: {
   await setAiArticleStatus(input.userId, input.articleId, 'queued');
   startWorkers();
   return { jobId: job.id, status: 'queued' };
+}
+
+/**
+ * 批量入队：设置与运行时配置只解析一次，最多 1 条 SELECT + 1 条批量 INSERT
+ * + 1 条批量 UPDATE，替代逐篇调用产生的数千条 SQL。
+ */
+export async function enqueueAiGenerationBatch(input: {
+  userId: number;
+  articleIds: number[];
+  triggerType: AiGenerationTrigger;
+  includeCategory: boolean;
+}): Promise<{
+  queuedIds: number[];
+  alreadyActiveIds: number[];
+  notConfiguredIds: number[];
+  disabledIds: number[];
+}> {
+  const uniqueIds = [...new Set(input.articleIds)].filter((id) => Number.isInteger(id) && id > 0);
+  const empty = { queuedIds: [], alreadyActiveIds: [], notConfiguredIds: [], disabledIds: [] };
+  if (uniqueIds.length === 0) return empty;
+
+  const settings = await getUserAiSettingsSummary(input.userId);
+  if (input.triggerType === 'archive' && settings && !settings.autoTriggerOnArchive) {
+    await db.update(articleMetadata).set({
+      aiStatus: 'disabled',
+      aiErrorCode: null,
+      aiErrorMessage: null,
+      updatedAt: new Date(),
+    }).where(and(
+      eq(articleMetadata.userId, input.userId),
+      inArray(articleMetadata.articleId, uniqueIds),
+    ));
+    return { ...empty, disabledIds: uniqueIds };
+  }
+
+  const runtimeConfig = await resolveUserAiRuntimeConfig(input.userId);
+  if (!runtimeConfig) {
+    await db.update(articleMetadata).set({
+      aiStatus: 'not_configured',
+      aiErrorCode: null,
+      aiErrorMessage: null,
+      updatedAt: new Date(),
+    }).where(and(
+      eq(articleMetadata.userId, input.userId),
+      inArray(articleMetadata.articleId, uniqueIds),
+    ));
+    return { ...empty, notConfiguredIds: uniqueIds };
+  }
+
+  const activeJobs = await db
+    .select({ articleId: aiGenerationJobs.articleId })
+    .from(aiGenerationJobs)
+    .where(and(
+      eq(aiGenerationJobs.userId, input.userId),
+      inArray(aiGenerationJobs.articleId, uniqueIds),
+      sql`${aiGenerationJobs.status} IN ('queued', 'running')`,
+    ));
+  const alreadyActiveIds = activeJobs.map((job) => job.articleId);
+  const activeSet = new Set(alreadyActiveIds);
+  const toInsert = uniqueIds.filter((id) => !activeSet.has(id));
+
+  if (toInsert.length > 0) {
+    await db.insert(aiGenerationJobs).values(toInsert.map((articleId) => ({
+      userId: input.userId,
+      articleId,
+      triggerType: input.triggerType,
+      providerSnapshot: runtimeConfig.provider,
+      modelSnapshot: runtimeConfig.model,
+      baseUrlSnapshot: runtimeConfig.baseUrl,
+      includeCategory: input.includeCategory,
+    })));
+    await db.update(articleMetadata).set({
+      aiStatus: 'queued',
+      aiErrorCode: null,
+      aiErrorMessage: null,
+      updatedAt: new Date(),
+    }).where(and(
+      eq(articleMetadata.userId, input.userId),
+      inArray(articleMetadata.articleId, toInsert),
+    ));
+  }
+
+  // 循环结束后只唤醒一次 worker。
+  void runAiGenerationWorkers().catch((error) =>
+    console.error('AI generation worker failed:', error instanceof Error ? error.message : error),
+  );
+
+  return { ...empty, queuedIds: toInsert, alreadyActiveIds };
 }
 
 export async function queueArchiveAiIfNeeded(
@@ -387,14 +475,18 @@ async function failAiGenerationJob(job: AiGenerationJobRow, error: unknown) {
   const errorMessage = errorText(error).slice(0, 1000);
   const canRetry = shouldRetryAiError(error) && job.attempts < AI_GENERATION_MAX_ATTEMPTS;
   if (canRetry) {
+    const retryDelayMs = Math.pow(2, job.attempts) * 1000;
     await db.update(aiGenerationJobs).set({
       status: 'queued',
       errorCode,
       errorMessage,
-      nextRunAt: new Date(Date.now() + Math.pow(2, job.attempts) * 1000),
+      nextRunAt: new Date(Date.now() + retryDelayMs),
       finishedAt: null,
       updatedAt: new Date(),
     }).where(eq(aiGenerationJobs.id, job.id));
+    // worker 循环看到 next_run_at 在未来就退出了；必须挂一个定时器按时唤醒，
+    // 否则该任务会在没有任何触发源的情况下永久挂起。
+    scheduleAiGenerationRetryWake(retryDelayMs);
     return;
   }
   await db.update(aiGenerationJobs).set({
@@ -420,6 +512,51 @@ export async function runAiGenerationWorkers(): Promise<void> {
     } catch (error) {
       await failAiGenerationJob(job, error);
     }
+  }
+}
+
+let retryWakeTimer: NodeJS.Timeout | null = null;
+let retryWakeAt = 0;
+let retrySweepTimer: NodeJS.Timeout | null = null;
+
+function wakeAiGenerationWorkers() {
+  void runAiGenerationWorkers().catch((error) =>
+    console.error('AI generation worker failed:', error instanceof Error ? error.message : error),
+  );
+}
+
+/** 瞬态失败退避后主动唤醒 worker，避免 next_run_at 在未来时无人轮询。 */
+export function scheduleAiGenerationRetryWake(delayMs: number) {
+  if (!Number.isFinite(delayMs) || delayMs <= 0) return;
+  const at = Date.now() + delayMs;
+  // 已有更早的唤醒计划时无需重置，避免高频失败不断推迟唤醒。
+  if (retryWakeTimer && retryWakeAt <= at) return;
+  if (retryWakeTimer) clearTimeout(retryWakeTimer);
+  retryWakeAt = at;
+  retryWakeTimer = setTimeout(() => {
+    retryWakeTimer = null;
+    retryWakeAt = 0;
+    wakeAiGenerationWorkers();
+  }, delayMs);
+  retryWakeTimer.unref();
+}
+
+/** 极轻量兜底巡检：即使某个唤醒定时器丢失，也能在 30s 内重新推进队列。 */
+export function startAiGenerationRetrySweeper() {
+  if (retrySweepTimer) return;
+  retrySweepTimer = setInterval(wakeAiGenerationWorkers, 30_000);
+  retrySweepTimer.unref();
+}
+
+export function stopAiGenerationRetrySweeper() {
+  if (retrySweepTimer) {
+    clearInterval(retrySweepTimer);
+    retrySweepTimer = null;
+  }
+  if (retryWakeTimer) {
+    clearTimeout(retryWakeTimer);
+    retryWakeTimer = null;
+    retryWakeAt = 0;
   }
 }
 

@@ -6,7 +6,7 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { ReadableStream as NodeWebReadableStream } from 'node:stream/web';
 import { and, eq } from 'drizzle-orm';
-import { db } from '../db/index.js';
+import { workerDb as db } from '../db/index.js';
 import { wechatImportJobs } from '../db/schema.js';
 import {
   WECHAT_IMPORT_MAX_FILE_COUNT,
@@ -38,9 +38,10 @@ export type WeChatImportJobRecord = typeof wechatImportJobs.$inferSelect;
 const STORAGE_ROOT = path.resolve(
   process.env.WECHAT_IMPORT_STORAGE_DIR || path.join(process.cwd(), 'data', 'wechat-imports'),
 );
+// 微信导入会同时占用大量 Buffer/图床上传带宽，默认串行执行以避免内存峰值叠加。
 const MAX_CONCURRENT_IMPORTS = Math.min(
-  Math.max(Number(process.env.WECHAT_IMPORT_CONCURRENCY || 2), 1),
-  4,
+  Math.max(Number(process.env.WECHAT_IMPORT_CONCURRENCY || 1), 1),
+  2,
 );
 let activeJobCount = 0;
 let isPumping = false;
@@ -283,6 +284,9 @@ export function scheduleWeChatImportJobs(): void {
           scheduleWeChatImportJobs();
         });
       }
+    } catch (error) {
+      // 瞬态数据库异常不能演变成 UnhandledPromiseRejection 直接崩服。
+      console.error('微信导入队列调度失败:', error instanceof Error ? error.message : error);
     } finally {
       isPumping = false;
     }

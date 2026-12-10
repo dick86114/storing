@@ -1,3 +1,5 @@
+import { BoundedLruMap } from './lru-cache.js';
+
 type LoginRateLimitResult =
   | { allowed: true }
   | { allowed: false; retryAfterSeconds: number };
@@ -9,7 +11,7 @@ type LoginAttempt = {
 
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const MAX_LOGIN_FAILURES = 5;
-const attempts = new Map<string, LoginAttempt>();
+const attempts = new BoundedLruMap<string, LoginAttempt>(10_000);
 
 function evictExpired(now: number) {
   for (const [key, attempt] of attempts) {

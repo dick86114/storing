@@ -5,7 +5,7 @@ import { db } from '../db/index.js';
 import { adminAuditLogs, aiGenerationJobs, articles, articleMetadata, collectJobs, wechatImportJobs } from '../db/schema.js';
 import { getArticleContent } from './reader.service.js';
 import { coverImageBackfillQueue } from './cover-image-backfill.service.js';
-import { enqueueAiGeneration, queueArchiveAiIfNeeded } from './ai-generation.service.js';
+import { enqueueAiGenerationBatch } from './ai-generation.service.js';
 import { getCategoryById, getPendingCategory, moveArticlesToCategory } from './category.service.js';
 import { resolveUserAiRuntimeConfig } from './user-ai-settings.service.js';
 import type { ArticleBulkActionResult, ArticleBulkAiResult } from '@storing/shared';
@@ -189,15 +189,33 @@ export async function runSimpleArticleBulkAction(
         inArray(articleMetadata.articleId, actionableIds),
       ));
 
+      const aiReadyIds: number[] = [];
+      const aiCandidateIds: number[] = [];
       for (const articleId of actionableIds) {
         const record = ownedById.get(articleId);
         if (!record) continue;
-        const existingAiReady = Boolean(record.aiSummary && record.aiTags?.length);
-        queueArchiveAiIfNeeded(userId, articleId, {
-          userSelectedCategory: Boolean(options.categoryId),
-          existingAiReady,
-        }).catch((error) => console.error('Bulk archive AI trigger failed:', error instanceof Error ? error.message : error));
+        if (record.aiSummary && record.aiTags?.length) aiReadyIds.push(articleId);
+        else aiCandidateIds.push(articleId);
         coverImageBackfillQueue.enqueue([{ articleId, userId }]);
+      }
+      if (aiReadyIds.length > 0) {
+        await db.update(articleMetadata).set({
+          aiStatus: 'succeeded',
+          aiErrorCode: null,
+          aiErrorMessage: null,
+          updatedAt: now,
+        }).where(and(
+          eq(articleMetadata.userId, userId),
+          inArray(articleMetadata.articleId, aiReadyIds),
+        ));
+      }
+      if (aiCandidateIds.length > 0) {
+        await enqueueAiGenerationBatch({
+          userId,
+          articleIds: aiCandidateIds,
+          triggerType: 'archive',
+          includeCategory: !options.categoryId,
+        }).catch((error) => console.error('Bulk archive AI trigger failed:', error instanceof Error ? error.message : error));
       }
     } else if (action === 'unarchive') {
       await db.update(articleMetadata).set({
@@ -470,6 +488,7 @@ export async function enqueueBulkArticleAi(
     ));
   }
 
+  const eligibleIds: number[] = [];
   for (const articleId of articleIds) {
     const record = ownedById.get(articleId);
     if (!record) {
@@ -488,30 +507,31 @@ export async function enqueueBulkArticleAi(
       result.alreadyQueuedIds.push(articleId);
       continue;
     }
+    eligibleIds.push(articleId);
+  }
 
+  if (eligibleIds.length > 0) {
     try {
-      const job = await enqueueAiGeneration({
+      // 一次批量入队替代 N 次配置解析 + N 次 INSERT。
+      const batch = await enqueueAiGenerationBatch({
         userId,
-        articleId,
+        articleIds: eligibleIds,
         triggerType: 'manual',
         includeCategory: options.includeCategory,
       });
-      if (job.status === 'queued' || job.status === 'running') {
-        result.queuedIds.push(articleId);
-      } else {
-        result.failed.push({
-          articleId,
-          code: 'AI_GENERATION_FAILED',
-          message: job.status === 'not_configured' ? '请先配置 AI 模型' : 'AI 任务创建失败',
-        });
+      result.queuedIds.push(...batch.queuedIds, ...batch.alreadyActiveIds);
+      for (const articleId of batch.notConfiguredIds) {
+        result.failed.push({ articleId, code: 'AI_GENERATION_FAILED', message: '请先配置 AI 模型' });
+      }
+      for (const articleId of batch.disabledIds) {
+        result.failed.push({ articleId, code: 'AI_GENERATION_FAILED', message: 'AI 任务创建失败' });
       }
     } catch (error) {
       console.error('Bulk AI enqueue failed:', error instanceof Error ? error.message : error);
-      result.failed.push({
-        articleId,
-        code: 'AI_GENERATION_FAILED',
-        message: error instanceof Error ? error.message : 'AI 任务创建失败',
-      });
+      const message = error instanceof Error ? error.message : 'AI 任务创建失败';
+      for (const articleId of eligibleIds) {
+        result.failed.push({ articleId, code: 'AI_GENERATION_FAILED', message });
+      }
     }
   }
   return result;

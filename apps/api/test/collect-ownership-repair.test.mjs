@@ -11,7 +11,7 @@ test('startup repairs library metadata that an older deployment assigned to admi
   assert.match(scopeService, /FROM collect_jobs j/);
   assert.match(scopeService, /DELETE FROM article_metadata admin_meta/);
   assert.match(scopeService, /collect_metadata_owner_repair_v2/);
-  assert.match(apiIndex, /await repairCollectedArticleMetadataOwnership\(\)/);
+  assert.match(apiIndex, /run: repairCollectedArticleMetadataOwnership/);
 });
 
 test('启动补偿不会把其他用户的采集文章补进管理员资料库', () => {
@@ -49,5 +49,5 @@ test('startup restores only legacy MCP saves that lost their user metadata durin
   assert.match(scopeService, /mcp_saved_metadata_repair_v1/);
   assert.match(scopeService, /j\.request_source = 'mcp'\s+AND j\.save_to_inbox = TRUE/);
   assert.match(scopeService, /ON CONFLICT \(user_id, article_id\) DO NOTHING/);
-  assert.match(apiIndex, /await repairMissingMcpSavedArticleMetadata\(\)/);
+  assert.match(apiIndex, /run: repairMissingMcpSavedArticleMetadata/);
 });

@@ -54,7 +54,9 @@ test('macOS 访问令牌会校验 client、sessionId 和未撤销会话', () => 
 
   assert.match(middleware, /payload\.client/);
   assert.match(middleware, /payload\.sessionId/);
-  assert.match(middleware, /isNull\(mobileSessions\.revokedAt\)/);
+  // 撤销/过期不再依赖 WHERE 过滤，而是在查出会话后按状态精确判别。
+  assert.match(middleware, /if \(session\.revokedAt\) return 'revoked'/);
+  assert.match(middleware, /if \(session\.expiresAt <= now \|\| session\.absoluteExpiresAt <= now\) return 'expired'/);
   assert.match(middleware, /createClientSessionAuth\(/);
   assert.match(route, /requireMacOSAuth/);
   assert.match(route, /requireAndroidAuth/);

@@ -38,6 +38,16 @@ ui
 *.md
 !README.md
 
+# Repository baggage / non-server apps (avoid needless cache invalidation)
+archive
+apps/android
+apps/macos
+apps/browser-extension
+artifacts
+releases
+.superpowers
+scripts
+
 # Temporary files
 *.tmp
 *.temp

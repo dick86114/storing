@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { Readable } from 'node:stream';
 import { db } from '../db/index.js';
-import { articles, articleMetadata, categories, users } from '../db/schema.js';
+import { articles, articleMetadata, categories } from '../db/schema.js';
 import { eq, and, asc, desc, count, sql, or, gt, inArray } from 'drizzle-orm';
 import { classifyStoredArticleForArchive } from '../services/ai.service.js';
 import { enqueueAiGeneration, queueArchiveAiIfNeeded } from '../services/ai-generation.service.js';
@@ -28,13 +28,11 @@ import {
 import {
   createBulkExportJob,
   buildBulkExportHeaders,
-  ensureBulkExportSchema,
   getBulkExportJob,
   openBulkExportDownload,
 } from '../services/bulk-export-job.service.js';
 import {
   COVER_IMAGE_PROCESSING_VERSION,
-  ensureArticleMetadataContentHtmlMobileColumn,
   getArticleContent,
   isInternalWeChatImportUrl,
   repairArticleDisplayMeta,
@@ -51,11 +49,6 @@ export const articlesRoutes = new Hono();
 
 type ArticleSortField = 'collected' | 'published' | 'favorited' | 'archived';
 type SortOrder = 'asc' | 'desc';
-
-async function getScopedUserId(c: any): Promise<number | null> {
-  if (isAuthenticated(c)) return getCurrentUser(c).id as number;
-  return null;
-}
 
 function metadataJoinCondition(userId: number) {
   return and(eq(articles.id, articleMetadata.articleId), eq(articleMetadata.userId, userId));
@@ -205,6 +198,7 @@ export async function getArticleRecord(id: number, userId: number) {
       originalUrl: articles.originalUrl,
       publishTime: articles.publishTime,
       metadataId: articleMetadata.id,
+      metadataUpdatedAt: articleMetadata.updatedAt,
       favoritedAt: articleMetadata.favoritedAt,
       archivedAt: articleMetadata.archivedAt,
       articleCoverImage: articles.coverImage,
@@ -246,7 +240,13 @@ export async function getArticleRecord(id: number, userId: number) {
 }
 
 function serializeArticleRecord(article: NonNullable<Awaited<ReturnType<typeof getArticleRecord>>>) {
-  const { articleCoverImage, metadataCoverImage, metadataCoverVersion: _metadataCoverVersion, ...rest } = article;
+  const {
+    articleCoverImage,
+    metadataCoverImage,
+    metadataCoverVersion: _metadataCoverVersion,
+    metadataUpdatedAt: _metadataUpdatedAt,
+    ...rest
+  } = article;
   const isPublished = article.isPublished ?? false;
 
   return {
@@ -269,7 +269,18 @@ function serializeArticleRecord(article: NonNullable<Awaited<ReturnType<typeof g
   };
 }
 
-function serializePublicPublication(article: any, options: { includeContent?: boolean } = {}) {
+function matchesIfNoneMatch(header: string | undefined, etag: string): boolean {
+  if (!header) return false;
+  return header.split(',').some((value) => {
+    const candidate = value.trim();
+    // If-None-Match 允许弱比较：W/"x" 与 "x" 视为同一版本。
+    return candidate === etag
+      || candidate === '*'
+      || candidate.replace(/^W\//, '') === etag.replace(/^W\//, '');
+  });
+}
+
+function serializePublicPublication(article: any, options: { includeContent?: boolean; cacheKey?: string } = {}) {
   const serialized = {
     id: article.id,
     publicId: article.publicId,
@@ -295,7 +306,7 @@ function serializePublicPublication(article: any, options: { includeContent?: bo
   return {
     ...serialized,
     contentMd: article.contentMd,
-    contentHtml: sanitizeCapturedHtml(article.contentHtml || ''),
+    contentHtml: sanitizeCapturedHtml(article.contentHtml || '', options.cacheKey),
   };
 }
 
@@ -318,6 +329,7 @@ async function getPublicPublicationRecord(publicId: string) {
       publicId: articleMetadata.publicId,
       createdAt: articles.createdAt,
       updatedAt: articles.updatedAt,
+      metadataUpdatedAt: articleMetadata.updatedAt,
     })
     .from(articleMetadata)
     .innerJoin(articles, eq(articles.id, articleMetadata.articleId))
@@ -610,7 +622,19 @@ articlesRoutes.get('/publications/:publicId', optionalAuth, async (c) => {
 
   const publication = await getPublicPublicationRecord(publicId);
   if (!publication) return c.json({ error: { code: 'NOT_FOUND', message: 'Publication not found' } }, 404);
-  return c.json({ article: serializePublicPublication(publication) });
+
+  const versionMs = publication.metadataUpdatedAt
+    ? new Date(publication.metadataUpdatedAt).getTime()
+    : publication.updatedAt ? new Date(publication.updatedAt).getTime() : 0;
+  const etag = `W/"p${publicId}-${versionMs}"`;
+  c.header('ETag', etag);
+  c.header('Cache-Control', 'public, max-age=300, stale-while-revalidate=3600');
+  if (matchesIfNoneMatch(c.req.header('If-None-Match'), etag)) {
+    return c.body(null, 304);
+  }
+  return c.json({
+    article: serializePublicPublication(publication, { cacheKey: `pub:${publicId}:${versionMs}:html` }),
+  });
 });
 
 /**
@@ -653,6 +677,17 @@ articlesRoutes.get('/articles/:id', optionalAuth, async (c) => {
     coverImageBackfillQueue.enqueue([{ articleId: id, userId }]);
   }
 
+  const versionMs = article.metadataUpdatedAt
+    ? new Date(article.metadataUpdatedAt).getTime()
+    : article.updatedAt ? new Date(article.updatedAt).getTime() : 0;
+  const etag = `W/"a${id}-${versionMs}-${format}-${htmlVariant}"`;
+  c.header('ETag', etag);
+  c.header('Cache-Control', 'private, max-age=0, must-revalidate');
+  if (matchesIfNoneMatch(c.req.header('If-None-Match'), etag)) {
+    // 内容版本未变：0 传输、0 JSON/HTML 解析，甚至不必读取正文 TOAST。
+    return c.body(null, 304);
+  }
+
   const content = await getArticleContent(id, format as 'markdown' | 'html', htmlVariant, userId).catch((error) => {
     console.error('Fetch content failed:', error.message);
     return null;
@@ -662,7 +697,9 @@ articlesRoutes.get('/articles/:id', optionalAuth, async (c) => {
     ...serializeArticleRecord(article),
     deepAnalysis: await getDeepAnalysisSummary(userId, article.id),
     contentMd: format === 'markdown' ? content : null,
-    contentHtml: format === 'html' && content ? sanitizeCapturedHtml(content) : null,
+    contentHtml: format === 'html' && content
+      ? sanitizeCapturedHtml(content, `${id}:${versionMs}:${format}:${htmlVariant}`)
+      : null,
   });
 });
 
@@ -1004,7 +1041,6 @@ articlesRoutes.post('/articles/:id/refetch', requireAuth, async (c) => {
   const userId = getCurrentUser(c).id;
   const ownedArticle = await getArticleRecord(id, userId);
   if (!ownedArticle) return c.json({ error: { code: 'NOT_FOUND', message: 'Article not found in your library' } }, 404);
-  await ensureArticleMetadataContentHtmlMobileColumn();
   await db.update(articleMetadata)
     .set({ contentMd: null, contentHtml: null, contentHtmlMobile: null, coverImage: null, updatedAt: new Date() })
     .where(metadataWhereCondition(id, userId));
@@ -1123,25 +1159,16 @@ articlesRoutes.get('/counts', optionalAuth, async (c) => {
 
   // 登录用户获取所有计数（使用单个 SQL 查询）
   const userId = getCurrentUser(c).id as number;
+  // 单遍扫描 + FILTER 聚合，替代 4 次独立标量子查询扫描同一批行。
   const result = await db.execute(sql`
     SELECT
-      (SELECT COUNT(*) FROM article_metadata m
-       WHERE m.user_id = ${userId}
-         AND m.is_deleted = false
-         AND m.is_archived = false
-         AND m.is_favorited = false) as inbox,
-      (SELECT COUNT(*) FROM article_metadata m
-       WHERE m.user_id = ${userId}
-         AND m.is_deleted = false
-         AND m.is_favorited = true) as favorites,
-      (SELECT COUNT(*) FROM article_metadata m
-       WHERE m.user_id = ${userId}
-         AND m.is_deleted = false
-         AND m.is_archived = true) as archive,
-      (SELECT COUNT(*) FROM article_metadata m
-       WHERE m.user_id = ${userId}
-         AND m.is_deleted = false
-         AND m.is_published = true) as published
+      COUNT(*) FILTER (WHERE is_archived = false AND is_favorited = false)::int as inbox,
+      COUNT(*) FILTER (WHERE is_favorited = true)::int as favorites,
+      COUNT(*) FILTER (WHERE is_archived = true)::int as archive,
+      COUNT(*) FILTER (WHERE is_published = true)::int as published
+    FROM article_metadata
+    WHERE user_id = ${userId}
+      AND is_deleted = false
   `);
 
   const row = result.rows[0];

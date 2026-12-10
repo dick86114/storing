@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { db } from '../db/index.js';
 import { articles, articleMetadata, users } from '../db/schema.js';
-import { sql, desc, eq, and } from 'drizzle-orm';
+import { sql, desc, eq, and, isNotNull } from 'drizzle-orm';
 import { optionalAuth, isAuthenticated, getCurrentUser } from '../middleware/auth.js';
 
 export const searchRoutes = new Hono();
@@ -36,17 +36,28 @@ searchRoutes.get('/search', optionalAuth, async (c) => {
     return c.json({ articles: [], total: 0, page: 1, perPage: 20, totalPages: 0 });
   }
 
-  const page = parseInt(c.req.query('page') || '1');
-  const perPage = parseInt(c.req.query('perPage') || '20');
+  const parsedPage = Number.parseInt(c.req.query('page') || '1', 10);
+  const parsedPerPage = Number.parseInt(c.req.query('perPage') || '20', 10);
+  const page = Number.isFinite(parsedPage) && parsedPage >= 1 ? parsedPage : 1;
+  const perPage = Number.isFinite(parsedPerPage)
+    ? Math.min(Math.max(parsedPerPage, 1), 100)
+    : 20;
   const pattern = `%${q}%`;
   const userId = await getScopedUserId(c);
 
-  const searchCondition = sql`(${articles.title} ILIKE ${pattern} OR ${articles.source} ILIKE ${pattern} OR ${articles.summary} ILIKE ${pattern} OR ${articleMetadata.aiSummary} ILIKE ${pattern} OR ${articleMetadata.aiCategory} ILIKE ${pattern} OR array_to_string(${articleMetadata.aiTags}, ' ') ILIKE ${pattern})`;
+  const searchCondition = and(
+    sql`(${articles.title} ILIKE ${pattern} OR ${articles.source} ILIKE ${pattern} OR ${articles.summary} ILIKE ${pattern} OR ${articleMetadata.aiSummary} ILIKE ${pattern} OR ${articleMetadata.aiCategory} ILIKE ${pattern} OR array_to_string(${articleMetadata.aiTags}, ' ') ILIKE ${pattern})`,
+    eq(articleMetadata.isDeleted, false),
+  );
 
-  // 游客只能搜索归档文章
+  // 游客只能搜索公开已发布文章，绝不能回落到管理员私有归档或软删除数据。
   const finalCondition = isAuthenticated(c)
     ? searchCondition
-    : and(searchCondition, eq(articleMetadata.isArchived, true));
+    : and(
+        searchCondition,
+        eq(articleMetadata.isPublished, true),
+        isNotNull(articleMetadata.publicId),
+      );
 
   const [{ total }] = await db
     .select({ total: sql<number>`count(*)::int` })

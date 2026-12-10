@@ -9,7 +9,7 @@ import { finished } from 'node:stream/promises';
 import { ZipArchive as Archiver } from 'archiver';
 import { and, eq, inArray, isNotNull, lt, sql } from 'drizzle-orm';
 
-import { db } from '../db/index.js';
+import { workerDb as db } from '../db/index.js';
 import { articles, articleMetadata, bulkExportJobs, categories } from '../db/schema.js';
 import { getArticleContent } from './reader.service.js';
 import {
@@ -22,6 +22,30 @@ import type { ArticleBulkIssue, BulkExportFormat, BulkExportJob } from '@storing
 
 const BULK_EXPORT_ROOT = path.join(tmpdir(), 'storing-bulk-exports');
 const BULK_EXPORT_TTL_HOURS = 24;
+const MAX_CONCURRENT_BULK_EXPORTS = Math.max(1, Number(process.env.BULK_EXPORT_CONCURRENCY || 1));
+
+let activeBulkExports = 0;
+const pendingBulkExportIds: number[] = [];
+let bulkExportCleanupTimer: NodeJS.Timeout | null = null;
+
+function drainBulkExportQueue() {
+  while (activeBulkExports < MAX_CONCURRENT_BULK_EXPORTS && pendingBulkExportIds.length > 0) {
+    const jobId = pendingBulkExportIds.shift();
+    if (jobId === undefined) return;
+    activeBulkExports += 1;
+    void runBulkExportJob(jobId)
+      .catch((error) => console.error('Bulk export job failed:', error instanceof Error ? error.message : error))
+      .finally(() => {
+        activeBulkExports -= 1;
+        drainBulkExportQueue();
+      });
+  }
+}
+
+function scheduleBulkExportJob(jobId: number) {
+  pendingBulkExportIds.push(jobId);
+  drainBulkExportQueue();
+}
 
 type BulkExportJobRow = typeof bulkExportJobs.$inferSelect;
 type BulkExportFailureDetail = Array<ArticleBulkIssue & { title?: string | null }>;
@@ -106,7 +130,6 @@ export async function createBulkExportJob(
     throw new Error('BULK_EXPORT_INVALID_INPUT: 批量导出参数无效');
   }
 
-  await ensureBulkExportSchema();
   const expiresAt = new Date(Date.now() + BULK_EXPORT_TTL_HOURS * 60 * 60 * 1000);
   const [job] = await db.insert(bulkExportJobs).values({
     userId,
@@ -122,15 +145,7 @@ export async function createBulkExportJob(
     expiresAt,
   }).returning();
 
-  void runBulkExportJob(job.id).catch(async (error) => {
-    console.error('Bulk export job failed:', error instanceof Error ? error.message : error);
-    await db.update(bulkExportJobs).set({
-      status: 'failed',
-      errorMessage: error instanceof Error ? error.message : '批量导出失败',
-      finishedAt: new Date(),
-      updatedAt: new Date(),
-    }).where(eq(bulkExportJobs.id, job.id));
-  });
+  scheduleBulkExportJob(job.id);
   return normalizeJob(job);
 }
 
@@ -228,7 +243,8 @@ export async function runBulkExportJob(jobId: number): Promise<void> {
 
     await mkdir(path.dirname(job.filePath), { recursive: true });
     const output = createWriteStream(job.filePath);
-    const archive = new Archiver({ zlib: { level: 9 } });
+    // level 9 的压缩 CPU 成本远高于收益；level 4 体积通常只差 ~2%，速度提升数倍。
+    const archive = new Archiver({ zlib: { level: 4 } });
     archive.pipe(output);
     const usedPaths = new Set<string>();
     for (const article of exported) {
@@ -304,4 +320,39 @@ export async function cleanupExpiredBulkExportJobs(): Promise<void> {
     .where(lt(bulkExportJobs.expiresAt, new Date()))
     .returning({ filePath: bulkExportJobs.filePath });
   await Promise.all(expired.map((job) => unlink(job.filePath).catch(() => undefined)));
+}
+
+/**
+ * 启动时中断的 running/queued 导出任务已不可能再被内存 worker 推进；
+ * 明确标记失败并清理半成品文件，避免前端永远看到“生成中”。
+ */
+export async function recoverInterruptedBulkExportJobs(): Promise<void> {
+  const interrupted = await db.update(bulkExportJobs)
+    .set({
+      status: 'failed',
+      errorMessage: '服务重启导致批量导出中断，请重新发起',
+      finishedAt: new Date(),
+      updatedAt: new Date(),
+    })
+    .where(inArray(bulkExportJobs.status, ['queued', 'running']))
+    .returning({ filePath: bulkExportJobs.filePath });
+  await Promise.all(interrupted.map((job) => unlink(job.filePath).catch(() => undefined)));
+}
+
+/** 每小时清理一次过期 ZIP，避免 /tmp 被历史导出撑满。 */
+export function startBulkExportCleanupScheduler() {
+  if (bulkExportCleanupTimer) return;
+  bulkExportCleanupTimer = setInterval(() => {
+    void cleanupExpiredBulkExportJobs().catch((error) =>
+      console.error('清理过期批量导出任务失败:', error instanceof Error ? error.message : error),
+    );
+  }, 60 * 60 * 1000);
+  bulkExportCleanupTimer.unref();
+}
+
+export function stopBulkExportCleanupScheduler() {
+  if (bulkExportCleanupTimer) {
+    clearInterval(bulkExportCleanupTimer);
+    bulkExportCleanupTimer = null;
+  }
 }

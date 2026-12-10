@@ -12,7 +12,6 @@ import {
   revokeMobileSession,
   SESSION_IDLE_TTL_MS,
   buildMobileSessionRotation,
-  canRecoverRotatedRefreshToken,
   type MobileSessionSummary,
 } from './mobile-session.service.js';
 import { logAuthEvent } from './auth-telemetry.service.js';
@@ -69,42 +68,62 @@ export async function createWebSession(userId: number) {
   return { session, cookieSecret };
 }
 
-export async function verifyWebSessionCookie(raw: string | undefined) {
+/** 会话使用时间的异步节流阈值：5 分钟内不重复写库。 */
+const LAST_USED_THROTTLE_MS = 5 * 60 * 1000;
+
+export type WebSessionVerification = {
+  user: WebSessionUser;
+  session: MobileSessionSummary;
+  rotatedCookieSecret?: string;
+};
+
+export async function verifyWebSessionCookie(raw: string | undefined): Promise<WebSessionVerification | null> {
   const cookie = parseWebSessionCookie(raw);
   if (!cookie) return null;
 
   const now = new Date();
   const presentedHash = hashMobileRefreshToken(cookie.secret);
 
-  return db.transaction(async (tx) => {
-    const [row] = await tx
-      .select({ session: mobileSessions, user: users })
-      .from(mobileSessions)
-      .innerJoin(users, eq(users.id, mobileSessions.userId))
-      .where(and(
-        eq(mobileSessions.id, cookie.sessionId),
-        eq(mobileSessions.clientType, 'web'),
-        isNull(mobileSessions.revokedAt),
-        gt(mobileSessions.expiresAt, now),
-        gt(mobileSessions.absoluteExpiresAt, now),
-        or(
-          eq(mobileSessions.refreshTokenHash, presentedHash),
-          and(
-            eq(mobileSessions.previousRefreshTokenHash, presentedHash),
-            gt(mobileSessions.rotationGraceUntil, now),
-            lt(mobileSessions.rotationCount, 3),
-          ),
+  // 只读快路径：不开启事务、不抢行锁。只投影鉴权所需的 4 个用户字段，
+  // 绝不把 password_hash 拉出来。
+  const [row] = await db
+    .select({
+      session: mobileSessions,
+      user: {
+        id: users.id,
+        username: users.username,
+        role: users.role,
+        status: users.status,
+      },
+    })
+    .from(mobileSessions)
+    .innerJoin(users, eq(users.id, mobileSessions.userId))
+    .where(and(
+      eq(mobileSessions.id, cookie.sessionId),
+      eq(mobileSessions.clientType, 'web'),
+      isNull(mobileSessions.revokedAt),
+      gt(mobileSessions.expiresAt, now),
+      gt(mobileSessions.absoluteExpiresAt, now),
+      or(
+        eq(mobileSessions.refreshTokenHash, presentedHash),
+        and(
+          eq(mobileSessions.previousRefreshTokenHash, presentedHash),
+          gt(mobileSessions.rotationGraceUntil, now),
+          lt(mobileSessions.rotationCount, 3),
         ),
-      ))
-      .limit(1);
+      ),
+    ))
+    .limit(1);
 
-    if (!row || row.user.status !== 'active') return null;
+  if (!row || row.user.status !== 'active') return null;
 
-    const remaining = row.session.expiresAt.getTime() - now.getTime();
-    const recovery = row.session.previousRefreshTokenHash === presentedHash;
-    const shouldRotate = recovery || remaining <= SESSION_IDLE_TTL_MS / 2;
+  const remaining = row.session.expiresAt.getTime() - now.getTime();
+  const recovery = row.session.previousRefreshTokenHash === presentedHash;
+  const shouldRotate = recovery || remaining <= SESSION_IDLE_TTL_MS / 2;
 
-    if (shouldRotate) {
+  if (shouldRotate) {
+    // token 轮转必须原子更新；只有临近轮转窗口才进入事务。
+    return db.transaction(async (tx) => {
       const cookieSecret = createWebSessionSecret();
       const rotation = buildMobileSessionRotation({
         session: row.session,
@@ -128,20 +147,19 @@ export async function verifyWebSessionCookie(raw: string | undefined) {
       if (!updated) return null;
 
       return {
-        user: {
-          id: row.user.id,
-          username: row.user.username,
-          role: row.user.role,
-          status: row.user.status,
-        },
+        user: row.user,
         session: updated as MobileSessionSummary,
         rotatedCookieSecret: cookieSecret,
       };
-    }
+    });
+  }
 
+  // 非轮转路径异步节流刷新 last_used_at，不阻塞当前请求响应，
+  // 也避免首页多个并发请求争抢同一行 mobile_sessions 锁。
+  const lastUsedMs = row.session.lastUsedAt?.getTime() ?? 0;
+  if (now.getTime() - lastUsedMs > LAST_USED_THROTTLE_MS) {
     const windows = calculateSessionWindows(now, now);
-    const [updated] = await tx
-      .update(mobileSessions)
+    void db.update(mobileSessions)
       .set({
         lastUsedAt: now,
         expiresAt: windows.expiresAt > row.session.absoluteExpiresAt
@@ -153,19 +171,13 @@ export async function verifyWebSessionCookie(raw: string | undefined) {
         eq(mobileSessions.refreshTokenHash, presentedHash),
         isNull(mobileSessions.revokedAt),
       ))
-      .returning();
-    if (!updated) return null;
+      .catch((error) => console.error('Web session last_used_at refresh failed:', error instanceof Error ? error.message : error));
+  }
 
-    return {
-      user: {
-        id: row.user.id,
-        username: row.user.username,
-        role: row.user.role,
-        status: row.user.status,
-      },
-      session: updated as MobileSessionSummary,
-    };
-  });
+  return {
+    user: row.user,
+    session: row.session as MobileSessionSummary,
+  };
 }
 
 export async function revokeWebSessionByCookie(raw: string | undefined) {

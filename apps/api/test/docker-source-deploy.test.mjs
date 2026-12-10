@@ -10,8 +10,8 @@ test('production compose can build the API image from the checked-out source', (
 });
 
 test('deployment rebuilds and recreates services instead of trusting a stale latest tag', () => {
-  assert.match(deployScript, /docker-compose build --pull storing singlefile/);
-  assert.match(deployScript, /docker-compose up -d --force-recreate --remove-orphans/);
+  assert.match(deployScript, /docker compose build --pull storing singlefile/);
+  assert.match(deployScript, /docker compose up -d --force-recreate --remove-orphans/);
 });
 
 test('Docker build installs the repository-pinned pnpm without Corepack latest resolution', () => {

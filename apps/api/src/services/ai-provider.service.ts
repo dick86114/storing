@@ -3,6 +3,7 @@ import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import { isPublicIp } from './outbound-url-policy.service.js';
 import type { UserAiRuntimeConfig } from './user-ai-settings.service.js';
+import { BoundedLruMap } from './lru-cache.js';
 
 export type AiDiscoveryConfig = {
   provider: string;
@@ -100,12 +101,21 @@ async function resolveProviderBaseUrl(provider: AiProviderName, rawBaseUrl?: str
   return safeUrl.toString().replace(/\/$/, '');
 }
 
-async function safeAiFetch(url: string, init?: RequestInit): Promise<Response> {
+function combineAbortSignals(callerSignal: AbortSignal | null | undefined, timeoutMs: number): AbortSignal {
+  const timeoutSignal = AbortSignal.timeout(timeoutMs);
+  return callerSignal ? AbortSignal.any([callerSignal, timeoutSignal]) : timeoutSignal;
+}
+
+async function safeAiFetch(url: string, init?: RequestInit, timeoutMs = 90_000): Promise<Response> {
   let currentUrl = await assertSafeAiBaseUrl(url);
   let response: Response | null = null;
+  const signal = combineAbortSignals(init?.signal, timeoutMs);
 
   for (let redirects = 0; redirects <= 5; redirects += 1) {
-    response = await fetch(currentUrl, { ...init, redirect: 'manual' }).catch((error) => {
+    response = await fetch(currentUrl, { ...init, signal, redirect: 'manual' }).catch((error) => {
+      if (error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')) {
+        throw new Error(`AI_TIMEOUT: 模型服务响应超时（${timeoutMs}ms）`);
+      }
       throw new Error(`AI_NETWORK_FAILED: 无法连接模型服务：${error instanceof Error ? error.message : '未知网络错误'}`);
     });
     if (!(response.status >= 300 && response.status < 400)) return response;
@@ -143,7 +153,7 @@ function providerError(status: number): Error {
 }
 
 type ModelCacheEntry = { models: AiModelOption[]; expiresAt: number };
-const MODEL_CACHE = new Map<string, ModelCacheEntry>();
+const MODEL_CACHE = new BoundedLruMap<string, ModelCacheEntry>(1_000);
 const MODEL_CACHE_TTL_MS = 10 * 60 * 1000;
 
 function modelCacheKey(config: AiDiscoveryConfig) {
@@ -188,7 +198,7 @@ export async function listAiModels(
     } : {
       Authorization: `Bearer ${apiKey}`,
     },
-  });
+  }, 15_000);
   if (!response.ok) {
     await response.body?.cancel().catch(() => undefined);
     providerError(response.status);
@@ -214,6 +224,7 @@ export async function callUserAi(
   system: string,
   user: string,
   maxTokens: number,
+  timeoutMs = Number(process.env.AI_CALL_TIMEOUT_MS || 90_000),
 ): Promise<AiCallResult> {
   const provider = assertUserAiProvider(config.provider, config.baseUrl);
   const baseUrl = await resolveProviderBaseUrl(provider, config.baseUrl);
@@ -241,7 +252,7 @@ export async function callUserAi(
       } : { Authorization: `Bearer ${config.apiKey}` }),
     },
     body: JSON.stringify(body),
-  });
+  }, timeoutMs);
   if (!response.ok) {
     await response.body?.cancel().catch(() => undefined);
     providerError(response.status);

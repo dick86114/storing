@@ -38,7 +38,6 @@ export async function createDeepAnalysisNotification(input: {
   articleTitle: string | null;
   reportVersion: number;
 }): Promise<void> {
-  await ensureUserNotificationSchema();
   const title = input.articleTitle?.trim() || '未命名文章';
   await db.execute(sql`
     INSERT INTO user_notifications (user_id, article_id, type, title, body, report_version)
@@ -50,7 +49,6 @@ export async function listUserNotifications(
   userId: number,
   limit = 50,
 ): Promise<{ notifications: UserNotification[]; unreadCount: number }> {
-  await ensureUserNotificationSchema();
   const safeLimit = Math.max(1, Math.min(100, Math.floor(limit) || 50));
   const notifications = await db.execute(sql`
     SELECT id, article_id, type, title, body, report_version, read_at, created_at
@@ -63,7 +61,7 @@ export async function listUserNotifications(
     SELECT COUNT(*)::int AS unread_count
     FROM user_notifications
     WHERE user_id = ${userId} AND read_at IS NULL
-  `)).rows as Array<{ unreadCount: number }>;
+  `)).rows as Array<{ unread_count: number }>;
   return {
     notifications: notifications.rows.map((row) => ({
       id: row.id as number,
@@ -75,12 +73,12 @@ export async function listUserNotifications(
       readAt: row.read_at ? new Date(row.read_at as string) : null,
       createdAt: new Date(row.created_at as string),
     })),
-    unreadCount: count?.unreadCount ?? 0,
+    // pg 返回的列名是 SQL 投影别名 unread_count；读取驼峰会导致永远为 0。
+    unreadCount: Number(count?.unread_count ?? 0),
   };
 }
 
 export async function markUserNotificationRead(userId: number, notificationId: number): Promise<void> {
-  await ensureUserNotificationSchema();
   const result = await db.execute(sql`
     UPDATE user_notifications
     SET read_at = NOW()

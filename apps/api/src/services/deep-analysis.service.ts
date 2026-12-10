@@ -11,7 +11,7 @@ import {
 import { callUserAi } from './ai-provider.service.js';
 import { resolveUserAiRuntimeConfig } from './user-ai-settings.service.js';
 import { createDeepAnalysisNotification } from './user-notification.service.js';
-import { db } from '../db/index.js';
+import { workerDb as db } from '../db/index.js';
 import { articleDeepAnalyses, articles } from '../db/schema.js';
 
 export type DeepAnalysisStatus =
@@ -127,17 +127,41 @@ export async function attachDeepAnalysisSummaries(
   const summaries = new Map<number, DeepAnalysisSummary>();
   if (uniqueIds.length === 0) return summaries;
 
+  // 列表页只投影摘要所需字段：绝不能把历次版本几百 KB 的 report_json /
+  // report_markdown 全量 JSONB 拉出来。
   const rows = await db
-    .select()
+    .select({
+      articleId: articleDeepAnalyses.articleId,
+      status: articleDeepAnalyses.status,
+      version: articleDeepAnalyses.version,
+      finishedAt: articleDeepAnalyses.finishedAt,
+      isCurrent: articleDeepAnalyses.isCurrent,
+      errorCode: articleDeepAnalyses.errorCode,
+      errorMessage: articleDeepAnalyses.errorMessage,
+    })
     .from(articleDeepAnalyses)
     .where(and(
       eq(articleDeepAnalyses.userId, userId),
       inArray(articleDeepAnalyses.articleId, uniqueIds),
     ))
     .orderBy(desc(articleDeepAnalyses.createdAt));
+  const latestByArticle = new Map<number, (typeof rows)[number]>();
+  for (const row of rows) {
+    if (!latestByArticle.has(row.articleId)) latestByArticle.set(row.articleId, row);
+  }
   for (const articleId of uniqueIds) {
-    const row = rows.find((item) => item.articleId === articleId);
-    summaries.set(articleId, row ? normalizeSummary(row) : notGeneratedSummary);
+    const row = latestByArticle.get(articleId);
+    summaries.set(articleId, row
+      ? {
+        hasDeepAnalysis: row.status === 'succeeded',
+        status: row.status as DeepAnalysisStatus,
+        version: row.version,
+        generatedAt: row.finishedAt,
+        stale: row.status === 'succeeded' && !row.isCurrent,
+        errorCode: row.errorCode,
+        errorMessage: row.errorMessage,
+      }
+      : notGeneratedSummary);
   }
   return summaries;
 }
@@ -167,7 +191,7 @@ export async function enqueueDeepAnalysis(
       console.error('深度报告任务执行失败:', errorText(error)),
     );
   };
-  await ensureDeepAnalysisSchema();
+  // 结构由启动期版本化迁移保证；请求热路径绝不执行 DDL。
   const runtimeConfig = await resolveUserAiRuntimeConfig(userId);
   if (!runtimeConfig) {
     throw new Error('AI_NOT_CONFIGURED');
@@ -199,7 +223,10 @@ export async function enqueueDeepAnalysis(
   if (!article) throw new Error('DEEP_ANALYSIS_ARTICLE_NOT_FOUND');
 
   const cachedMarkdown = await getArticleContent(articleId, 'markdown', 'desktop', userId).catch(() => null);
-  const cachedHtml = await getArticleContent(articleId, 'html', 'desktop', userId).catch(() => null);
+  // 已有 Markdown 时不再读取多 MB HTML。
+  const cachedHtml = cachedMarkdown || article.contentMarkdown
+    ? null
+    : await getArticleContent(articleId, 'html', 'desktop', userId).catch(() => null);
   const content = cachedMarkdown || article.contentMarkdown || cachedHtml || article.contentHtml || article.summary || '';
   if (!content) throw new Error('DEEP_ANALYSIS_BODY_NOT_FOUND');
   const contentHash = createHash('sha256').update(content).digest('hex');
@@ -276,7 +303,9 @@ async function buildArticleDeepInput(userId: number, articleId: number) {
     .limit(1);
   if (!article) throw new Error('DEEP_ANALYSIS_ARTICLE_NOT_FOUND');
   const cachedMarkdown = await getArticleContent(articleId, 'markdown', 'desktop', userId).catch(() => null);
-  const cachedHtml = await getArticleContent(articleId, 'html', 'desktop', userId).catch(() => null);
+  const cachedHtml = cachedMarkdown || article.contentMarkdown
+    ? null
+    : await getArticleContent(articleId, 'html', 'desktop', userId).catch(() => null);
   const content = cachedMarkdown || article.contentMarkdown || cachedHtml || article.contentHtml || article.summary || '';
   if (!content) throw new Error('DEEP_ANALYSIS_BODY_NOT_FOUND');
   return {
@@ -329,14 +358,16 @@ async function failDeepAnalysisJob(job: typeof articleDeepAnalyses.$inferSelect,
   const errorMessage = errorText(error).slice(0, 1000);
   const canRetry = shouldRetryDeepAnalysisError(error) && job.attempts < DEEP_ANALYSIS_MAX_ATTEMPTS;
   if (canRetry) {
+    const retryDelayMs = Math.pow(2, job.attempts) * 1000;
     await db.update(articleDeepAnalyses).set({
       status: 'queued',
       errorCode,
       errorMessage,
-      nextRunAt: new Date(Date.now() + Math.pow(2, job.attempts) * 1000),
+      nextRunAt: new Date(Date.now() + retryDelayMs),
       finishedAt: null,
       updatedAt: new Date(),
     }).where(eq(articleDeepAnalyses.id, job.id));
+    scheduleDeepAnalysisRetryWake(retryDelayMs);
     return;
   }
   await db.update(articleDeepAnalyses).set({
@@ -358,7 +389,7 @@ export async function runDeepAnalysisWorkers(): Promise<void> {
       if (!runtimeConfig) throw new Error('AI_NOT_CONFIGURED');
       const input = await buildArticleDeepInput(job.userId, job.articleId);
       const prompt = buildDeepAnalysisPrompt(input);
-      let aiResult = await callUserAi(runtimeConfig, prompt.system, prompt.user, prompt.maxTokens);
+      let aiResult = await callUserAi(runtimeConfig, prompt.system, prompt.user, prompt.maxTokens, Number(process.env.AI_DEEP_ANALYSIS_TIMEOUT_MS || 150_000));
       let report: DeepAnalysisReport;
       try {
         report = parseDeepAnalysisReport(aiResult.content);
@@ -369,6 +400,7 @@ export async function runDeepAnalysisWorkers(): Promise<void> {
           `${prompt.system} 上一次响应未通过 JSON 校验。本次必须只输出一个最小、完整、可直接 JSON.parse 的单行对象，严格使用规定数组数量的下限，不要任何额外字符。`,
           prompt.user,
           prompt.maxTokens,
+          Number(process.env.AI_DEEP_ANALYSIS_TIMEOUT_MS || 150_000),
         );
         try {
           report = parseDeepAnalysisReport(retryResult.content);
@@ -409,10 +441,80 @@ function sumTokenCount(left: number | null, right: number | null): number | null
   return (left ?? 0) + (right ?? 0);
 }
 
+const DEEP_ANALYSIS_STALE_MS = 10 * 60 * 1000;
+let retryWakeTimer: NodeJS.Timeout | null = null;
+let retryWakeAt = 0;
+let sweepTimer: NodeJS.Timeout | null = null;
+
+function wakeDeepAnalysisWorkers() {
+  void runDeepAnalysisWorkers().catch((error) => console.error('深度报告任务执行失败:', errorText(error)));
+}
+
+/** 瞬态失败退避后主动唤醒 worker，避免 next_run_at 在未来时永久挂起。 */
+export function scheduleDeepAnalysisRetryWake(delayMs: number) {
+  if (!Number.isFinite(delayMs) || delayMs <= 0) return;
+  const at = Date.now() + delayMs;
+  if (retryWakeTimer && retryWakeAt <= at) return;
+  if (retryWakeTimer) clearTimeout(retryWakeTimer);
+  retryWakeAt = at;
+  retryWakeTimer = setTimeout(() => {
+    retryWakeTimer = null;
+    retryWakeAt = 0;
+    wakeDeepAnalysisWorkers();
+  }, delayMs);
+  retryWakeTimer.unref();
+}
+
+/**
+ * 收割僵尸 running 任务：多实例/异常退出时，残留的 running 会让
+ * `NOT EXISTS (status = 'running')` 永久阻塞该用户后续任务。
+ */
+export async function reapStaleDeepAnalysisJobs(): Promise<void> {
+  await db.execute(sql`
+    UPDATE article_deep_analyses
+    SET status = CASE WHEN attempts >= ${DEEP_ANALYSIS_MAX_ATTEMPTS} THEN 'failed' ELSE 'queued' END,
+        started_at = NULL,
+        next_run_at = CASE WHEN attempts >= ${DEEP_ANALYSIS_MAX_ATTEMPTS} THEN NULL ELSE NOW() END,
+        error_code = CASE WHEN attempts >= ${DEEP_ANALYSIS_MAX_ATTEMPTS} THEN 'DEEP_ANALYSIS_STALE' ELSE error_code END,
+        error_message = CASE
+          WHEN attempts >= ${DEEP_ANALYSIS_MAX_ATTEMPTS} THEN '深度报告任务超时，已自动终止'
+          ELSE '深度报告任务中断，已重新排队'
+        END,
+        finished_at = CASE WHEN attempts >= ${DEEP_ANALYSIS_MAX_ATTEMPTS} THEN NOW() ELSE NULL END,
+        updated_at = NOW()
+    WHERE status = 'running'
+      AND started_at < NOW() - ${sql.raw(`INTERVAL '${Math.round(DEEP_ANALYSIS_STALE_MS / 1000)} seconds'`)}
+  `);
+}
+
+/** 30s 兜底巡检：收割僵尸任务并推进重试队列。 */
+export function startDeepAnalysisScheduler() {
+  if (sweepTimer) return;
+  sweepTimer = setInterval(() => {
+    void reapStaleDeepAnalysisJobs()
+      .catch((error) => console.error('深度报告僵尸任务收割失败:', errorText(error)))
+      .then(() => wakeDeepAnalysisWorkers());
+  }, 30_000);
+  sweepTimer.unref();
+}
+
+export function stopDeepAnalysisScheduler() {
+  if (sweepTimer) {
+    clearInterval(sweepTimer);
+    sweepTimer = null;
+  }
+  if (retryWakeTimer) {
+    clearTimeout(retryWakeTimer);
+    retryWakeTimer = null;
+    retryWakeAt = 0;
+  }
+}
+
 export async function resumeDeepAnalysisJobs(): Promise<void> {
   await db.update(articleDeepAnalyses)
     .set({ status: 'queued', startedAt: null, updatedAt: new Date() })
     .where(eq(articleDeepAnalyses.status, 'running'));
+  await reapStaleDeepAnalysisJobs().catch(() => undefined);
   await runDeepAnalysisWorkers();
 }
 

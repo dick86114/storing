@@ -45,7 +45,9 @@ test('删除用户必须在事务内处理关联数据，并保留全局 article
   const collectService = readApi('src/services/collect.service.ts');
   assert.match(collectService, /owner_deleted BOOLEAN NOT NULL DEFAULT FALSE/);
   assert.match(collectService, /owner_deleted = FALSE/);
-  assert.ok((collectService.match(/eq\(collectJobs\.ownerDeleted, false\)/g) ?? []).length >= 4, '待处理、恢复、重试和抢占任务均必须跳过已删除归属');
+  // 原子认领使用原生 SQL 的 owner_deleted = FALSE；其余路径使用 Drizzle 条件。
+  const ownerGuards = (collectService.match(/eq\(collectJobs\.ownerDeleted, false\)|owner_deleted = FALSE/g) ?? []).length;
+  assert.ok(ownerGuards >= 4, '待处理、恢复、重试和抢占任务均必须跳过已删除归属');
 });
 
 test('管理端客户端与界面必须提供输入用户名确认的删除入口', () => {

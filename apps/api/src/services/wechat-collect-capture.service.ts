@@ -64,12 +64,6 @@ function extractTitle(doc: Document, fallbackUrl: string) {
   return fallbackUrl;
 }
 
-function extractSource(url: string, doc?: Document) {
-  const siteName = doc?.querySelector('meta[property="og:site_name"]')?.getAttribute('content')?.trim();
-  if (siteName) return siteName.slice(0, 80);
-  return new URL(url).hostname.replace(/^www\./, '').slice(0, 80);
-}
-
 export async function fetchWechatPageMeta(url: string, trace?: CaptureTrace): Promise<WechatCapturePageMeta | null> {
   const startedAt = performance.now();
   try {
