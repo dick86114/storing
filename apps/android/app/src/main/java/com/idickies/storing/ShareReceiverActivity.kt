@@ -99,6 +99,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.idickies.storing.collect.ShareCollectViewModel
 import com.idickies.storing.collect.ShareFileKind
+import com.idickies.storing.collect.ShareUrlChannel
 import com.idickies.storing.collect.SharedImportFile
 import com.idickies.storing.collect.SharedUrlExtractor
 import com.idickies.storing.collect.WEB_SOURCE_NAME
@@ -107,6 +108,7 @@ import com.idickies.storing.collect.isWechatArticleUrl
 import com.idickies.storing.collect.shareFileKind
 import com.idickies.storing.collect.shareFileSubtitle
 import com.idickies.storing.collect.shareTitleFromSubject
+import com.idickies.storing.collect.shareUrlChannel
 import com.idickies.storing.collect.shareUrlHost
 import com.idickies.storing.collect.shareUrlSourceName
 import com.idickies.storing.collect.showsLinkSelectionIndicator
@@ -701,7 +703,7 @@ private fun SingleUrlBody(
             modifier = Modifier.weight(1f, fill = false),
           )
           Spacer(Modifier.width(8.dp))
-          ChannelPill(wechat = wechat, palette = palette)
+          ChannelPill(channel = shareUrlChannel(url), palette = palette)
         }
         state.shareTitle?.let { title ->
           Text(
@@ -1031,7 +1033,8 @@ private fun ErrorBody(
 }
 
 @Composable
-private fun ChannelPill(wechat: Boolean, palette: QiankunjiePalette) {
+private fun ChannelPill(channel: ShareUrlChannel, palette: QiankunjiePalette) {
+  val wechat = channel == ShareUrlChannel.WechatArticle
   val dotColor = if (wechat) palette.accentJade else palette.inkMuted
   Surface(
     color = if (wechat) palette.accentJade.copy(alpha = 0.12f) else palette.subtleFill,
@@ -1048,7 +1051,7 @@ private fun ChannelPill(wechat: Boolean, palette: QiankunjiePalette) {
           .background(dotColor, CircleShape),
       )
       Text(
-        text = if (wechat) "微信正文通道" else "网页完整镜像",
+        text = channel.label,
         fontSize = 10.5.sp,
         lineHeight = 14.sp,
         fontWeight = FontWeight.SemiBold,
