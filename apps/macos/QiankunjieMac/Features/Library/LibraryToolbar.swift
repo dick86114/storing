@@ -826,8 +826,11 @@ private struct SortMenuLabel: View {
         }
         .contentShape(Rectangle())
         .onHover { hovering in
-            guard hovering != isSortMenuHovered else { return }
-            isSortMenuHovered = hovering
+            guard let next = MenuHoverPolicy.nextState(
+                current: isSortMenuHovered,
+                incoming: hovering
+            ) else { return }
+            isSortMenuHovered = next
         }
         .animation(.easeOut(duration: 0.16), value: isSortMenuHovered)
     }
