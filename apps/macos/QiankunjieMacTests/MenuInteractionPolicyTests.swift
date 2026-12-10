@@ -86,6 +86,18 @@ struct MenuInteractionPolicyTests {
 
         #expect(counter.value == changesAfterFirstApply)
         #expect(NSApp.appearance?.name == .aqua)
+
+        // 「跟随系统」路径同样不能重复写 appearance：即使值都是 nil，
+        // 重复调用 setter 也会再次触发 effectiveAppearance 的 KVO。
+        AppearanceApplier.apply(.system)
+        RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        let changesAfterSystemApply = counter.value
+
+        AppearanceApplier.apply(.system)
+        RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+
+        #expect(counter.value == changesAfterSystemApply)
+        #expect(NSApp.appearance == nil)
     }
 }
 
