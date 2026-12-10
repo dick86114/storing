@@ -28,6 +28,8 @@ type DeepAnalysisTaskState = {
 };
 
 const POLL_INTERVAL_MS = 2500;
+const POLL_MAX_INTERVAL_MS = 10_000;
+const POLL_MAX_CONSECUTIVE_ERRORS = 12;
 
 export function useDeepAnalysisTask(
   articleId: number | null,
@@ -93,6 +95,10 @@ export function useDeepAnalysisTask(
     if (!articleId) {
       return;
     }
+    // 未生成过深度报告时无需额外请求，避免每次打开发起无意义 RTT
+    if (initialStatus === 'not_generated') {
+      return;
+    }
 
     let cancelled = false;
     refresh().catch((error) => {
@@ -109,7 +115,7 @@ export function useDeepAnalysisTask(
     return () => {
       cancelled = true;
     };
-  }, [articleId, refresh]);
+  }, [articleId, initialStatus, refresh]);
 
   const summary = state.articleId === articleId ? state.summary : null;
   const pending = summary?.status === 'queued' || summary?.status === 'running';
@@ -119,29 +125,52 @@ export function useDeepAnalysisTask(
 
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
+    let delay = POLL_INTERVAL_MS;
+    let consecutiveErrors = 0;
+
+    const scheduleNext = () => {
+      if (cancelled) return;
+      // 页面不可见时暂停请求，回到前台再继续（由下一轮调度自行恢复）
+      if (typeof document !== 'undefined' && document.hidden) {
+        timer = setTimeout(scheduleNext, POLL_INTERVAL_MS);
+        return;
+      }
+      timer = setTimeout(poll, delay);
+    };
 
     const poll = async () => {
       try {
         const polledSummary = await refresh();
-        if (!cancelled && (polledSummary?.status === 'queued' || polledSummary?.status === 'running')) {
-          timer = setTimeout(poll, POLL_INTERVAL_MS);
+        if (cancelled) return;
+        consecutiveErrors = 0;
+        delay = POLL_INTERVAL_MS;
+        if (polledSummary?.status === 'queued' || polledSummary?.status === 'running') {
+          scheduleNext();
         }
       } catch (error) {
-        if (!cancelled) {
+        if (cancelled) return;
+        consecutiveErrors += 1;
+        const message = error instanceof Error ? error.message : '深度报告状态刷新失败';
+        setState((current) => (
+          current.articleId === articleId
+            ? { ...current, error: message }
+            : current
+        ));
+        if (consecutiveErrors >= POLL_MAX_CONSECUTIVE_ERRORS) {
           setState((current) => (
             current.articleId === articleId
-              ? {
-                ...current,
-                error: error instanceof Error ? error.message : '深度报告状态刷新失败',
-              }
+              ? { ...current, error: '深度报告状态刷新连续失败，请稍后重试' }
               : current
           ));
-          timer = setTimeout(poll, POLL_INTERVAL_MS);
+          return;
         }
+        // 指数退避：2.5s -> 5s -> 10s
+        delay = Math.min(POLL_MAX_INTERVAL_MS, delay * 2);
+        scheduleNext();
       }
     };
 
-    timer = setTimeout(poll, POLL_INTERVAL_MS);
+    scheduleNext();
     return () => {
       cancelled = true;
       if (timer) clearTimeout(timer);

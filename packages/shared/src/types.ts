@@ -162,3 +162,38 @@ export interface ArticleDeepAnalysisSummary {
   errorMessage?: string | null;
 }
 
+
+/** 登录用户/管理员的基础资料（Web、扩展、MCP 共用的唯一事实来源）。 */
+export interface UserProfile {
+  id: number;
+  username: string;
+  role?: string;
+  status?: string;
+}
+
+/** 采集/总结任务状态，各端轮询时统一使用。 */
+export type McpJobStatus = 'pending' | 'running' | 'completed' | 'failed';
+
+/** MCP/扩展采集任务（camelCase 面向客户端）。 */
+export interface CollectJob {
+  id: number;
+  status: string;
+  stage: string;
+  title?: string | null;
+  articleId?: number | null;
+  savedToInbox?: boolean;
+  error?: { message: string } | null;
+  createdAt?: string;
+  updatedAt?: string;
+  finishedAt?: string | null;
+}
+
+/** 深度分析报告的跨端共享契约（保留 Artifact JSON 的宽松结构）。 */
+export interface DeepAnalysisReport {
+  version?: number;
+  generatedAt?: string | null;
+  summary?: string | null;
+  sections?: Array<{ title: string; content: string }>;
+  reportJson?: Record<string, unknown> | null;
+  [key: string]: unknown;
+}

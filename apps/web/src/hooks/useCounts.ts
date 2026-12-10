@@ -1,8 +1,13 @@
 'use client';
 
+import { useCallback } from 'react';
 import useSWR, { useSWRConfig } from 'swr';
 import { api } from '@/lib/api';
 import { useAuth } from '@/components/providers/AuthContext';
+
+export function isCountsKey(key: unknown): key is string {
+  return typeof key === 'string' && (key.startsWith('counts:') || key === 'counts');
+}
 
 export function useCounts() {
   const { mutate } = useSWRConfig();
@@ -14,10 +19,10 @@ export function useCounts() {
     revalidateOnFocus: false,
   });
 
-  // 刷新所有计数
-  const refreshCounts = () => {
-    mutate(countsKey);
-  };
+  // 稳定引用，避免调用方 effect 每次渲染都重跑并级联请求 /counts
+  const refreshCounts = useCallback(() => {
+    void mutate(countsKey);
+  }, [mutate, countsKey]);
 
   return {
     inbox: data?.inbox ?? 0,

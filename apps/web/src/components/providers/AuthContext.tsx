@@ -4,6 +4,39 @@ import { createContext, useContext, useState, useCallback, useEffect, useMemo, t
 import { mutate } from 'swr';
 
 import { api, ApiRequestError } from '@/lib/api';
+import { clearArticleContentCache } from '@/lib/articleContentCache';
+
+const BUSINESS_CACHE_PREFIXES = [
+  'articles:',
+  'articles ',
+  'article:',
+  'article-meta:',
+  'counts:',
+  'counts',
+  'collect:',
+  'sources:',
+  'tags:',
+  'admin:',
+  'categories:user:',
+];
+
+function isBusinessCacheKey(key: unknown) {
+  return typeof key === 'string' && BUSINESS_CACHE_PREFIXES.some((prefix) => key.startsWith(prefix));
+}
+
+/** 登录/注销/切号时彻底清空业务缓存与 IndexedDB 正文缓存，杜绝跨账号串看。 */
+async function clearUserScopedCaches() {
+  try {
+    await mutate(isBusinessCacheKey, undefined, { revalidate: false });
+  } catch (error) {
+    console.error('清理 SWR 业务缓存失败:', error);
+  }
+  try {
+    await clearArticleContentCache();
+  } catch (error) {
+    console.error('清理正文缓存失败:', error);
+  }
+}
 
 interface User {
   id: number;
@@ -67,11 +100,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(async (username: string, password: string) => {
     const data = await api.login(username, password);
-    await mutate(
-      (key) => typeof key === 'string' && key.startsWith('categories:user:'),
-      undefined,
-      { revalidate: false },
-    );
+    await clearUserScopedCaches();
     setUser(data.user);
     setBootFailed(false);
     setIsLoading(false);
@@ -79,11 +108,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(async () => {
     await api.logout();
-    await mutate(
-      (key) => typeof key === 'string' && key.startsWith('categories:user:'),
-      undefined,
-      { revalidate: false },
-    );
+    await clearUserScopedCaches();
     setUser(null);
     setBootFailed(false);
   }, []);

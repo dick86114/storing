@@ -5,7 +5,7 @@ import useSWR from 'swr';
 import { useRouter } from 'next/navigation';
 import { ArticleList } from '@/components/article/ArticleList';
 import { BulkActionBar, type BulkToolbarAction } from '@/components/article/BulkActionBar';
-import { useArticleContext } from '@/components/providers/ArticleContext';
+import { useArticleActions } from '@/components/providers/ArticleContext';
 import { useAuth } from '@/components/providers/AuthContext';
 import { useToast } from '@/components/ui/Toast';
 import { useArticleSelection } from '@/hooks/useArticleSelection';
@@ -16,7 +16,7 @@ import type { ArticleBulkAiResult, ArticleBulkActionResult, ArticleListItem, Bul
 export function PublishedContent() {
   const { isAuthenticated } = useAuth();
   const { showToast } = useToast();
-  const { openArticle, highlightId } = useArticleContext();
+  const { openArticle, highlightId } = useArticleActions();
   const router = useRouter();
   const { data, isLoading, mutate } = useSWR(
     `articles:published:${isAuthenticated ? 'mine' : 'public'}`,
@@ -122,7 +122,7 @@ export function PublishedContent() {
         highlightId={highlightId}
         selectable={bulkMode}
         selectedArticleIds={selection.selectedIds}
-        onSelectionChange={(id) => selection.toggle(id)}
+        onSelectionChange={selection.toggle}
       />
     </section>
   );

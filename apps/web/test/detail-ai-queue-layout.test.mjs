@@ -7,14 +7,16 @@ const detailPanel = read('../src/components/article/WechatDetailPanel.tsx');
 const css = read('../src/app/globals.css');
 
 test('手动重新生成会等待任务离开队列并报告失败原因', () => {
-  assert.match(detailPanel, /const AI_POLL_INTERVAL_MS = 1000;/);
   assert.match(detailPanel, /const AI_POLL_TIMEOUT_MS = 90_000;/);
   assert.match(detailPanel, /async function waitForArticleAiCompletion\(/);
   assert.match(detailPanel, /\(latest\.aiStatus === 'queued' \|\| latest\.aiStatus === 'running'\)/);
+  // 轮询必须走轻量 meta 接口，而不是每秒拉整篇正文 HTML
+  assert.match(detailPanel, /api\.getArticleMeta\(articleId, controller\.signal\)/);
+  assert.doesNotMatch(detailPanel, /api\.getArticle\(articleId, 'html', htmlVariant\)/);
 
   const handle = detailPanel.match(/async function handleRegenerateAI\(\)[\s\S]*?\n  \}/)?.[0] ?? '';
   assert.ok(handle, 'handleRegenerateAI implementation should be present');
-  assert.match(handle, /const settled = await waitForArticleAiCompletion\(article\.id, htmlVariant\)/);
+  assert.match(handle, /const settled = await waitForArticleAiCompletion\(article\.id\)/);
   assert.match(handle, /if \(settled\.aiStatus === 'failed'\)/);
   assert.match(handle, /settled\.aiErrorMessage \|\| settled\.aiErrorCode \|\| '重新生成摘要失败'/);
   assert.match(handle, /AI 生成仍在后台执行/);

@@ -7,11 +7,14 @@ import { useSWRConfig } from 'swr';
 import QRCode from 'qrcode';
 import { LeftOutlined, MoreOutlined, HeartOutlined, HeartFilled, FolderOutlined, FolderFilled, ShareAltOutlined, ReloadOutlined, RobotOutlined, CopyOutlined, ExportOutlined, GlobalOutlined, DeleteOutlined, UpOutlined, DownOutlined, ClockCircleOutlined, LoadingOutlined, ExclamationCircleOutlined, InfoCircleOutlined, CloseOutlined, BulbOutlined } from '@ant-design/icons';
 import { useArticle, useArticleMeta } from '@/hooks/useArticle';
+import { isCountsKey } from '@/hooks/useCounts';
+import { getArticleContentCacheKey, deleteCachedArticleContent } from '@/lib/articleContentCache';
 import { useToast } from '@/components/ui/Toast';
 import { useAuth } from '@/components/providers/AuthContext';
 import { DateText } from '@/lib/formatDate';
 import { api, type ArticleHtmlVariant } from '@/lib/api';
 import { assignmentFailure, type CategoryAssignmentOutcome } from '@/lib/category-picker';
+import { stripExecutableContent, sanitizeArticleHtml } from '@/lib/articleHtml';
 import { useBookmark } from '@/hooks/useBookmark';
 import { BookmarkButton } from '@/components/ui/BookmarkButton';
 import { useTheme, type ColorScheme } from '@/components/providers/ThemeProvider';
@@ -29,7 +32,6 @@ const DETAIL_PANEL_MIN_WIDTH = 560;
 const DETAIL_PANEL_MIN_WIDTH_PUSH = 480;
 const DETAIL_PUSH_RESERVED_WIDTH = 64 + 420 + 40;
 const DETAIL_PANEL_WIDTH_STORAGE_KEY = 'storing:detail-panel-width';
-const AI_POLL_INTERVAL_MS = 1000;
 const AI_POLL_TIMEOUT_MS = 90_000;
 
 interface WechatDetailPanelProps {
@@ -46,8 +48,10 @@ function findCachedArticleListItem(cache: unknown, articleId: number | null) {
 
   for (const key of (cache as any).keys()) {
     if (typeof key !== 'string' || !key.startsWith('articles:')) continue;
-    const data = (cache as any).get(key);
-    const article = data?.articles?.find?.((item: any) => item?.id === articleId);
+    const state = (cache as any).get(key);
+    // SWR v2 的 cache.get(key) 返回 { data, error, ... }，需先解包 data
+    const list = state?.data ?? state;
+    const article = list?.articles?.find?.((item: any) => item?.id === articleId);
     if (article) return article;
   }
 
@@ -94,19 +98,28 @@ function sleep(ms: number) {
   return new Promise<void>((resolve) => setTimeout(resolve, ms));
 }
 
-async function waitForArticleAiCompletion(articleId: number, htmlVariant: ArticleHtmlVariant) {
+async function waitForArticleAiCompletion(articleId: number) {
   const startedAt = Date.now();
-  let latest = await api.getArticle(articleId, 'html', htmlVariant);
+  const controller = new AbortController();
+  let delay = 1500;
 
-  while (
-    (latest.aiStatus === 'queued' || latest.aiStatus === 'running')
+  try {
+    // 只轮询几百字节的 /articles/:id/meta，不再每 1s 拉取整篇数 MB 正文 HTML
+    let latest = await api.getArticleMeta(articleId, controller.signal);
+
+    while (
+      (latest.aiStatus === 'queued' || latest.aiStatus === 'running')
       && Date.now() - startedAt < AI_POLL_TIMEOUT_MS
-  ) {
-    await sleep(AI_POLL_INTERVAL_MS);
-    latest = await api.getArticle(articleId, 'html', htmlVariant);
-  }
+    ) {
+      await sleep(delay);
+      delay = Math.min(5000, Math.round(delay * 1.6));
+      latest = await api.getArticleMeta(articleId, controller.signal);
+    }
 
-  return latest;
+    return latest;
+  } finally {
+    controller.abort();
+  }
 }
 
 function getAiStatusIndicator(status: string | null | undefined) {
@@ -236,9 +249,9 @@ function getReadableArticleHtml(html: string) {
   if (typeof document === 'undefined' || !html.trim()) return html;
 
   // 微信聊天记录是服务端定制排版，样式内嵌在 <style> 中：
-  // 通用清洗会剥掉样式标签，必须原样保留。
+  // 通用清洗会剥掉样式标签，必须原样保留。仅剔除可执行脚本/事件，不动排版。
   if (html.includes('class="wechat-chat"') || html.includes("class='wechat-chat'")) {
-    return html;
+    return sanitizeArticleHtml(html);
   }
 
   if (html.includes('data-storing-capture="singlefile"') || html.includes("data-storing-capture='singlefile'")) {
@@ -262,11 +275,12 @@ function getReadableArticleHtml(html: string) {
     return [styles, wrapper.outerHTML].filter(Boolean).join('\n').trim() || html;
   }
 
-  const container = document.createElement('div');
-  container.innerHTML = html;
+  // 用 DOMParser 安全解析，绝不在挂载节点上直接 innerHTML 解析执行（避免 <img onerror> 等 XSS）
+  const container = new DOMParser().parseFromString(html, 'text/html').body;
   if (container.querySelector('.manual-capture-page')) {
     container.querySelectorAll('script,noscript').forEach((node) => node.remove());
     removeCapturedPageChrome(container);
+    stripExecutableContent(container);
     return container.innerHTML.trim() || html;
   }
   const contentRoot = container.querySelector<HTMLElement>('#js_content') ?? container;
@@ -301,6 +315,7 @@ function getReadableArticleHtml(html: string) {
   }
 
   preserveInlineArticleVisualStyles(contentRoot);
+  stripExecutableContent(contentRoot);
 
   return contentRoot.innerHTML.trim() || html;
 }
@@ -599,7 +614,7 @@ export function WechatDetailPanel({ articleId, onClose, onMutate, isDesktop }: W
   const { data: articleMeta } = useArticleMeta(articleId);
   const { mutate: globalMutate, cache } = useSWRConfig();
   const { showToast } = useToast();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
   const { saveBookmark } = useBookmark();
   const { layout } = useTheme();
   // 列表排版为推挤式三列：去掉遮罩、保留顶栏、内容区预留右侧空间
@@ -611,6 +626,8 @@ export function WechatDetailPanel({ articleId, onClose, onMutate, isDesktop }: W
   const appliedSharedScrollRef = useRef<string | null>(null);
   const dragStateRef = useRef<{ pointerId: number; handle: HTMLButtonElement; startX: number; startWidth: number } | null>(null);
   const cleanupResizeDragRef = useRef<(() => void) | null>(null);
+  const overlayRef = useRef<HTMLDivElement>(null);
+  const dragWidthRef = useRef(DETAIL_PANEL_DEFAULT_WIDTH);
   const [galleryImages, setGalleryImages] = useState<string[]>([]);
   const [galleryIndex, setGalleryIndex] = useState<number | null>(null);
   const [detailPanelWidth, setDetailPanelWidth] = useState(DETAIL_PANEL_DEFAULT_WIDTH);
@@ -702,7 +719,7 @@ export function WechatDetailPanel({ articleId, onClose, onMutate, isDesktop }: W
   }, [articleId, readableContentHtml, isLoading]);
 
   function refreshCounts() {
-    globalMutate('counts');
+    globalMutate(isCountsKey);
     globalMutate((key) => typeof key === 'string' && key.startsWith('sources:'));
   }
 
@@ -804,7 +821,21 @@ export function WechatDetailPanel({ articleId, onClose, onMutate, isDesktop }: W
       startX: event.clientX,
       startWidth: isDetailPanelFullscreen ? window.innerWidth : detailPanelWidth,
     };
+    dragWidthRef.current = dragStateRef.current.startWidth;
     setIsResizingDetailPanel(true);
+
+    // 拖拽过程直接写 DOM/CSS 变量，不逐帧 setState，避免 3000+ 行面板整页重渲染
+    const applyWidth = (width: number) => {
+      dragWidthRef.current = width;
+      const px = `${width}px`;
+      const panel = contentRef.current;
+      if (panel) {
+        panel.style.width = px;
+        panel.style.setProperty('--detail-panel-current-width', px);
+      }
+      document.body.style.setProperty('--detail-panel-current-width', px);
+      if (overlayRef.current) overlayRef.current.style.right = px;
+    };
 
     const handlePointerMove = (moveEvent: PointerEvent) => {
       const state = dragStateRef.current;
@@ -814,7 +845,7 @@ export function WechatDetailPanel({ articleId, onClose, onMutate, isDesktop }: W
       const maxWidth = getDetailPanelMaxWidth();
       const nextWidth = state.startWidth + (state.startX - moveEvent.clientX);
       if (isDetailPanelFullscreen) setIsDetailPanelFullscreen(false);
-      setDetailPanelWidth(Math.min(Math.max(nextWidth, detailPanelMinWidth), maxWidth));
+      applyWidth(Math.min(Math.max(nextWidth, detailPanelMinWidth), maxWidth));
     };
 
     const finishResize = (finishEvent?: Event) => {
@@ -827,6 +858,8 @@ export function WechatDetailPanel({ articleId, onClose, onMutate, isDesktop }: W
         return;
       }
       dragStateRef.current = null;
+      // 仅在松手时提交一次 state，触发 React 重渲染
+      setDetailPanelWidth(dragWidthRef.current);
       setIsResizingDetailPanel(false);
       cleanupResizeDragRef.current = null;
       window.removeEventListener('pointermove', handlePointerMove);
@@ -883,6 +916,7 @@ export function WechatDetailPanel({ articleId, onClose, onMutate, isDesktop }: W
         {/* 遮罩层：列表排版是推挤式三列，不加遮罩 */}
         {!isPushMode && (
           <div
+            ref={overlayRef}
             className="detail-panel-overlay"
             onClick={onClose}
             style={{
@@ -927,6 +961,7 @@ export function WechatDetailPanel({ articleId, onClose, onMutate, isDesktop }: W
             mutateArticle={mutateArticle}
             showToast={showToast}
             isAuthenticated={isAuthenticated}
+            userId={user?.id}
             htmlVariant={htmlVariant}
             refreshCounts={refreshCounts}
             getScrollPosition={getScrollPosition}
@@ -2348,6 +2383,7 @@ function DetailContent({
   mutateArticle,
   showToast,
   isAuthenticated,
+  userId,
   htmlVariant,
   refreshCounts,
   getScrollPosition,
@@ -2366,6 +2402,7 @@ function DetailContent({
   mutateArticle: () => void;
   showToast: (msg: string) => void;
   isAuthenticated: boolean;
+  userId?: number;
   htmlVariant: ArticleHtmlVariant;
   refreshCounts: () => void;
   getScrollPosition: () => number;
@@ -2378,6 +2415,13 @@ function DetailContent({
  const refreshCategoryCatalog = useRefreshCategoryCatalog();
  const categoryCatalog = useCategoryCatalog();
  const categoryRecents = useCategoryRecents(categoryCatalog.activeCategories, categoryCatalog.isReady);
+
+  // 归档/收藏/删除成功后按用户命名空间失效正文缓存，避免下次打开读到旧状态
+  function invalidateContentCache(articleId: number) {
+    (['desktop', 'mobile'] as ArticleHtmlVariant[]).forEach((variant) => {
+      void deleteCachedArticleContent(getArticleContentCacheKey(articleId, 'html', variant, userId));
+    });
+  }
   const isManualCapturedArticle = isSingleFileCaptureHtml(article?.contentHtml);
   const [moreOpen, setMoreOpen] = useState(false);
   const [summaryCollapsed, setSummaryCollapsed] = useState(false);
@@ -2587,7 +2631,7 @@ function DetailContent({
     await runArticleAction('ai', async () => {
       await api.regenerateArticleAI(article.id);
       await mutateArticle();
-      const settled = await waitForArticleAiCompletion(article.id, htmlVariant);
+      const settled = await waitForArticleAiCompletion(article.id);
       await mutateArticle();
       onMutate();
       if (settled.aiStatus === 'failed') {
@@ -2638,6 +2682,7 @@ function DetailContent({
     setPendingAction('archive');
     try {
       await api.archive(article.id, categoryId);
+      invalidateContentCache(article.id);
       onMutate();
       refreshCounts();
       await Promise.all([
@@ -2736,6 +2781,7 @@ function DetailContent({
       } else {
         await api.toggleFavorite(article.id);
       }
+      invalidateContentCache(article.id);
       onMutate({ type: 'remove', articleId: article.id });
       refreshCounts();
       showToast(copy.successLabel);
@@ -2748,6 +2794,7 @@ function DetailContent({
     if (!article) return;
     await runArticleAction('favorite', async () => {
       await api.toggleFavorite(article.id);
+      invalidateContentCache(article.id);
       mutateArticle();
       onMutate();
       refreshCounts();
@@ -2774,6 +2821,7 @@ function DetailContent({
     }
     await runArticleAction('archive', async () => {
         await api.unarchive(article.id);
+        invalidateContentCache(article.id);
         showToast('已移回收件箱');
       onMutate();
       refreshCounts();
@@ -3304,8 +3352,8 @@ function DetailContent({
           marginBottom: '-1px',
         }}
       >
-        {/* 左侧：阅读原文 */}
-        {originalUrl ? (
+        {/* 左侧：阅读原文（仅允许 http/https 协议） */}
+        {canOpenOriginal ? (
           <a
             href={originalUrl}
             target="_blank"

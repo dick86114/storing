@@ -4,7 +4,7 @@ import { Suspense, useEffect, useState, useCallback, useMemo, useRef } from 'rea
 import { useRouter } from 'next/navigation';
 import useSWR from 'swr';
 import { useToast } from '@/components/ui/Toast';
-import { useArticleContext, type ArticleListMutation } from '@/components/providers/ArticleContext';
+import { useArticleActions, type ArticleListMutation } from '@/components/providers/ArticleContext';
 import { useAuth } from '@/components/providers/AuthContext';
 import { useTheme } from '@/components/providers/ThemeProvider';
 import { SideNavPortal } from '@/components/layout/SideNavSlot';
@@ -44,7 +44,7 @@ function ArchiveContentInner() {
   const refreshCategoryCatalog = useRefreshCategoryCatalog();
   const categoryCatalog = useCategoryCatalog();
   const categoryRecents = useCategoryRecents(categoryCatalog.activeCategories, categoryCatalog.isReady);
-  const { openArticle, highlightId, setMutateFn } = useArticleContext();
+  const { openArticle, highlightId, setMutateFn } = useArticleActions();
   const { unarchive, toggleFavorite } = useArticleOperations();
   const { getBookmark, clearBookmark } = useBookmark();
 
@@ -438,7 +438,7 @@ function ArchiveContentInner() {
         highlightId={highlightId}
         selectable={bulkMode}
         selectedArticleIds={selection.selectedIds}
-        onSelectionChange={(id) => selection.toggle(id)}
+        onSelectionChange={selection.toggle}
       />
     </>
   );

@@ -301,14 +301,18 @@ export function parseApiErrorResponse(status: number, body: unknown, fallback: s
 
 async function fetchJSON<T>(path: string, init?: ApiRequestInit): Promise<T> {
   const controller = new AbortController();
-  const { timeoutMs = REQUEST_TIMEOUT_MS, ...fetchInit } = init ?? {};
+  const { timeoutMs = REQUEST_TIMEOUT_MS, signal: callerSignal, ...fetchInit } = init ?? {};
   const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
+  // 保留调用方传入的取消信号，把超时与它任一触发都视为中止
+  const signal = callerSignal
+    ? AbortSignal.any([controller.signal, callerSignal])
+    : controller.signal;
 
   let res: Response;
   try {
     res = await fetch(`${BASE}${path}`, {
       ...fetchInit,
-      signal: controller.signal,
+      signal,
       credentials: 'same-origin',
       headers: {
         'Content-Type': 'application/json',
@@ -323,7 +327,15 @@ async function fetchJSON<T>(path: string, init?: ApiRequestInit): Promise<T> {
     const body = await res.json().catch(() => ({}));
     throw parseApiErrorResponse(res.status, body, `Request failed: ${res.status}`);
   }
-  return res.json();
+
+  // 网关错误页等非 JSON 的 2xx 响应不能直接抛出原始 SyntaxError
+  const text = await res.text();
+  if (!text) return null as T;
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    throw new ApiRequestError('服务器返回了无法解析的响应', res.status);
+  }
 }
 
 export const api = {
@@ -546,8 +558,8 @@ export const api = {
     return fetchJSON<any>(`/articles/${id}?${params.toString()}`, { timeoutMs: 45000 });
   },
 
-  getArticleMeta: (id: number) =>
-    fetchJSON<any>(`/articles/${id}/meta`),
+  getArticleMeta: (id: number, signal?: AbortSignal) =>
+    fetchJSON<any>(`/articles/${id}/meta`, signal ? { signal } : undefined),
 
   getArticlePosition: (id: number, view: string, category?: string, perPage = 18) => {
     const params = new URLSearchParams({ view, perPage: String(perPage) });
@@ -587,12 +599,6 @@ export const api = {
 
   deleteDeepAnalysis: (id: number) =>
     fetchJSON<any>(`/articles/${id}/deep-analysis`, { method: 'DELETE', timeoutMs: 30000 }),
-
-  getDeepAnalysisVersions: (id: number) =>
-    fetchJSON<any>(`/articles/${id}/deep-analysis/versions`, { timeoutMs: 30000 }),
-
-  restoreDeepAnalysisVersion: (id: number, version: number) =>
-    fetchJSON<any>(`/articles/${id}/deep-analysis/${version}/restore`, { method: 'POST', timeoutMs: 30000 }),
 
   deleteArticle: (id: number) =>
     fetchJSON<any>(`/articles/${id}`, { method: 'DELETE' }),
@@ -640,22 +646,12 @@ export const api = {
   moveArticleToCategory: (articleId: number, categoryId: number) =>
     fetchJSON<{ articleId: number; updatedCount: number }>(`/articles/${articleId}/category`, { method: 'PATCH', body: JSON.stringify({ categoryId }) }),
 
-  bulkMoveArticlesToCategory: (articleIds: number[], categoryId: number) =>
-    fetchJSON<{ updatedCount: number }>('/articles/bulk-category', { method: 'POST', body: JSON.stringify({ articleIds, categoryId }) }),
-
   classifyArticle: (articleId: number, overrideUserCategory = false) =>
     fetchJSON<{ articleId: number; ok: true }>(`/articles/${articleId}/classify`, {
       method: 'POST',
       body: JSON.stringify({ overrideUserCategory }),
       timeoutMs: 120000,
     }),
-
-  bulkClassifyArticles: (articleIds: number[]) =>
-    fetchJSON<{
-      classifiedArticleIds: number[];
-      skipped: Array<{ articleId: number; code: 'NOT_FOUND' | 'NOT_ARCHIVED' | 'CATEGORY_USER_OVERRIDE' }>;
-      failed: Array<{ articleId: number; message: string }>;
-    }>('/articles/bulk-classify', { method: 'POST', body: JSON.stringify({ articleIds }), timeoutMs: 120000 }),
 
   bulkArticles: (action: ArticleBulkAction, articleIds: number[], categoryId?: number) =>
     fetchJSON<ArticleBulkActionResult>('/articles/bulk-actions', {
@@ -701,9 +697,6 @@ export const api = {
 
   getCollectJobs: (limit = 12, offset = 0) =>
     fetchJSON<any>(`/collect/jobs?limit=${limit}&offset=${offset}`, { timeoutMs: 30000 }),
-
-  getCollectJob: (id: number) =>
-    fetchJSON<any>(`/collect/jobs/${id}`, { timeoutMs: 30000 }),
 
   retryCollectJob: (id: number) =>
     fetchJSON<any>(`/collect/jobs/${id}/retry`, { method: 'POST', timeoutMs: 30000 }),
