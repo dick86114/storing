@@ -92,6 +92,8 @@ IMG_HOST=https://...           # 图片上传服务
 
 ## 设计规范
 
+所有界面的设计、改版、评估与验收遵守 `docs/Design-Principles.md`：避免不必要的辅助标签与说明，让布局本身发挥解释作用。
+
 UI 修改参照 `docs/PRD-Readwise-Later.md`：
 - oklch 色彩空间，CSS 自定义属性
 - 玻璃质感：`backdrop-filter: blur()` + 半透明
